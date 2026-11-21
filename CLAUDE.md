@@ -22,7 +22,9 @@ Fase 0, diseño. Hay documentación, esquema de base de datos probado, contrato 
 | `docs/04-hoja-de-ruta.md` | Fases y criterios de salida |
 | `docs/05-gcp-nivel-gratuito.md` | Servicios, límites del nivel gratuito y cuándo salir de él |
 | `db/schema.sql` | Esquema PostgreSQL 16 con seguridad a nivel de fila |
+| `db/migrations/` | Migraciones numeradas, solo hacia adelante. `0001_esquema_inicial.sql` es idéntica a `db/schema.sql` mientras haya una sola |
 | `db/pruebas/aislamiento_y_parametros.sql` | 18 comprobaciones de aislamiento y de jerarquía de parámetros |
+| `db/pruebas/verificar_aislamiento.sh` | Aplica las migraciones en una base vacía y exige los resultados de `aislamiento_y_parametros.esperado`; lo corre el job `prueba-rls` del CI |
 | `api/openapi.yaml` | Contrato OpenAPI 3.1 |
 | `prototipo/index.html` | Prototipo autocontenido de las ocho pantallas; referencia funcional del motor |
 | `infra/gcp/crear-proyecto.sh` | Crea el proyecto de Google Cloud sin recursos facturables |
@@ -56,7 +58,7 @@ Fase 0, diseño. Hay documentación, esquema de base de datos probado, contrato 
 
 ## Cómo ejecutar la prueba del esquema
 
-Sobre un PostgreSQL 16 vacío y como superusuario: cargar `db/schema.sql` y luego `db/pruebas/aislamiento_y_parametros.sql`. Cada línea `Tn` indica el resultado esperado; los errores que anuncia como esperados son los controles funcionando.
+Sobre un PostgreSQL 16 vacío y desechable (el script crea y borra el rol `app` del clúster, y se detiene si ya existe), como superusuario: `PGHOST=… PGUSER=postgres db/pruebas/verificar_aislamiento.sh`. Crea una base vacía, aplica `db/migrations/` en orden, corre `db/pruebas/aislamiento_y_parametros.sql` y exige cada línea de `aislamiento_y_parametros.esperado`; los errores que anuncia como esperados son los controles funcionando. El job `prueba-rls` del CI lo corre en cada PR y `compuerta-pr` lo exige. Un cambio de esquema que altere un resultado debe actualizar el archivo esperado y justificarlo en el PR.
 
 ## Pendientes que decide Andrés
 
@@ -77,7 +79,7 @@ Flujo: trabajo en ramas `feat/*`, `fix/*`, `chore/*`, `hotfix/*` → PR hacia `m
 
 | Acción | Comando |
 |---|---|
-| Prueba del esquema | Sobre un PostgreSQL 16 vacío, como superusuario: `psql -f db/schema.sql` y luego `psql -f db/pruebas/aislamiento_y_parametros.sql` (ver la sección «Cómo ejecutar la prueba del esquema») |
+| Prueba del esquema | `PGHOST=… PGUSER=postgres db/pruebas/verificar_aislamiento.sh` (ver «Cómo ejecutar la prueba del esquema») |
 | Revisar guiones | `bash -n infra/gcp/crear-proyecto.sh && shellcheck -S warning infra/gcp/crear-proyecto.sh security-local.sh` |
 | Seguridad estática local | `./security-local.sh` (informe en `.security-reports/ultimo/resumen.md`) |
 | Validar workflows | `actionlint .github/workflows/*.yml` |

@@ -209,9 +209,53 @@ jobs:
   # ---------------------------------------------------------------------------
   # compuerta-pr (D1): ÚNICO status check que exigen los rulesets de main.
   # ---------------------------------------------------------------------------
+  # ---------------------------------------------------------------------------
+  # prueba-rls (DESVÍO LOCAL DEL ESTÁNDAR, fase 1 bloque 2, aprobado por Andres el
+  # 2026-11-20): aplica db/migrations/ en un PostgreSQL 16 vacío y exige las 18
+  # comprobaciones de aislamiento y de jerarquía de parámetros. Un resultado distinto
+  # del esperado bloquea el PR (CLAUDE.md). Base efímera del job, sin datos ni secretos:
+  # por eso se usa autenticación trust y no una contraseña escrita aquí.
+  # Al actualizar el estándar, conservar este job y su entrada en compuerta-pr.
+  # ---------------------------------------------------------------------------
+  prueba-rls:
+    name: prueba-rls
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres@sha256:3950ad7c3148ca2175ef1b6c36c9efbf78957ae8fbe8b3a5d7c35af50500382f # 16.16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Migraciones y prueba de aislamiento
+        env:
+          PGHOST: localhost
+          PGPORT: '5432'
+          PGUSER: postgres
+        run: |
+          set -euo pipefail
+          psql --version
+          bash db/pruebas/verificar_aislamiento.sh | tee prueba-rls.txt
+          {
+            echo "### prueba-rls"
+            tail -n 1 prueba-rls.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+
   compuerta-pr:
     name: compuerta-pr
-    needs: [calidad, seguridad-estatica]
+    needs: [calidad, seguridad-estatica, prueba-rls]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -220,10 +264,11 @@ jobs:
         env:
           R_CALIDAD: ${{ needs.calidad.result }}
           R_SEGURIDAD: ${{ needs.seguridad-estatica.result }}
+          R_RLS: ${{ needs.prueba-rls.result }}
         run: |
           set -euo pipefail
-          echo "calidad=$R_CALIDAD | seguridad-estatica=$R_SEGURIDAD"
-          for r in "$R_CALIDAD" "$R_SEGURIDAD"; do
+          echo "calidad=$R_CALIDAD | seguridad-estatica=$R_SEGURIDAD | prueba-rls=$R_RLS"
+          for r in "$R_CALIDAD" "$R_SEGURIDAD" "$R_RLS"; do
             if [[ "$r" != "success" ]]; then
               echo "::error::compuerta-pr bloqueada: algún job requerido no terminó en success"
               exit 1
