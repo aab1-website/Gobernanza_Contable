@@ -12,11 +12,19 @@
 #
 # Uso: PGHOST=… PGUSER=postgres PGPASSWORD=… db/pruebas/verificar_aislamiento.sh
 # Variables: PGHOST, PGPORT, PGUSER, PGPASSWORD (las estándar de libpq) y BASE (por defecto
-# prueba_aislamiento). La base se borra y se vuelve a crear en cada corrida.
+# prueba_aislamiento; debe empezar con «prueba_»). La base se borra y se vuelve a crear en
+# cada corrida.
+#
+# SOLO sobre un servidor desechable (el contenedor del CI o uno local): la prueba crea y
+# borra el rol «app» de todo el clúster. Si ese rol ya existe, el script se detiene sin tocar
+# nada, para no borrar el rol real de la API en un servidor de desarrollo.
 set -euo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BASE="${BASE:-prueba_aislamiento}"
+[[ "$BASE" =~ ^prueba_[a-z0-9_]+$ ]] || { echo "ERROR: BASE debe cumplir ^prueba_[a-z0-9_]+\$ (se recibió '$BASE')" >&2; exit 2; }
+# Mensajes del servidor sin traducir, para que coincidan con el archivo esperado.
+export PGOPTIONS="${PGOPTIONS:-} -c lc_messages=C"
 PRUEBA="$RAIZ/db/pruebas/aislamiento_y_parametros.sql"
 ESPERADO="$RAIZ/db/pruebas/aislamiento_y_parametros.esperado"
 SALIDA="$(mktemp)"
@@ -32,7 +40,14 @@ if [ "${#MIGRACIONES[@]}" -eq 1 ] && ! cmp -s "${MIGRACIONES[0]}" "$RAIZ/db/sche
   exit 1
 fi
 
-psql -X -q -v ON_ERROR_STOP=1 -d postgres -c "DROP DATABASE IF EXISTS $BASE" -c "DROP ROLE IF EXISTS app" -c "CREATE DATABASE $BASE"
+if [ "$(psql -X -At -d postgres -c "SELECT count(*) FROM pg_roles WHERE rolname = 'app'")" != "0" ]; then
+  echo "ERROR: el rol 'app' ya existe en este servidor; use uno desechable (la prueba lo crea y lo borra)" >&2
+  exit 2
+fi
+psql -X -q -v ON_ERROR_STOP=1 -v base="$BASE" -d postgres <<'SQL'
+DROP DATABASE IF EXISTS :"base";
+CREATE DATABASE :"base";
+SQL
 for m in "${MIGRACIONES[@]}"; do
   echo "Aplicando ${m##*/}"
   psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -f "$m" >/dev/null
@@ -61,7 +76,10 @@ if [ "$errores_reales" -ne "$errores_esperados" ]; then
   fallos=$((fallos + 1))
 fi
 
-psql -X -q -d postgres -c "DROP DATABASE IF EXISTS $BASE" -c "DROP ROLE IF EXISTS app"
+psql -X -q -v base="$BASE" -d postgres <<'SQL'
+DROP DATABASE IF EXISTS :"base";
+DROP ROLE IF EXISTS app;
+SQL
 
 if [ "$fallos" -gt 0 ]; then
   echo "Resultado: $fallos diferencias. Salida completa:"
