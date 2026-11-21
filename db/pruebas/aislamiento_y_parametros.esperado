@@ -1,0 +1,18 @@
+T1 sin empresa fijada, flujos visibles (esperado 0): 0
+T2 empresa 1 ve flujos (esperado 1, Compras E1): 1 Compras E1
+L22: ERROR:  new row violates row-level security policy for table "flujo"
+UPDATE 0
+T5 empresas visibles para Ana (esperado 2): 2
+T6 usuarios visibles en empresa 1 (esperado 1: Ana): Ana
+T7 umbral vigente empresa 1 (esperado 20000): 20000
+L32: ERROR:  El valor 80000 de umbral_bancarizacion es menos estricto que el global 50000
+L34: ERROR:  El valor 4 de conservacion_anios es menos estricto que el global 8
+L36: ERROR:  El parámetro iva_alicuota es global y no admite valor por empresa
+T11 lectura de globales (esperado 3): 3
+L39: ERROR:  new row violates row-level security policy for table "parametro_pais"
+T13 umbral vigente empresa 2 (esperado 50000, global): 50000
+T14 empresa 2 ve flujos (esperado 1, Compras E2): 1 Compras E2
+T15 empresa 2 ve parametros propios de empresa 1 (esperado 0): 0
+L49: ERROR:  La bitácora de acciones es de solo inserción
+L51: ERROR:  La bitácora de acciones es de solo inserción
+T18 acciones intactas (esperado 1, ok): 1 ok
