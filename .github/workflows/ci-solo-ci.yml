@@ -210,6 +210,41 @@ jobs:
   # compuerta-pr (D1): ÚNICO status check que exigen los rulesets de main.
   # ---------------------------------------------------------------------------
   # ---------------------------------------------------------------------------
+  # calidad-node (DESVÍO LOCAL DEL ESTÁNDAR, fase 1 bloque 1, aprobado por Andres el
+  # 2026-11-20): el job calidad de solo-ci no comprueba Node. Este instala con el
+  # lockfile congelado (NPM-10; las políticas de pnpm-workspace.yaml cubren NPM-09) y
+  # corre lint, formato, tipos y pruebas, incluida la que exige que los tipos de
+  # packages/contrato coincidan con api/openapi.yaml.
+  # Al actualizar el estándar, conservar este job y su entrada en compuerta-pr.
+  # ---------------------------------------------------------------------------
+  calidad-node:
+    name: calidad-node
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: '24'
+
+      - name: pnpm (versión de packageManager, por Corepack)
+        run: |
+          set -euo pipefail
+          corepack enable
+          pnpm --version
+
+      - name: Instalar dependencias (lockfile congelado, sin scripts)
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Lint, formato, tipos y pruebas
+        run: pnpm verificar
+
+  # ---------------------------------------------------------------------------
   # prueba-rls (DESVÍO LOCAL DEL ESTÁNDAR, fase 1 bloque 2, aprobado por Andres el
   # 2026-11-20): aplica db/migrations/ en un PostgreSQL 16 vacío y exige las 18
   # comprobaciones de aislamiento y de jerarquía de parámetros. Un resultado distinto
@@ -255,7 +290,7 @@ jobs:
 
   compuerta-pr:
     name: compuerta-pr
-    needs: [calidad, seguridad-estatica, prueba-rls]
+    needs: [calidad, seguridad-estatica, prueba-rls, calidad-node]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -265,10 +300,11 @@ jobs:
           R_CALIDAD: ${{ needs.calidad.result }}
           R_SEGURIDAD: ${{ needs.seguridad-estatica.result }}
           R_RLS: ${{ needs.prueba-rls.result }}
+          R_NODE: ${{ needs.calidad-node.result }}
         run: |
           set -euo pipefail
-          echo "calidad=$R_CALIDAD | seguridad-estatica=$R_SEGURIDAD | prueba-rls=$R_RLS"
-          for r in "$R_CALIDAD" "$R_SEGURIDAD" "$R_RLS"; do
+          echo "calidad=$R_CALIDAD | seguridad-estatica=$R_SEGURIDAD | prueba-rls=$R_RLS | calidad-node=$R_NODE"
+          for r in "$R_CALIDAD" "$R_SEGURIDAD" "$R_RLS" "$R_NODE"; do
             if [[ "$r" != "success" ]]; then
               echo "::error::compuerta-pr bloqueada: algún job requerido no terminó en success"
               exit 1

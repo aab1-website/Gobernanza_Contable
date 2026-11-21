@@ -80,3 +80,38 @@ updates:
     groups:
       terraform-minor-patch:
         update-types: [minor, patch]
+
+  # npm (pnpm): agregado al crear el monorepositorio (fase 1, bloque 1), copiado de
+  # SeguridadGeneral/02-pipelines/config/dependabot.yml.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/La_Paz
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+      semver-minor-days: 7
+      semver-patch-days: 3
+    open-pull-requests-limit: 10
+    labels: [dependencias, npm]
+    commit-message:
+      prefix: "chore(deps)"
+      prefix-development: "chore(deps-dev)"
+    versioning-strategy: increase
+    groups:
+      npm-produccion-minor-patch:
+        dependency-type: production
+        update-types: [minor, patch]
+      npm-desarrollo:
+        dependency-type: development
+        update-types: [minor, patch]
+    # TypeScript queda en 5.x mientras typescript-eslint y openapi-typescript no admitan
+    # la 6 o la 7 (CLAUDE.md); @types/node sigue la versión de Node del runtime (24).
+    ignore:
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]

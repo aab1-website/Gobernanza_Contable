@@ -6,7 +6,7 @@ Cada empresa diseña sus flujos de costos e ingresos con pasos manuales, automá
 
 ## Estado
 
-Fase 0, diseño. Hay documentación, esquema de base de datos probado, contrato de API y un prototipo de pantallas. No hay código de aplicación ni recursos de infraestructura.
+Fase 1, cimientos, en curso (aprobada por Andrés el 2026-11-20, bloque por bloque). Hay documentación, esquema con migración y prueba RLS en CI, contrato de API con tipos generados, el esqueleto del monorepositorio y un prototipo de pantallas. No hay recursos de infraestructura.
 
 - Repositorio: https://github.com/aab1-website/Gobernanza_Contable.git (privado, organización `aab1-website`; estándar DevSecOps `solo-ci`, modo B0).
 - Nube: Google Cloud, región `us-east1`, solo nivel gratuito mientras alcance.
@@ -26,6 +26,9 @@ Fase 0, diseño. Hay documentación, esquema de base de datos probado, contrato 
 | `db/pruebas/aislamiento_y_parametros.sql` | 18 comprobaciones de aislamiento y de jerarquía de parámetros |
 | `db/pruebas/verificar_aislamiento.sh` | Aplica las migraciones en una base vacía y exige los resultados de `aislamiento_y_parametros.esperado`; lo corre el job `prueba-rls` del CI |
 | `api/openapi.yaml` | Contrato OpenAPI 3.1 |
+| `package.json`, `pnpm-workspace.yaml` | Monorepositorio pnpm con las políticas de cadena de suministro (antigüedad mínima de 7 días, sin scripts de instalación) |
+| `packages/contrato/` | Tipos generados desde `api/openapi.yaml`; su prueba falla si divergen del contrato |
+| `packages/motor/`, `packages/paquete-bo/`, `apps/api/`, `apps/web/` | Esqueleto: el contenido llega en el bloque o la fase que indica cada `package.json` |
 | `prototipo/index.html` | Prototipo autocontenido de las ocho pantallas; referencia funcional del motor |
 | `infra/gcp/crear-proyecto.sh` | Crea el proyecto de Google Cloud sin recursos facturables |
 | `Referencia/` | Investigación normativa y por país, en PDF y Markdown |
@@ -79,12 +82,15 @@ Flujo: trabajo en ramas `feat/*`, `fix/*`, `chore/*`, `hotfix/*` → PR hacia `m
 
 | Acción | Comando |
 |---|---|
+| Instalar dependencias | `pnpm install --frozen-lockfile` (pnpm por Corepack, versión de `packageManager`) |
+| Lint, formato, tipos y pruebas | `pnpm verificar` (o por separado: `pnpm lint`, `pnpm formato`, `pnpm tipos`, `pnpm pruebas`) |
+| Regenerar tipos del contrato | `pnpm contrato:generar` tras cambiar `api/openapi.yaml`, y confirmar el resultado |
 | Prueba del esquema | `PGHOST=… PGUSER=postgres db/pruebas/verificar_aislamiento.sh` (ver «Cómo ejecutar la prueba del esquema») |
 | Revisar guiones | `bash -n infra/gcp/crear-proyecto.sh && shellcheck -S warning infra/gcp/crear-proyecto.sh security-local.sh` |
 | Seguridad estática local | `./security-local.sh` (informe en `.security-reports/ultimo/resumen.md`) |
 | Validar workflows | `actionlint .github/workflows/*.yml` |
 
-En la fase 0 no hay dependencias, compilación ni suite de pruebas de aplicación: no invente comandos. Al aprobarse la fase 1 se agregan los del monorepositorio (pnpm) y el stack del manifiesto deja de ser `solo-ci`.
+TypeScript queda fijado en 5.9 porque typescript-eslint y openapi-typescript todavía no admiten la versión 7. El stack del estándar sigue en `solo-ci` hasta el primer despliegue (bloque 5 de la fase 1); mientras tanto, los jobs propios `calidad-node` y `prueba-rls` de `ci-solo-ci.yml` cubren Node y la base, y `compuerta-pr` los exige.
 
 ### Reglas obligatorias antes de dar por terminada cualquier tarea
 

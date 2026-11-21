@@ -8,7 +8,7 @@ cobertura_minima: 70
 componentes:
   - nombre: gobernanza-contable
     ruta: ./
-    stack: static           # static | python | node: el que describa el código de este repositorio
+    stack: node             # monorepositorio pnpm (fase 1); sin despliegue hasta el bloque 5
     proveedor: ninguno
     ambientes: {}               # sin despliegue no hay ambientes (el esquema exige la clave)
 seguridad:
