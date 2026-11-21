@@ -1,0 +1,72 @@
+# Google Cloud con nivel gratuito
+
+La plataforma se despliega en Google Cloud usando solo el nivel gratuito permanente (*Always Free*) hasta que el uso real obligue a pagar. Este documento fija qué servicio cubre cada capa, sus límites y cuándo habrá que salir del nivel gratuito.
+
+Los límites se tomaron de la [documentación oficial del nivel gratuito](https://docs.cloud.google.com/free), consultada el 20 de noviembre de 2026. Google puede cambiarlos con 30 días de aviso.
+
+## Estado del proyecto en Google Cloud
+
+**El proyecto aún no está creado.** Esta sesión no tiene credenciales de Google Cloud, de modo que no pude crearlo. Dejé preparado `infra/gcp/crear-proyecto.sh`, que crea el proyecto, lo vincula a facturación, habilita las API y pone un presupuesto de alerta, sin crear ningún recurso facturable. Su sintaxis y las opciones de `gcloud` que usa fueron verificadas, pero no se ha ejecutado.
+
+## Condiciones del nivel gratuito
+
+- Exige una cuenta de facturación activa, aunque no se cobre nada.
+- Los límites son mensuales y no se acumulan.
+- Lo que exceda el límite se cobra a tarifa normal. Un presupuesto solo avisa; no detiene el gasto.
+- Cómputo y almacenamiento gratuitos solo existen en tres regiones: `us-east1`, `us-central1` y `us-west1`.
+
+**Región elegida: `us-east1` (Carolina del Sur)**, la más cercana a Bolivia de las tres.
+
+## Servicio por capa
+
+| Capa | Servicio | Límite gratuito mensual | Uso previsto |
+| --- | --- | --- | --- |
+| API | Cloud Run, facturación por solicitud | 2 millones de solicitudes; 180.000 vCPU-segundo; 360.000 GB-segundo; 1 GB de salida | Un servicio, escala a cero |
+| Base de datos | PostgreSQL 16 en una VM e2-micro de Compute Engine | 1 VM e2-micro; 30 GB de disco estándar; 1 GB de salida | Única instancia, con seguridad a nivel de fila |
+| Evidencias | Cloud Storage regional | 5 GB; 5.000 operaciones clase A; 50.000 clase B | Archivos adjuntos de cada acción |
+| Cliente web | Cloud Storage o Firebase Hosting | Dentro de los 5 GB anteriores, o el plan sin costo de Firebase | Activos estáticos de la SPA |
+| Secretos | Secret Manager | 6 versiones activas; 10.000 accesos | Credenciales de base de datos y claves |
+| Imágenes | Artifact Registry | 0,5 GB | Una imagen de la API; borrar versiones antiguas |
+| Compilación | Cloud Build | 2.500 minutos | Canalización de integración y despliegue |
+| Registros | Cloud Logging | 50 GiB por proyecto | Registros de aplicación y de seguridad |
+| Identidad | Identity Platform o Firebase Authentication | No figura en la página del nivel gratuito | Inicio de sesión OIDC; confirmar precio antes de activarlo |
+
+## Lo que el nivel gratuito no cubre y cómo se sustituye
+
+| Pieza del plan original | Situación | Sustituto sin costo | Consecuencia |
+| --- | --- | --- | --- |
+| PostgreSQL gestionado (Cloud SQL) | Sin nivel gratuito permanente; solo prueba de 30 días | PostgreSQL en la VM e2-micro | Respaldos, parches y disponibilidad quedan a cargo propio |
+| Redis gestionado (Memorystore) | No figura en el nivel gratuito | Caché en memoria del proceso y límites de tasa en una tabla de PostgreSQL | Suficiente con una sola instancia de la API |
+| Balanceador y Cloud Armor | De pago | Dominio y TLS propios de Cloud Run; límites de tasa en la aplicación | Sin WAF gestionado |
+| Conector de VPC sin servidor | De pago | Salida directa de Cloud Run a la VPC | Por confirmar que no genera cargo |
+| IP externa de la VM | La página del nivel gratuito no la menciona | VM sin IP externa, accesible solo por red interna y por túnel de administración | Por confirmar; sin IP externa, las actualizaciones del sistema necesitan otra vía |
+
+## Límites prácticos de la base en e2-micro
+
+Una e2-micro tiene memoria muy limitada. Sirve para el arranque con pocas empresas; no para carga sostenida.
+
+Medidas obligatorias mientras se use:
+
+1. **Respaldo diario** con `pg_dump` cifrado hacia Cloud Storage, y prueba periódica de restauración. Es el riesgo principal: la VM es un punto único de falla.
+2. **Conexiones acotadas** desde Cloud Run mediante un agrupador de conexiones, porque cada instancia abre las suyas.
+3. **Configuración de memoria conservadora** de PostgreSQL.
+4. **Disco:** los 30 GB incluyen el sistema operativo. Las evidencias van a Cloud Storage, nunca a la base.
+
+## Cuándo salir del nivel gratuito
+
+| Señal | Qué se paga primero |
+| --- | --- |
+| Primera empresa con datos reales en producción | Cloud SQL con respaldo automático y recuperación a un punto en el tiempo |
+| Se exige un compromiso de disponibilidad | Cloud SQL con alta disponibilidad |
+| Más de 5 GB de evidencias | Almacenamiento adicional de Cloud Storage |
+| Más de una instancia de la API de forma sostenida | Redis gestionado para caché y límites compartidos |
+| Exposición pública con tráfico hostil | Balanceador con Cloud Armor |
+
+La primera fila es la decisiva. El nivel gratuito es adecuado para desarrollo, pruebas y demostraciones; guardar el respaldo contable real de una empresa en una VM sin respaldo gestionado no es un riesgo que convenga asumir para ahorrar el costo de una base pequeña.
+
+## Control del gasto
+
+- Presupuesto de alerta de importe mínimo sobre el proyecto, con avisos al 50 %, 90 % y 100 %.
+- Etiquetas `proyecto=gobernanza-contable` y `nivel=gratuito` para distinguirlo en la facturación compartida.
+- Sin recursos fuera de `us-east1`.
+- Revisión mensual del informe de facturación filtrado por proyecto.

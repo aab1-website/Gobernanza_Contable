@@ -1,0 +1,521 @@
+openapi: 3.1.0
+info:
+  title: Gobernanza Contable Bolivia
+  version: 0.1.0
+  summary: Contrato de la API. Borrador de diseño pendiente de aprobación.
+  description: >
+    API REST sin estado y multiempresa. La persona se identifica con el token. La empresa activa se indica
+    en la cabecera X-Empresa-Id y el servidor la valida contra las membresías de la persona; nunca se envía
+    en la ruta ni en el cuerpo. Los parámetros tienen dos niveles: globales (comunes a todas las empresas)
+    y propios de la empresa, que solo pueden ser más estrictos que el global.
+    Todas las operaciones de escritura aceptan la cabecera Idempotency-Key.
+servers:
+  - url: https://api.example.invalid/v1
+security:
+  - oidc: []
+tags:
+  - name: Empresas y parámetros
+  - name: Diseño
+  - name: Ejecución
+  - name: Tabla unificada
+  - name: Integridad
+paths:
+  /empresas:
+    get:
+      tags: [Empresas y parámetros]
+      operationId: listarMisEmpresas
+      summary: Empresas en las que la persona autenticada tiene membresía
+      description: Única operación que no exige la cabecera X-Empresa-Id.
+      responses:
+        '200':
+          description: Empresas
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Empresa' }
+  /parametros:
+    get:
+      tags: [Empresas y parámetros]
+      operationId: listarParametros
+      summary: Parámetros con su valor global, el propio de la empresa y el vigente
+      parameters:
+        - { $ref: '#/components/parameters/empresaId' }
+        - { name: fecha, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Parámetros
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Parametro' }
+  /parametros/{clave}:
+    put:
+      tags: [Empresas y parámetros]
+      operationId: fijarParametroEmpresa
+      summary: Fija el valor propio de la empresa para un parámetro personalizable
+      description: Se rechaza si el parámetro es solo global o si el valor es menos estricto que el global.
+      parameters:
+        - { $ref: '#/components/parameters/empresaId' }
+        - { name: clave, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [valor]
+              properties:
+                valor: { type: number, minimum: 0 }
+                vigenteDesde: { type: string, format: date }
+      responses:
+        '200':
+          description: Parámetro actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Parametro' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '422': { $ref: '#/components/responses/Invalido' }
+    delete:
+      tags: [Empresas y parámetros]
+      operationId: quitarParametroEmpresa
+      summary: Quita el valor propio; vuelve a regir el global
+      parameters:
+        - { $ref: '#/components/parameters/empresaId' }
+        - { name: clave, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Eliminado }
+  /flujos:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+    get:
+      tags: [Diseño]
+      operationId: listarFlujos
+      summary: Lista los flujos de la empresa
+      responses:
+        '200':
+          description: Flujos
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Flujo' }
+    post:
+      tags: [Diseño]
+      operationId: crearFlujo
+      summary: Crea un flujo en borrador
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FlujoEntrada' }
+      responses:
+        '201':
+          description: Flujo creado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Flujo' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /flujos/{flujoId}/versiones:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+    post:
+      tags: [Diseño]
+      operationId: publicarVersion
+      summary: Valida el diseño y publica una nueva versión
+      parameters:
+        - { $ref: '#/components/parameters/flujoId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pasos]
+              properties:
+                pasos:
+                  type: array
+                  minItems: 2
+                  items: { $ref: '#/components/schemas/Paso' }
+      responses:
+        '201':
+          description: Versión publicada, con los avisos de validación
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VersionPublicada' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /instancias:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+    post:
+      tags: [Ejecución]
+      operationId: iniciarInstancia
+      summary: Inicia una instancia de la versión vigente de un flujo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InstanciaEntrada' }
+      responses:
+        '201':
+          description: Instancia iniciada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Instancia' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /instancias/{instanciaId}:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+    get:
+      tags: [Ejecución]
+      operationId: obtenerInstancia
+      summary: Estado, paso actual y acción pendiente
+      parameters:
+        - { $ref: '#/components/parameters/instanciaId' }
+      responses:
+        '200':
+          description: Instancia
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Instancia' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /instancias/{instanciaId}/acciones:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+    get:
+      tags: [Ejecución]
+      operationId: listarAcciones
+      summary: Bitácora de la instancia
+      parameters:
+        - { $ref: '#/components/parameters/instanciaId' }
+      responses:
+        '200':
+          description: Acciones en orden
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Accion' }
+    post:
+      tags: [Ejecución]
+      operationId: ejecutarPasoManual
+      summary: Registra la ejecución del paso manual actual
+      parameters:
+        - { $ref: '#/components/parameters/instanciaId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nota: { type: string, maxLength: 2000 }
+                evidenciaIds:
+                  type: array
+                  items: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Acción registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Accion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+  /instancias/{instanciaId}/decisiones:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+    post:
+      tags: [Ejecución]
+      operationId: decidir
+      summary: Aprueba o rechaza el paso de decisión actual, con fundamento
+      parameters:
+        - { $ref: '#/components/parameters/instanciaId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [aprobar, fundamento]
+              properties:
+                aprobar: { type: boolean }
+                fundamento: { type: string, minLength: 10, maxLength: 4000 }
+      responses:
+        '201':
+          description: Decisión registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Accion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+  /registros:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+    get:
+      tags: [Tabla unificada]
+      operationId: listarRegistros
+      summary: Tabla unificada de costos e ingresos
+      parameters:
+        - { name: familia, in: query, schema: { $ref: '#/components/schemas/Familia' } }
+        - { name: desde, in: query, schema: { type: string, format: date } }
+        - { name: hasta, in: query, schema: { type: string, format: date } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Registros
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [datos]
+                properties:
+                  datos:
+                    type: array
+                    items: { $ref: '#/components/schemas/Registro' }
+                  siguiente: { type: [string, 'null'] }
+  /registros/{registroId}/traza:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+    get:
+      tags: [Tabla unificada]
+      operationId: trazarRegistro
+      summary: Asiento propuesto y todas las acciones que originaron el registro
+      parameters:
+        - { name: registroId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Traza completa
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [registro, lineas, acciones]
+                properties:
+                  registro: { $ref: '#/components/schemas/Registro' }
+                  lineas:
+                    type: array
+                    items: { $ref: '#/components/schemas/Linea' }
+                  acciones:
+                    type: array
+                    items: { $ref: '#/components/schemas/Accion' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /exportaciones/libro-mayor:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+    post:
+      tags: [Tabla unificada]
+      operationId: exportarLibroMayor
+      summary: Genera el lote para el sistema contable y marca los registros como exportados
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [desde, hasta]
+              properties:
+                desde: { type: string, format: date }
+                hasta: { type: string, format: date }
+      responses:
+        '202':
+          description: Lote en preparación
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [loteId]
+                properties:
+                  loteId: { type: string, format: uuid }
+  /integridad/verificaciones:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+    post:
+      tags: [Integridad]
+      operationId: verificarCadena
+      summary: Recalcula la cadena de huellas de la bitácora
+      responses:
+        '200':
+          description: Resultado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [integra, acciones]
+                properties:
+                  integra: { type: boolean }
+                  acciones: { type: integer }
+                  primeraAlterada: { type: [integer, 'null'] }
+components:
+  securitySchemes:
+    oidc:
+      type: openIdConnect
+      openIdConnectUrl: https://idp.example.invalid/.well-known/openid-configuration
+  parameters:
+    empresaId:
+      name: X-Empresa-Id
+      in: header
+      required: true
+      description: Empresa activa. Debe ser una en la que la persona tenga membresía.
+      schema: { type: string, format: uuid }
+    flujoId: { name: flujoId, in: path, required: true, schema: { type: string, format: uuid } }
+    instanciaId: { name: instanciaId, in: path, required: true, schema: { type: string, format: uuid } }
+  responses:
+    Invalido:
+      description: La solicitud no cumple el esquema o la validación de diseño
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    NoEncontrado:
+      description: No existe en la empresa del token
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    SinPermiso:
+      description: El usuario no tiene el rol exigido o infringe la segregación de funciones
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    Conflicto:
+      description: La instancia no está en el paso esperado
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+  schemas:
+    Empresa:
+      type: object
+      required: [id, razonSocial, nit, pais]
+      properties:
+        id: { type: string, format: uuid }
+        razonSocial: { type: string }
+        nit: { type: string }
+        pais: { type: string, minLength: 2, maxLength: 2 }
+    Parametro:
+      type: object
+      required: [clave, descripcion, personalizable, valorGlobal, valorVigente]
+      properties:
+        clave: { type: string }
+        descripcion: { type: string }
+        personalizable: { type: boolean }
+        sentido: { type: [string, 'null'], enum: [menor_o_igual, mayor_o_igual, null] }
+        valorGlobal: {}
+        valorEmpresa: {}
+        valorVigente: {}
+        baseNormativa: { type: string }
+    Familia: { type: string, enum: [costo, ingreso] }
+    Problema:
+      type: object
+      required: [title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+    FlujoEntrada:
+      type: object
+      required: [nombre, familia, tratamientoFiscal]
+      properties:
+        nombre: { type: string, minLength: 3, maxLength: 120 }
+        familia: { $ref: '#/components/schemas/Familia' }
+        tratamientoFiscal: { type: string, enum: [iva, sin_iva] }
+        codigoApqc: { type: string }
+    Flujo:
+      allOf:
+        - { $ref: '#/components/schemas/FlujoEntrada' }
+        - type: object
+          required: [id, versionVigente]
+          properties:
+            id: { type: string, format: uuid }
+            versionVigente: { type: [integer, 'null'] }
+    Paso:
+      type: object
+      required: [nombre, tipo]
+      properties:
+        nombre: { type: string }
+        tipo: { type: string, enum: [manual, automatico, decision, registro] }
+        rol: { type: string }
+        norma: { type: string }
+        evidenciaExigida: { type: string }
+        regla: { type: string, enum: [presupuesto, contraparte, documento, expediente, bancarizacion, impuestos] }
+        modo: { type: string, enum: [matriz, humano, agente] }
+        autonomiaLimite: { type: number, minimum: 0 }
+        criterios: { type: string }
+        configuracion: { type: object }
+    VersionPublicada:
+      type: object
+      required: [version, avisos]
+      properties:
+        version: { type: integer }
+        avisos:
+          type: array
+          items: { type: string }
+    InstanciaEntrada:
+      type: object
+      required: [flujoId, descripcion, contraparte, importe]
+      properties:
+        flujoId: { type: string, format: uuid }
+        descripcion: { type: string }
+        contraparte: { type: string }
+        importe: { type: number, exclusiveMinimum: 0 }
+        documentoNumero: { type: string }
+        medioPago: { type: string, enum: [transferencia, cheque, efectivo] }
+        conFactura: { type: boolean }
+    Instancia:
+      type: object
+      required: [id, codigo, estado, pasoActual]
+      properties:
+        id: { type: string, format: uuid }
+        codigo: { type: string }
+        estado: { type: string, enum: [en_curso, bloqueada, rechazada, completada] }
+        pasoActual: { type: integer }
+        pendiente:
+          type: [object, 'null']
+          properties:
+            rolExigido: { type: string }
+            recomendacionAgente: { type: string }
+    Accion:
+      type: object
+      required: [secuencia, paso, actorTipo, resultado, creadoEn, huellaPrevia, huella]
+      properties:
+        secuencia: { type: integer }
+        paso: { type: string }
+        actorTipo: { type: string, enum: [persona, sistema, agente] }
+        actor: { type: string }
+        rol: { type: string }
+        resultado: { type: string }
+        fundamento: { type: string }
+        norma: { type: string }
+        creadoEn: { type: string, format: date-time }
+        huellaPrevia: { type: string, pattern: '^[0-9a-f]{64}$' }
+        huella: { type: string, pattern: '^[0-9a-f]{64}$' }
+    Linea:
+      type: object
+      required: [linea, cuenta, debe, haber]
+      properties:
+        linea: { type: integer }
+        cuenta: { type: string }
+        debe: { type: number }
+        haber: { type: number }
+    Registro:
+      type: object
+      required: [id, codigo, fecha, familia, concepto, contraparte, moneda, importeNeto, iva, importeTotal, importeLiquido, estado, huellaCierre]
+      properties:
+        id: { type: string, format: uuid }
+        codigo: { type: string }
+        fecha: { type: string, format: date }
+        familia: { $ref: '#/components/schemas/Familia' }
+        concepto: { type: string }
+        contraparte: { type: string }
+        documentoTipo: { type: string }
+        documentoNumero: { type: string }
+        moneda: { type: string }
+        importeNeto: { type: number }
+        iva: { type: number }
+        importeTotal: { type: number }
+        retencionIue: { type: number }
+        retencionIt: { type: number }
+        it: { type: number }
+        importeLiquido: { type: number }
+        estado: { type: string, enum: [listo, exportado, contabilizado, revertido] }
+        instanciaId: { type: string, format: uuid }
+        huellaCierre: { type: string, pattern: '^[0-9a-f]{64}$' }

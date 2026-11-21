@@ -1,0 +1,52 @@
+-- Prueba de aislamiento entre empresas y de la jerarquía de parámetros.
+-- Se ejecuta como superusuario sobre una base recién creada con db/schema.sql.
+-- Cada línea Tn indica el resultado esperado; los errores marcados como esperados son el control funcionando.
+\set ON_ERROR_STOP off
+\pset format unaligned
+\pset tuples_only on
+CREATE ROLE app LOGIN NOSUPERUSER NOBYPASSRLS;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app;
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO app;
+INSERT INTO empresa(id,razon_social,nit) VALUES ('11111111-1111-1111-1111-111111111111','Empresa Uno','1'),('22222222-2222-2222-2222-222222222222','Empresa Dos','2');
+INSERT INTO usuario(id,sub_idp,nombre) VALUES ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','sub-a','Ana'),('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','sub-b','Beto');
+INSERT INTO membresia(empresa_id,usuario_id) VALUES ('11111111-1111-1111-1111-111111111111','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),('22222222-2222-2222-2222-222222222222','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'),('22222222-2222-2222-2222-222222222222','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+INSERT INTO parametro_def VALUES ('iva_alicuota','IVA','numero',false,NULL),('umbral_bancarizacion','Umbral','numero',true,'menor_o_igual'),('conservacion_anios','Conservación','numero',true,'mayor_o_igual');
+INSERT INTO parametro_pais(pais,clave,valor,base_normativa,vigente_desde) VALUES ('BO','iva_alicuota','{"v":13}','Ley 843','2000-01-01'),('BO','umbral_bancarizacion','{"v":50000}','DS 27874','2000-01-01'),('BO','conservacion_anios','{"v":8}','Ley 2492','2000-01-01');
+INSERT INTO flujo(empresa_id,nombre,familia,tratamiento_fiscal) VALUES ('22222222-2222-2222-2222-222222222222','Compras E2','costo','iva');
+SET ROLE app;
+SELECT 'T1 sin empresa fijada, flujos visibles (esperado 0): '||count(*) FROM flujo;
+SET app.empresa_id='11111111-1111-1111-1111-111111111111'; SET app.usuario_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+INSERT INTO flujo(empresa_id,nombre,familia,tratamiento_fiscal) VALUES ('11111111-1111-1111-1111-111111111111','Compras E1','costo','iva');
+SELECT 'T2 empresa 1 ve flujos (esperado 1, Compras E1): '||count(*)||' '||string_agg(nombre,',') FROM flujo;
+\echo T3 insertar flujo para empresa 2 desde empresa 1 (esperado: error RLS)
+INSERT INTO flujo(empresa_id,nombre,familia,tratamiento_fiscal) VALUES ('22222222-2222-2222-2222-222222222222','Intruso','costo','iva');
+\echo T4 actualizar flujo de empresa 2 (esperado: UPDATE 0)
+\pset tuples_only off
+UPDATE flujo SET nombre='hack' WHERE nombre='Compras E2';
+\pset tuples_only on
+SELECT 'T5 empresas visibles para Ana (esperado 2): '||count(*) FROM empresa;
+SELECT 'T6 usuarios visibles en empresa 1 (esperado 1: Ana): '||string_agg(nombre,',') FROM usuario;
+INSERT INTO parametro_empresa(empresa_id,clave,valor,definido_por) VALUES ('11111111-1111-1111-1111-111111111111','umbral_bancarizacion','{"v":20000}','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+SELECT 'T7 umbral vigente empresa 1 (esperado 20000): '||(parametro_vigente('umbral_bancarizacion')->>'v');
+\echo T8 umbral mas laxo que el global (esperado: error)
+INSERT INTO parametro_empresa(empresa_id,clave,valor,definido_por,vigente_desde) VALUES ('11111111-1111-1111-1111-111111111111','umbral_bancarizacion','{"v":80000}','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','2030-01-01');
+\echo T9 conservacion menor al global (esperado: error)
+INSERT INTO parametro_empresa(empresa_id,clave,valor,definido_por) VALUES ('11111111-1111-1111-1111-111111111111','conservacion_anios','{"v":4}','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+\echo T10 parametro global no personalizable (esperado: error)
+INSERT INTO parametro_empresa(empresa_id,clave,valor,definido_por) VALUES ('11111111-1111-1111-1111-111111111111','iva_alicuota','{"v":10}','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+SELECT 'T11 lectura de globales (esperado 3): '||count(*) FROM parametro_pais;
+\echo T12 escribir global sin ser administrador (esperado: error RLS)
+INSERT INTO parametro_pais(pais,clave,valor,base_normativa,vigente_desde) VALUES ('BO','iva_alicuota','{"v":1}','x','2031-01-01');
+SET app.empresa_id='22222222-2222-2222-2222-222222222222';
+SELECT 'T13 umbral vigente empresa 2 (esperado 50000, global): '||(parametro_vigente('umbral_bancarizacion')->>'v');
+SELECT 'T14 empresa 2 ve flujos (esperado 1, Compras E2): '||count(*)||' '||string_agg(nombre,',') FROM flujo;
+SELECT 'T15 empresa 2 ve parametros propios de empresa 1 (esperado 0): '||count(*) FROM parametro_empresa;
+-- bitácora inmutable
+INSERT INTO flujo_version(id,empresa_id,flujo_id,version) SELECT '33333333-3333-3333-3333-333333333333',empresa_id,id,1 FROM flujo;
+INSERT INTO instancia(id,empresa_id,codigo,flujo_version_id,solicitante_id,datos) VALUES ('44444444-4444-4444-4444-444444444444','22222222-2222-2222-2222-222222222222','I-1','33333333-3333-3333-3333-333333333333','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','{}');
+INSERT INTO accion(empresa_id,secuencia,instancia_id,paso_nombre,actor_tipo,resultado,huella_previa,huella) VALUES ('22222222-2222-2222-2222-222222222222',1,'44444444-4444-4444-4444-444444444444','Inicio','sistema','ok',repeat('0',64),repeat('a',64));
+\echo T16 modificar la bitacora (esperado: error solo insercion)
+UPDATE accion SET resultado='alterado';
+\echo T17 borrar de la bitacora (esperado: error solo insercion)
+DELETE FROM accion;
+SELECT 'T18 acciones intactas (esperado 1, ok): '||count(*)||' '||min(resultado) FROM accion;

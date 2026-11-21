@@ -1,0 +1,627 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Gobernanza Contable Bolivia</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: barra superior con navegación por pantallas; cada pantalla es una mesa de trabajo de dos columnas (lista / detalle) que se apila en móvil. */
+:root{
+  --bg:#f3f5f4; --surface:#ffffff; --surface2:#e9eeec; --line:#cfd8d4; --fg:#16211e; --muted:#5b6b66;
+  --accent:#0f6b5c; --accent-fg:#ffffff; --accent-soft:#d9ece7;
+  --ok:#1f7a3d; --ok-soft:#dcf0e2; --warn:#8a5a00; --warn-soft:#f7e9c8; --bad:#a3282e; --bad-soft:#f6dcdd; --info:#2b5a9b; --info-soft:#dde8f6;
+  --f-display:"Space Grotesk","IBM Plex Sans",system-ui,sans-serif; --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif; --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#101614; --surface:#18211e; --surface2:#212c28; --line:#33423d; --fg:#e6eeeb; --muted:#9aaba5;
+  --accent:#4fc2ad; --accent-fg:#06211c; --accent-soft:#1d3a34;
+  --ok:#6fd08c; --ok-soft:#183324; --warn:#e6b94f; --warn-soft:#3a2f12; --bad:#f08a8f; --bad-soft:#3d1c1f; --info:#8fb6ee; --info-soft:#1b2a40; color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#101614; --surface:#18211e; --surface2:#212c28; --line:#33423d; --fg:#e6eeeb; --muted:#9aaba5;
+  --accent:#4fc2ad; --accent-fg:#06211c; --accent-soft:#1d3a34;
+  --ok:#6fd08c; --ok-soft:#183324; --warn:#e6b94f; --warn-soft:#3a2f12; --bad:#f08a8f; --bad-soft:#3d1c1f; --info:#8fb6ee; --info-soft:#1b2a40; color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:14px;line-height:1.45;margin:0}
+.wrap{max-width:1280px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header.top{background:var(--surface);border-bottom:1px solid var(--line)}
+.brand{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;padding-block:14px 8px}
+.brand h1{font-family:var(--f-display);font-size:20px;margin:0;font-weight:600;letter-spacing:-.01em}
+.brand span{color:var(--muted);font-size:12.5px}
+nav{display:flex;gap:2px;overflow-x:auto;padding-bottom:0}
+nav a{padding:9px 12px;color:var(--muted);text-decoration:none;font-weight:500;white-space:nowrap;border-bottom:2px solid transparent}
+nav a:hover{color:var(--fg)} nav a.on{color:var(--accent);border-bottom-color:var(--accent)}
+main{padding-block:18px 48px}
+h2{font-family:var(--f-display);font-size:18px;margin:0 0 4px;font-weight:600;text-wrap:balance}
+h3{font-size:13px;margin:0 0 8px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+p.lead{color:var(--muted);margin:0 0 14px;max-width:75ch}
+.grid2{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:16px;align-items:start}
+.grid2.wide{grid-template-columns:minmax(0,1fr) minmax(0,380px)}
+@media (max-width:860px){.grid2,.grid2.wide{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px;min-width:0}
+.stack{display:flex;flex-direction:column;gap:12px;min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px}
+.kpi b{display:block;font-family:var(--f-mono);font-size:19px;font-weight:500;font-variant-numeric:tabular-nums}
+.kpi span{color:var(--muted);font-size:12px}
+button,.btn{font:inherit;font-weight:500;border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:6px 11px;border-radius:5px;cursor:pointer}
+button:hover{border-color:var(--accent)} button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button.pri{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+button.bad{color:var(--bad);border-color:var(--bad)} button.sm{padding:3px 7px;font-size:12px}
+label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);font-weight:500;min-width:0}
+label.chk{flex-direction:row;align-items:center;gap:7px;color:var(--fg);font-size:13px}
+input,select,textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:6px 8px;width:100%;min-width:0}
+input[type=checkbox]{width:auto} textarea{min-height:64px;resize:vertical}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.form .full{grid-column:1/-1}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.p-ok{background:var(--ok-soft);color:var(--ok)} .p-warn{background:var(--warn-soft);color:var(--warn)} .p-bad{background:var(--bad-soft);color:var(--bad)} .p-info{background:var(--info-soft);color:var(--info)} .p-mut{background:var(--surface2);color:var(--muted)}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:6px 9px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--surface2);font-weight:600;white-space:nowrap;position:sticky;top:0}
+td.n,th.n{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+tr:last-child td{border-bottom:0} tfoot td{font-weight:600;background:var(--surface2)}
+.mono{font-family:var(--f-mono);font-size:12px} .mut{color:var(--muted)} .small{font-size:12px}
+.item{display:block;width:100%;text-align:left;padding:9px 10px;border:1px solid var(--line);border-radius:5px;background:var(--surface)}
+.item.on{border-color:var(--accent);background:var(--accent-soft)}
+.item b{display:block}
+/* pista del diseñador */
+.track{display:flex;flex-direction:column;gap:0}
+.step{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:5px;background:var(--surface);cursor:pointer}
+.step.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.step.done{background:var(--ok-soft)} .step.cur{border-color:var(--accent);background:var(--accent-soft)}
+.conn{width:2px;height:14px;background:var(--line);margin-left:26px}
+.ico{width:34px;height:34px;display:grid;place-items:center;font-family:var(--f-mono);font-weight:500;font-size:13px;border-radius:5px;border:1px solid currentColor}
+.t-manual .ico{color:var(--info);background:var(--info-soft)} .t-auto .ico{color:var(--muted);background:var(--surface2)}
+.t-decision .ico{color:var(--warn);background:var(--warn-soft);transform:rotate(45deg);width:28px;height:28px;margin:3px} .t-decision .ico i{transform:rotate(-45deg);font-style:normal}
+.t-registro .ico{color:var(--ok);background:var(--ok-soft);border-radius:50%}
+.step .nm{font-weight:500} .step .sub{font-size:11.5px;color:var(--muted)}
+.msg{padding:8px 10px;border-radius:5px;font-size:12.5px;border-left:3px solid}
+.m-ok{background:var(--ok-soft);border-color:var(--ok)} .m-warn{background:var(--warn-soft);border-color:var(--warn)} .m-bad{background:var(--bad-soft);border-color:var(--bad)} .m-info{background:var(--info-soft);border-color:var(--info)}
+ul.clean{margin:0;padding-left:18px} .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted)}
+.legend>span{display:inline-flex;gap:6px;align-items:center}
+.dot{width:10px;height:10px;border-radius:2px;display:inline-block}
+.tl{border-left:2px solid var(--line);margin-left:6px;padding-left:14px;display:flex;flex-direction:column;gap:10px}
+.tl>div{position:relative} .tl>div::before{content:"";position:absolute;left:-20px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--accent)}
+.tl .a-sistema::before{background:var(--muted)} .tl .a-agente::before{background:var(--warn)}
+.hash{word-break:break-all}
+footer{color:var(--muted);font-size:12px;padding-block:0 28px}
+</style>
+
+<header class="top"><div class="wrap">
+  <div class="brand"><h1>Gobernanza Contable · Bolivia</h1><span>Prototipo multiempresa. Datos de ejemplo guardados solo en este navegador.</span><div id="emp" style="margin-left:auto"></div></div>
+  <nav id="nav"></nav>
+</div></header>
+<main class="wrap" id="view"></main>
+<footer class="wrap">Prototipo de diseño. Las validaciones ante el SIN y las decisiones del agente de IA están simuladas con reglas deterministas. Los parámetros tributarios deben confirmarse con un profesional local.</footer>
+
+<script>
+"use strict";
+/* ---------- utilidades ---------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>{n=+n||0;const [a,b]=Math.abs(n).toFixed(2).split('.');return (n<0?'-':'')+a.replace(/\B(?=(\d{3})+(?!\d))/g,'.')+','+b};
+const r2=n=>Math.round(n*100)/100;
+const uid=p=>p+Math.random().toString(36).slice(2,8);
+function sha256(str){
+  let ascii=unescape(encodeURIComponent(str));
+  const rr=(v,a)=>(v>>>a)|(v<<(32-a)), mp=Math.pow, maxWord=mp(2,32);
+  let result='';const words=[];const bitLen=ascii.length*8;
+  let hash=sha256.h=sha256.h||[];const k=sha256.k=sha256.k||[];let pc=k.length;const comp={};
+  for(let c=2;pc<64;c++){if(!comp[c]){for(let i=0;i<313;i+=c)comp[i]=c;hash[pc]=(mp(c,.5)*maxWord)|0;k[pc++]=(mp(c,1/3)*maxWord)|0;}}
+  ascii+='\x80';while(ascii.length%64-56)ascii+='\x00';
+  for(let i=0;i<ascii.length;i++){const j=ascii.charCodeAt(i);words[i>>2]|=j<<((3-i)%4)*8;}
+  words[words.length]=((bitLen/maxWord)|0);words[words.length]=bitLen;
+  for(let j=0;j<words.length;){const w=words.slice(j,j+=16);const old=hash;hash=hash.slice(0,8);
+    for(let i=0;i<64;i++){const w15=w[i-15],w2=w[i-2];const a=hash[0],e=hash[4];
+      const t1=hash[7]+(rr(e,6)^rr(e,11)^rr(e,25))+((e&hash[5])^((~e)&hash[6]))+k[i]+(w[i]=(i<16)?w[i]:(w[i-16]+(rr(w15,7)^rr(w15,18)^(w15>>>3))+w[i-7]+(rr(w2,17)^rr(w2,19)^(w2>>>10)))|0);
+      const t2=(rr(a,2)^rr(a,13)^rr(a,22))+((a&hash[1])^(a&hash[2])^(hash[1]&hash[2]));
+      hash=[(t1+t2)|0].concat(hash);hash[4]=(hash[4]+t1)|0;}
+    for(let i=0;i<8;i++)hash[i]=(hash[i]+old[i])|0;}
+  for(let i=0;i<8;i++)for(let j=3;j+1;j--){const b=(hash[i]>>(j*8))&255;result+=((b<16)?'0':'')+b.toString(16);}
+  return result;
+}
+
+/* ---------- catálogos ---------- */
+const ROLES=['Solicitante','Jefe de área','Compras','Almacén','Contabilidad','Tesorería','RRHH','Ventas','Gerente financiero','Gerente general'];
+const TIPOS={manual:{n:'Manual',l:'M',d:'Una persona con el rol indicado ejecuta la acción y adjunta la evidencia.'},
+  auto:{n:'Automático',l:'A',d:'El sistema aplica una regla y deja constancia del resultado.'},
+  decision:{n:'Decisión fundamentada',l:'D',d:'Aprobación o rechazo con fundamento: por matriz de autoridad, por una persona o por un agente de IA.'},
+  registro:{n:'Registro',l:'R',d:'Genera la fila en la tabla unificada que alimenta el libro mayor.'}};
+const REGLAS={presupuesto:'Control presupuestario',contraparte:'Verificar contraparte en el maestro',documento:'Validar documento fiscal',expediente:'Verificar expediente completo',bancarizacion:'Regla de bancarización',impuestos:'Calcular impuestos y retenciones'};
+const MODOS={matriz:'Matriz de autoridad',humano:'Persona con rol fijo',agente:'Agente de IA'};
+const NORMAS=['COSO 3','COSO 8','COSO 10','COSO 11','COSO 12','COSO 13','COSO 16','ISO 37001 5.3.3','ISO 37001 8.2','ISO 37001 8.3','ISO 37001 8.4','ISO 37001 8.7','ISO 9001 8.4','ISO 9001 8.5.2','ISO 15489 5.2.2','ISO 21378 4.5 GL','ISO 21378 4.6 AR','ISO 21378 4.7 SAL','ISO 21378 4.8 AP','ISO 21378 4.9 PUR','ISO 21378 4.11 PPE','ISO 5405 4.4 PAY','APQC 9.1','APQC 9.7','Ley 843','Ley 1733','DS 27874','RND 102100000011','Ley 1390'];
+const P=(nombre,tipo,rol,norma,evid,config)=>({id:uid('p'),nombre,tipo,rol:rol||'',norma:norma||'',evid:evid||'',config:config||{}});
+const A=(regla,nombre,norma)=>P(nombre||REGLAS[regla],'auto','',norma,'',{regla});
+
+function semillaEmpresa(cfg){
+  const flujos=[
+   {id:'f1',nombre:'Compras a pago',familia:'costo',trat:'iva',version:1,desc:'Solicitud, orden, recepción, factura y pago a proveedores.',pasos:[
+     P('Solicitud de compra','manual','Solicitante','ISO 9001 8.4','Solicitud de compra'),
+     A('presupuesto',null,'APQC 9.1'),A('contraparte','Verificar proveedor en el maestro','ISO 37001 8.2'),
+     P('Aprobación de la compra','decision','','ISO 37001 5.3.3','',{modo:'matriz',criterios:'Necesidad justificada, presupuesto y proveedor verificado'}),
+     P('Orden de compra','manual','Compras','ISO 21378 4.9 PUR','Orden de compra'),
+     P('Recepción conforme','manual','Almacén','ISO 21378 4.9 PUR','Nota de recepción'),
+     P('Registro de factura','manual','Contabilidad','ISO 21378 4.9 PUR','Factura del proveedor'),
+     A('documento',null,'RND 102100000011'),A('expediente','Conciliación a tres vías','COSO 10'),A('bancarizacion',null,'DS 27874'),A('impuestos',null,'Ley 843'),
+     P('Autorización de pago','decision','Gerente financiero','ISO 37001 8.3','',{modo:'agente',autonomia:'recomienda',limite:0,criterios:'Expediente completo, medio de pago bancario y proveedor verificado'}),
+     P('Pago al proveedor','manual','Tesorería','ISO 21378 4.8 AP','Comprobante de pago'),
+     P('Registro en tabla unificada','registro','','ISO 21378 4.5 GL','',{concepto:'Compra de bienes o servicios',debe:'Gastos / Inventarios',haber:'Bancos'})]},
+   {id:'f2',nombre:'Gastos y rendiciones',familia:'costo',trat:'iva',version:1,desc:'Fondos a rendir, gastos menores y su rendición documentada.',pasos:[
+     P('Solicitud de fondo','manual','Solicitante','COSO 12','Solicitud de fondo'),
+     P('Aprobación del jefe de área','decision','Jefe de área','COSO 10','',{modo:'humano',criterios:'Gasto propio de la actividad y dentro del presupuesto del área'}),
+     P('Entrega del fondo','manual','Tesorería','APQC 9.7','Comprobante de entrega'),
+     P('Rendición con respaldos','manual','Solicitante','ISO 15489 5.2.2','Facturas y recibos'),
+     A('documento',null,'RND 102100000011'),A('impuestos',null,'Ley 843'),
+     P('Revisión de la rendición','decision','Contabilidad','ISO 37001 8.3','',{modo:'agente',autonomia:'decide',limite:2000,criterios:'Respaldos completos y gasto coherente con la solicitud'}),
+     P('Registro en tabla unificada','registro','','ISO 21378 4.5 GL','',{concepto:'Gasto operativo rendido',debe:'Gastos operativos',haber:'Fondos a rendir'})]},
+   {id:'f3',nombre:'Planillas',familia:'costo',trat:'sin_iva',version:1,desc:'Novedades, planilla de sueldos, aprobación y pago.',pasos:[
+     P('Novedades del mes','manual','RRHH','ISO 5405 4.4 PAY','Reporte de novedades'),
+     P('Planilla de sueldos','manual','RRHH','ISO 5405 4.4 PAY','Planilla de sueldos'),
+     A('documento','Validar número de planilla','COSO 13'),A('expediente',null,'COSO 10'),
+     P('Aprobación de la planilla','decision','','COSO 3','',{modo:'matriz',criterios:'Planilla conciliada con novedades y contratos vigentes'}),
+     A('bancarizacion',null,'DS 27874'),
+     P('Pago de sueldos','manual','Tesorería','ISO 21378 4.8 AP','Comprobante de pago'),
+     P('Registro en tabla unificada','registro','','ISO 21378 4.5 GL','',{concepto:'Sueldos y cargas sociales',debe:'Sueldos y cargas sociales',haber:'Bancos'})]},
+   {id:'f4',nombre:'Donativos',familia:'costo',trat:'sin_iva',version:1,desc:'Autorización elevada y registro de donaciones.',pasos:[
+     P('Solicitud de donativo','manual','Solicitante','ISO 37001 8.7','Solicitud del beneficiario'),
+     A('contraparte','Verificar beneficiario y su exención','ISO 37001 8.2'),
+     P('Declaración de conflicto de interés','manual','Jefe de área','ISO 37001 5.3.3','Declaración firmada'),
+     P('Aprobación de gerencia general','decision','Gerente general','ISO 37001 8.7','',{modo:'humano',criterios:'Beneficiario verificado, sin conflicto de interés y dentro del límite deducible'}),
+     A('bancarizacion',null,'DS 27874'),
+     P('Pago del donativo','manual','Tesorería','ISO 37001 8.3','Comprobante de pago'),
+     P('Recibo del beneficiario','manual','Contabilidad','ISO 15489 5.2.2','Recibo de donación'),
+     A('documento','Validar recibo de donación','Ley 843'),
+     P('Registro en tabla unificada','registro','','ISO 21378 4.5 GL','',{concepto:'Donación otorgada',debe:'Donaciones',haber:'Bancos'})]},
+   {id:'f5',nombre:'Inversión en activos',familia:'costo',trat:'iva',version:1,desc:'Aprobación de capital, adquisición y alta del activo.',pasos:[
+     P('Solicitud de inversión','manual','Solicitante','APQC 9.1','Justificación de la inversión'),
+     A('presupuesto','Control del presupuesto de capital','APQC 9.1'),A('contraparte','Verificar proveedor en el maestro','ISO 37001 8.2'),
+     P('Aprobación de la inversión','decision','','COSO 3','',{modo:'matriz',criterios:'Retorno esperado y disponibilidad de presupuesto de capital'}),
+     P('Orden de compra','manual','Compras','ISO 21378 4.9 PUR','Orden de compra'),
+     P('Recepción y alta del activo','manual','Contabilidad','ISO 21378 4.11 PPE','Acta de recepción'),
+     P('Registro de factura','manual','Contabilidad','ISO 21378 4.9 PUR','Factura del proveedor'),
+     A('documento',null,'RND 102100000011'),A('bancarizacion',null,'DS 27874'),A('impuestos',null,'Ley 843'),
+     P('Pago al proveedor','manual','Tesorería','ISO 21378 4.8 AP','Comprobante de pago'),
+     P('Registro en tabla unificada','registro','','ISO 21378 4.5 GL','',{concepto:'Alta de activo fijo',debe:'Activo fijo',haber:'Bancos'})]},
+   {id:'f6',nombre:'Venta a cobro',familia:'ingreso',trat:'iva',version:1,desc:'Pedido, crédito, entrega, facturación y cobranza.',pasos:[
+     P('Pedido del cliente','manual','Ventas','ISO 21378 4.7 SAL','Pedido'),
+     A('contraparte','Verificar cliente en el maestro','ISO 37001 8.2'),
+     P('Aprobación de crédito','decision','Gerente financiero','COSO 10','',{modo:'agente',autonomia:'decide',limite:10000,criterios:'Cliente verificado y sin observaciones'}),
+     P('Entrega','manual','Almacén','ISO 21378 4.7 SAL','Nota de entrega'),
+     P('Emisión de factura','manual','Contabilidad','ISO 21378 4.7 SAL','Factura emitida'),
+     A('documento',null,'RND 102100000011'),A('impuestos',null,'Ley 843'),
+     P('Cobro','manual','Tesorería','ISO 21378 4.6 AR','Comprobante de cobro'),
+     P('Registro en tabla unificada','registro','','ISO 21378 4.5 GL','',{concepto:'Venta de bienes o servicios',debe:'Bancos',haber:'Ingresos por ventas'})]},
+   {id:'f7',nombre:'Intereses e inversiones financieras',familia:'ingreso',trat:'sin_iva',version:1,desc:'Rendimientos de tesorería con respaldo del instrumento.',pasos:[
+     P('Registro del rendimiento','manual','Tesorería','APQC 9.7','Extracto o liquidación'),
+     A('documento','Validar número de extracto','COSO 13'),A('expediente',null,'COSO 10'),
+     P('Aprobación del gerente financiero','decision','Gerente financiero','COSO 16','',{modo:'humano',criterios:'Importe conciliado con el extracto del instrumento'}),
+     P('Registro en tabla unificada','registro','','ISO 21378 4.5 GL','',{concepto:'Intereses ganados',debe:'Bancos',haber:'Ingresos financieros'})]}];
+  return {
+   propios:Object.assign({},cfg.propios),
+   usuarios:(cfg.usuarios||[['u1','Ana Rojas','Solicitante'],['u2','Luis Mamani','Jefe de área'],['u3','Carla Quispe','Gerente financiero'],['u4','Jorge Vargas','Gerente general'],['u5','Marta Flores','Tesorería'],['u6','Pedro Choque','Contabilidad'],['u7','Rosa Lima','Almacén'],['u8','Iván Torrez','Compras'],['u9','Elena Gutiérrez','RRHH'],['u10','Diego Salazar','Ventas'],['u11','Paola Nina','Solicitante']]).map(([id,nombre,rol])=>({id,nombre,rol})),
+   matriz:cfg.matriz||[{id:'m1',familia:'costo',desde:0,hasta:5000,rol:'Jefe de área'},{id:'m2',familia:'costo',desde:5000,hasta:50000,rol:'Gerente financiero'},{id:'m3',familia:'costo',desde:50000,hasta:null,rol:'Gerente general'},{id:'m4',familia:'ingreso',desde:0,hasta:20000,rol:'Jefe de área'},{id:'m5',familia:'ingreso',desde:20000,hasta:null,rol:'Gerente financiero'}],
+   flujos,instancias:[],acciones:[],registros:[],seq:{i:0,r:0},
+   ui:{flujo:'f1',paso:null,inst:null,reg:null,fFam:'',fFlujo:''}};
+}
+
+/* ---------- estado ---------- */
+/* G: estado global de la plataforma (parámetros comunes y empresas). S: datos de la empresa activa. */
+let G,S;const KEY='gcb-prototipo-v2';
+const PACK_GLOBAL={iva:13,it:3,regimenIva:'incluido',umbral:50000,retIueServicios:12.5,retIueBienes:5,retIt:3,conservacion:8,topeAgente:10000};
+/* Parámetros efectivos: los globales, con los ajustes propios de la empresa solo cuando son más estrictos. */
+function pk(){const g=G.pack,p=S.propios||{},e=Object.assign({},g);
+  if(p.umbral!=null)e.umbral=Math.min(g.umbral,+p.umbral);
+  if(p.conservacion!=null)e.conservacion=Math.max(g.conservacion,+p.conservacion);
+  if(p.topeAgente!=null)e.topeAgente=Math.min(g.topeAgente,+p.topeAgente);
+  return e}
+function guardar(){try{localStorage.setItem(KEY,JSON.stringify(G))}catch(e){}}
+function cargar(){try{const t=localStorage.getItem(KEY);if(t){G=JSON.parse(t);S=G.empresas[G.actual].datos;return true}}catch(e){}return false}
+const U=id=>S.usuarios.find(u=>u.id===id)||{nombre:'—',rol:''};
+const F=id=>S.flujos.find(f=>f.id===id);
+const I=id=>S.instancias.find(i=>i.id===id);
+const accionesDe=id=>S.acciones.filter(a=>a.inst===id);
+
+/* ---------- bitácora encadenada ---------- */
+function cuerpo(a){return JSON.stringify([a.seq,a.inst,a.paso,a.tipo,a.actorTipo,a.actor,a.rol,a.resultado,a.fundamento,a.evidencia,a.norma,a.ts])}
+function log(inst,paso,o,ts){
+  const prev=S.acciones.length?S.acciones[S.acciones.length-1].hash:'0'.repeat(64);
+  const a={seq:S.acciones.length+1,inst:inst.id,paso:paso?paso.nombre:o.paso,tipo:paso?paso.tipo:'evento',actorTipo:o.actorTipo||'sistema',actor:o.actor||'Sistema',rol:o.rol||'',resultado:o.resultado||'',fundamento:o.fundamento||'',evidencia:o.evidencia||'',norma:paso?paso.norma:(o.norma||''),ts:ts||new Date().toISOString(),prev};
+  a.hash=sha256(prev+cuerpo(a));S.acciones.push(a);return a;
+}
+function verificarCadena(){let prev='0'.repeat(64);for(const a of S.acciones){if(a.prev!==prev||sha256(prev+cuerpo(a))!==a.hash)return a.seq;prev=a.hash}return 0}
+
+/* ---------- reglas e impuestos ---------- */
+function calcular(f,d){const p=pk(),t=+d.monto||0;let neto=t,iva=0,rI=0,rT=0,it=0;
+  if(f.trat==='iva'){
+    if(f.familia==='costo'&&!d.tieneFactura){rI=r2(t*(d.tipo==='servicio'?p.retIueServicios:p.retIueBienes)/100);rT=r2(t*p.retIt/100)}
+    else{ if(p.regimenIva==='incluido'){iva=r2(t*p.iva/100);neto=r2(t-iva)}else{neto=r2(t/(1+p.iva/100));iva=r2(t-neto)}
+      if(f.familia==='ingreso')it=r2(t*p.it/100)}}
+  return {neto,iva,total:t,retIue:rI,retIt:rT,it,liquido:r2(t-rI-rT)};
+}
+function regla(inst,paso){const d=inst.datos,p=pk(),f=inst.flujo,ok=t=>({ok:true,t}),no=t=>({ok:false,t});
+  switch(paso.config.regla){
+   case 'presupuesto':return d.dentroPresupuesto?ok('Importe dentro del presupuesto disponible.'):no('No hay presupuesto disponible para el importe solicitado.');
+   case 'contraparte':return d.contraparteVerificada?ok('Contraparte verificada en el maestro, con datos bancarios vigentes.'):no('La contraparte no está verificada en el maestro.');
+   case 'documento':
+     if(f.trat==='iva'&&f.familia==='costo'&&!d.tieneFactura)return ok('Operación sin factura: se aplicarán retenciones de IUE e IT.');
+     return d.docNro?ok('Documento N.º '+d.docNro+' registrado. La validación ante el SIN está simulada en el prototipo.'):no('Falta el número del documento de respaldo.');
+   case 'expediente':{const n=accionesDe(inst.id).filter(a=>a.evidencia).length;return n?ok(n+' evidencias registradas en los pasos previos; expediente completo.'):no('El expediente no tiene evidencias.')}
+   case 'bancarizacion':
+     if(+d.monto>=p.umbral&&d.medioPago==='efectivo')return no('Pago de Bs '+fmt(d.monto)+' en efectivo. Desde Bs '+fmt(p.umbral)+' se exige un medio bancario.');
+     return ok(+d.monto>=p.umbral?'Importe sobre el umbral con medio bancario; se exigirá el comprobante bancario.':'Importe bajo el umbral de bancarización.');
+   case 'impuestos':{const c=inst.calc=calcular(f,d);return ok('Neto Bs '+fmt(c.neto)+'; IVA Bs '+fmt(c.iva)+'; retenciones Bs '+fmt(c.retIue+c.retIt)+(c.it?'; IT Bs '+fmt(c.it):'')+'. Régimen de IVA: '+(p.regimenIva==='incluido'?'incluido en el precio':'separado sobre precio neto')+'.')}
+  }return ok('Regla ejecutada.');
+}
+function rolMatriz(inst){const m=+inst.datos.monto;const r=S.matriz.find(x=>x.familia===inst.flujo.familia&&m>=x.desde&&(x.hasta==null||m<x.hasta));return r?r.rol:'Gerente general'}
+function evaluarAgente(inst,paso){const d=inst.datos,p=pk(),f=[];let riesgo=0;
+  const add=(ok,si,no)=>{f.push((ok?'Cumple: ':'No cumple: ')+(ok?si:no));if(!ok)riesgo++};
+  add(d.contraparteVerificada,'contraparte verificada en el maestro','contraparte sin verificar');
+  add(d.dentroPresupuesto,'importe dentro del presupuesto','importe fuera del presupuesto');
+  add(!(+d.monto>=p.umbral&&d.medioPago==='efectivo'),'medio de pago compatible con la bancarización','efectivo sobre el umbral de bancarización');
+  const ev=accionesDe(inst.id).filter(a=>a.evidencia).length;add(ev>0,ev+' evidencias en el expediente','expediente sin evidencias');
+  const lim=Math.min(+paso.config.limite||0,p.topeAgente),dentro=+d.monto<=lim;
+  if(paso.config.autonomia==='decide')f.push((dentro?'Dentro':'Fuera')+' del límite de autonomía de Bs '+fmt(lim)+' (el menor entre el del paso y el tope vigente para la empresa)');
+  return {rec:riesgo?'Escalar a revisión humana':'Aprobar',factores:f,auto:paso.config.autonomia==='decide'&&!riesgo&&dentro};
+}
+
+/* ---------- motor ---------- */
+function nuevaInstancia(flujoId,datos,ts){const f=F(flujoId);
+  const inst={id:'I-'+String(++S.seq.i).padStart(4,'0'),flujo:JSON.parse(JSON.stringify({id:f.id,nombre:f.nombre,familia:f.familia,trat:f.trat,version:f.version,pasos:f.pasos})),datos,idx:0,estado:'en_curso',pend:null,calc:null,bloqueo:''};
+  S.instancias.unshift(inst);
+  log(inst,null,{paso:'Inicio de la instancia',actorTipo:'persona',actor:U(datos.solicitante).nombre,rol:U(datos.solicitante).rol,resultado:'Iniciada',fundamento:'Flujo «'+f.nombre+'» versión '+f.version+'. '+datos.descripcion},ts);
+  avanzar(inst,ts);return inst;
+}
+function avanzar(inst,ts){
+  while(inst.estado==='en_curso'){const paso=inst.flujo.pasos[inst.idx];if(!paso){inst.estado='completada';break}
+    if(paso.tipo==='auto'){const r=regla(inst,paso);log(inst,paso,{resultado:r.ok?'Conforme':'Bloqueado',fundamento:r.t},ts);
+      if(!r.ok){inst.estado='bloqueada';inst.bloqueo=r.t;break}inst.idx++;continue}
+    if(paso.tipo==='registro'){registrar(inst,paso,ts);inst.idx++;inst.estado='completada';break}
+    if(paso.tipo==='decision'&&!inst.pend){
+      if(paso.config.modo==='matriz')inst.pend={rol:rolMatriz(inst),origen:'matriz'};
+      else if(paso.config.modo==='agente'){const e=evaluarAgente(inst,paso);
+        log(inst,paso,{actorTipo:'agente',actor:'Agente de IA (simulado)',resultado:'Recomendación: '+e.rec,fundamento:'Criterios: '+(paso.config.criterios||'—')+'. '+e.factores.join('. ')+'.'},ts);
+        if(e.auto){log(inst,paso,{actorTipo:'agente',actor:'Agente de IA (simulado)',resultado:'Aprobado',fundamento:'Decisión autónoma dentro del límite configurado, sin factores de riesgo.'},ts);inst.idx++;continue}
+        inst.pend={rol:paso.rol||'Gerente financiero',origen:'agente',rec:e}}
+      else inst.pend={rol:paso.rol,origen:'humano'};
+    }
+    break;
+  }
+}
+function registrar(inst,paso,ts){const d=inst.datos,f=inst.flujo,c=inst.calc||calcular(f,d);
+  const sinFac=f.trat==='iva'&&f.familia==='costo'&&!d.tieneFactura;
+  const reg={id:'R-'+String(++S.seq.r).padStart(4,'0'),fecha:(ts||new Date().toISOString()).slice(0,10),inst:inst.id,flujo:f.nombre,version:f.version,familia:f.familia,concepto:paso.config.concepto||f.nombre,detalle:d.descripcion,contraparte:d.contraparte,
+    docTipo:f.trat==='iva'?(sinFac?'Sin factura':'Factura'):'Documento',docNro:d.docNro||'',moneda:'BOB',neto:sinFac?c.total:c.neto,iva:c.iva,total:c.total,retIue:c.retIue,retIt:c.retIt,it:c.it,liquido:c.liquido,debe:paso.config.debe||'',haber:paso.config.haber||'',estado:'Listo para contabilizar',acciones:0,hash:''};
+  S.registros.unshift(reg);
+  const a=log(inst,paso,{resultado:'Registro '+reg.id+' generado',fundamento:'Fila de '+(f.familia==='costo'?'costo':'ingreso')+' por Bs '+fmt(c.total)+' lista para el libro mayor.'},ts);
+  reg.hash=a.hash;reg.acciones=accionesDe(inst.id).length;
+}
+function lineas(r){const L=[],add=(c,d,h)=>{if(d||h)L.push({cuenta:c,debe:d,haber:h})};
+  if(r.familia==='costo'){add(r.debe,r.neto,0);add('Crédito fiscal IVA',r.iva,0);add(r.haber,0,r.liquido);add('Retenciones IUE por pagar',0,r.retIue);add('Retenciones IT por pagar',0,r.retIt)}
+  else{add(r.debe,r.total,0);add(r.haber,0,r.neto);add('Débito fiscal IVA',0,r.iva);add('Impuesto a las transacciones',r.it,0);add('IT por pagar',0,r.it)}
+  return L;
+}
+function hacerManual(inst,uidA,nota,evid,ts){const paso=inst.flujo.pasos[inst.idx],u=U(uidA);
+  if(paso.evid&&!evid)return 'Adjunte la evidencia requerida: '+paso.evid+'.';
+  log(inst,paso,{actorTipo:'persona',actor:u.nombre,rol:u.rol,resultado:'Ejecutado',fundamento:nota,evidencia:evid},ts);inst.idx++;avanzar(inst,ts);return '';
+}
+function decidir(inst,uidA,aprobar,fund,ts){const paso=inst.flujo.pasos[inst.idx],u=U(uidA);
+  if(uidA===inst.datos.solicitante)return 'Segregación de funciones: quien solicita no puede aprobar (COSO 10; ISO 37001 8.3).';
+  if((fund||'').trim().length<10)return 'Escriba el fundamento de la decisión (al menos 10 caracteres).';
+  log(inst,paso,{actorTipo:'persona',actor:u.nombre,rol:u.rol,resultado:aprobar?'Aprobado':'Rechazado',fundamento:fund+(inst.pend.origen==='matriz'?' [Rol exigido por la matriz de autoridad: '+inst.pend.rol+']':'')+(inst.pend.rec?' [Recomendación del agente: '+inst.pend.rec.rec+']':'')},ts);
+  inst.pend=null;if(!aprobar){inst.estado='rechazada';return ''}inst.idx++;avanzar(inst,ts);return '';
+}
+function corregir(inst,cambios,uidA){const u=U(uidA),antes=[];for(const k in cambios){if(inst.datos[k]!==cambios[k]){antes.push(k+': '+inst.datos[k]+' → '+cambios[k]);inst.datos[k]=cambios[k]}}
+  log(inst,null,{paso:'Corrección de datos',actorTipo:'persona',actor:u.nombre,rol:u.rol,resultado:'Datos corregidos',fundamento:antes.join('; ')||'Sin cambios'});
+  inst.estado='en_curso';inst.bloqueo='';avanzar(inst);
+}
+function autoCompletar(inst,ts,max){let g=0;while(inst.estado==='en_curso'&&g++<(max||60)){const paso=inst.flujo.pasos[inst.idx];
+  if(paso.tipo==='manual'){const so=U(inst.datos.solicitante),u=(so.rol===paso.rol&&so)||S.usuarios.find(x=>x.rol===paso.rol)||S.usuarios[0];hacerManual(inst,u.id,'Ejecutado según procedimiento.',paso.evid?paso.evid+' '+inst.id+'.pdf':'',ts)}
+  else if(paso.tipo==='decision'){const u=S.usuarios.find(x=>x.rol===inst.pend.rol&&x.id!==inst.datos.solicitante)||S.usuarios[3];decidir(inst,u.id,true,'Cumple los criterios definidos para el paso; expediente revisado.',ts)}
+  else break}}
+function sembrarEjemplos(eid){
+  const base={contraparteVerificada:true,dentroPresupuesto:true,tieneFactura:true,tipo:'bien',medioPago:'transferencia',solicitante:'u1'};
+  const mk=(f,o,ts,full)=>{const i=nuevaInstancia(f,Object.assign({},base,o),ts);if(full)autoCompletar(i,ts,full===true?0:full);return i};
+  if(eid==='e1'){
+  mk('f1',{descripcion:'Compra de 12 equipos portátiles para el área comercial',contraparte:'Tecnoandina S.R.L.',monto:18500,docNro:'4521'},'2026-11-03T14:10:00.000Z',true);
+  mk('f6',{descripcion:'Venta de servicio de consultoría, contrato 2026-031',contraparte:'Molinos del Sur S.A.',monto:42000,docNro:'1187',solicitante:'u10'},'2026-11-04T15:30:00.000Z',true);
+  mk('f3',{descripcion:'Planilla de sueldos de octubre de 2026',contraparte:'Personal de la empresa',monto:96300,docNro:'PL-2026-10',solicitante:'u9'},'2026-11-05T13:00:00.000Z',true);
+  mk('f2',{descripcion:'Viáticos visita a cliente en Santa Cruz',contraparte:'Varios proveedores',monto:1450,docNro:'9034',solicitante:'u11'},'2026-11-06T16:20:00.000Z',true);
+  mk('f4',{descripcion:'Donativo a fundación educativa, campaña escolar',contraparte:'Fundación Aprender',monto:8000,docNro:'REC-077'},'2026-11-07T14:45:00.000Z',2);
+  mk('f1',{descripcion:'Compra de mobiliario de oficina',contraparte:'Maderas Illimani Ltda.',monto:61200,docNro:'3310',medioPago:'efectivo'},'2026-11-09T13:15:00.000Z',true);
+  }else if(eid==='e2'){
+  mk('f6',{descripcion:'Servicio de mantenimiento de redes, orden 118',contraparte:'Hotel Mirador S.A.',monto:15800,docNro:'0672',solicitante:'u10'},'2026-11-10T14:00:00.000Z',true);
+  mk('f7',{descripcion:'Intereses del depósito a plazo fijo, octubre',contraparte:'Banco de ejemplo S.A.',monto:2140,docNro:'EXT-10-2026',solicitante:'u5'},'2026-11-11T15:10:00.000Z',true);
+  mk('f1',{descripcion:'Compra de repuestos de climatización',contraparte:'Importadora Sajama S.R.L.',monto:26400,docNro:'2208',medioPago:'efectivo'},'2026-11-12T13:40:00.000Z',true);
+  }else{
+  mk('f3',{descripcion:'Planilla de jornales de cosecha, primera quincena',contraparte:'Personal eventual',monto:38750,docNro:'PL-2026-11A',solicitante:'u9'},'2026-11-13T12:30:00.000Z',true);
+  mk('f6',{descripcion:'Venta de 40 toneladas de maíz, contrato 77',contraparte:'Avícola Cochabamba S.A.',monto:64000,docNro:'0915',solicitante:'u10'},'2026-11-14T16:00:00.000Z',true);
+  mk('f2',{descripcion:'Combustible y peajes, visita a parcelas',contraparte:'Varios proveedores',monto:1200,docNro:'5512',solicitante:'u11'},'2026-11-15T14:20:00.000Z',4);
+  }
+}
+const US=n=>['Solicitante','Jefe de área','Gerente financiero','Gerente general','Tesorería','Contabilidad','Almacén','Compras','RRHH','Ventas','Solicitante'].map((r,i)=>['u'+(i+1),n[i],r]);
+const EMPRESAS=[
+ {id:'e1',nombre:'Comercial Andina S.R.L.',nit:'1020304011',propios:{}},
+ {id:'e2',nombre:'Servicios Illampu S.A.',nit:'2030405022',propios:{umbral:20000,conservacion:10,topeAgente:5000},
+  usuarios:US(['Sofía Aramayo','Raúl Condori','Beatriz Medina','Óscar Paredes','Nelly Ticona','Hugo Rivero','Lidia Apaza','Marco Soliz','Gloria Céspedes','Fabián Ortuño','Tania Villca']),
+  matriz:[{id:'m1',familia:'costo',desde:0,hasta:2000,rol:'Jefe de área'},{id:'m2',familia:'costo',desde:2000,hasta:20000,rol:'Gerente financiero'},{id:'m3',familia:'costo',desde:20000,hasta:null,rol:'Gerente general'},{id:'m4',familia:'ingreso',desde:0,hasta:null,rol:'Gerente financiero'}]},
+ {id:'e3',nombre:'Agroindustrias del Valle Ltda.',nit:'3040506033',propios:{topeAgente:0},
+  usuarios:US(['Julia Montaño','Efraín Rocha','Mirtha Zambrana','Álvaro Camacho','Ruth Balderrama','Simón Veizaga','Delia Arnez','Wilson Claros','Carmen Terrazas','Néstor Guzmán','Yola Mercado']),
+  matriz:[{id:'m1',familia:'costo',desde:0,hasta:10000,rol:'Jefe de área'},{id:'m2',familia:'costo',desde:10000,hasta:null,rol:'Gerente general'},{id:'m3',familia:'ingreso',desde:0,hasta:50000,rol:'Jefe de área'},{id:'m4',familia:'ingreso',desde:50000,hasta:null,rol:'Gerente general'}]}];
+function iniciar(reset){if(reset||!cargar()){G={pack:Object.assign({},PACK_GLOBAL),admin:false,empresas:{},actual:'e1'};
+  EMPRESAS.forEach(c=>{S=semillaEmpresa(c);G.empresas[c.id]={nombre:c.nombre,nit:c.nit,datos:S};sembrarEjemplos(c.id);S.ui.inst=S.instancias[0].id;S.ui.reg=S.registros[0]?S.registros[0].id:null});
+  S=G.empresas[G.actual].datos;guardar()}}
+
+/* ---------- validación de diseño ---------- */
+function validarFlujo(f){const v=[],E=t=>v.push({n:'bad',t}),W=t=>v.push({n:'warn',t});const ps=f.pasos;
+  const iReg=ps.findIndex(p=>p.tipo==='registro');
+  if(iReg<0)E('El flujo no termina en un paso de Registro: no alimentará la tabla unificada.');
+  else if(iReg!==ps.length-1)W('El paso de Registro debería ser el último del flujo.');
+  if(!ps.some((p,i)=>p.tipo==='decision'&&(iReg<0||i<iReg)))E('No hay una decisión fundamentada antes del registro (COSO 10).');
+  const sol=ps[0]&&ps[0].tipo==='manual'?ps[0].rol:null;
+  ps.forEach(p=>{if(p.tipo==='decision'){
+    if(p.config.modo!=='matriz'&&sol&&p.rol===sol)E('«'+p.nombre+'»: el rol que aprueba es el mismo que solicita. Falta segregación de funciones (ISO 37001 8.3).');
+    if(!p.config.criterios)W('«'+p.nombre+'»: defina los criterios de decisión para que el fundamento sea verificable.');
+    if(p.config.modo==='agente'&&p.config.autonomia==='decide'&&!(+p.config.limite>0))E('«'+p.nombre+'»: un agente con autonomía necesita un límite de importe mayor a cero.');
+    if(p.config.modo!=='matriz'&&!p.rol)E('«'+p.nombre+'»: indique el rol que decide o confirma.')}
+   if(p.tipo==='manual'&&!p.rol)E('«'+p.nombre+'»: falta el rol responsable.')});
+  const iPago=ps.findIndex(p=>p.tipo==='manual'&&/pago/i.test(p.nombre));
+  if(f.familia==='costo'&&iPago>=0&&!ps.some((p,i)=>i<iPago&&p.config.regla==='bancarizacion'))W('Hay un pago sin regla de bancarización previa (DS 27874).');
+  if(f.trat==='iva'&&!ps.some(p=>p.config.regla==='impuestos'))W('El flujo lleva IVA pero no tiene el paso de cálculo de impuestos y retenciones (Ley 843).');
+  if(!ps.some(p=>p.evid))W('Ningún paso exige evidencia documental (ISO 15489 5.2.2).');
+  return v;
+}
+
+/* ---------- vistas ---------- */
+const VISTAS=[['panel','Panel'],['flujos','Flujos'],['disenador','Diseñador'],['matriz','Matriz de autoridad'],['ejecucion','Ejecución'],['tabla','Tabla unificada'],['traza','Trazabilidad'],['bolivia','Parámetros']];
+let vista='panel',aviso='';
+const pillEstado=e=>({en_curso:'<span class="pill p-info">En curso</span>',bloqueada:'<span class="pill p-bad">Bloqueada</span>',rechazada:'<span class="pill p-warn">Rechazada</span>',completada:'<span class="pill p-ok">Completada</span>'}[e]);
+const pillFam=f=>f==='costo'?'<span class="pill p-warn">Costo</span>':'<span class="pill p-ok">Ingreso</span>';
+const opts=(arr,sel)=>arr.map(o=>{const [v,l]=Array.isArray(o)?o:[o,o];return `<option value="${esc(v)}"${String(v)===String(sel)?' selected':''}>${esc(l)}</option>`}).join('');
+const icono=t=>`<span class="ico"><i>${TIPOS[t].l}</i></span>`;
+function subPaso(p){if(p.tipo==='manual')return 'Manual · '+(p.rol||'sin rol')+(p.evid?' · evidencia: '+p.evid:'');
+  if(p.tipo==='auto')return 'Automático · '+(REGLAS[p.config.regla]||'');
+  if(p.tipo==='decision')return 'Decisión · '+MODOS[p.config.modo]+(p.config.modo==='agente'?(p.config.autonomia==='decide'?' con autonomía hasta Bs '+fmt(p.config.limite):' que recomienda; confirma '+(p.rol||'—')):p.config.modo==='humano'?' · '+(p.rol||'—'):'');
+  return 'Registro · '+(p.config.debe||'—')+' / '+(p.config.haber||'—')}
+
+function vPanel(){const c=S.registros.filter(r=>r.familia==='costo').reduce((a,r)=>a+r.total,0),g=S.registros.filter(r=>r.familia==='ingreso').reduce((a,r)=>a+r.total,0);
+  const n=e=>S.instancias.filter(i=>i.estado===e).length,roto=verificarCadena();
+  const pend=S.instancias.filter(i=>i.estado==='en_curso'||i.estado==='bloqueada');
+  return `<h2>Panel de gobernanza · ${esc(G.empresas[G.actual].nombre)}</h2><p class="lead">Cada flujo deja una cadena de acciones verificable y termina en una fila de la tabla unificada de costos e ingresos, que alimenta el libro mayor.</p>
+  <div class="kpis">
+   <div class="kpi"><b>${S.flujos.length}</b><span>Flujos diseñados</span></div>
+   <div class="kpi"><b>${n('en_curso')} / ${n('bloqueada')}</b><span>Instancias en curso / bloqueadas</span></div>
+   <div class="kpi"><b>${S.registros.length}</b><span>Filas en la tabla unificada</span></div>
+   <div class="kpi"><b>${fmt(c)}</b><span>Costos registrados (Bs)</span></div>
+   <div class="kpi"><b>${fmt(g)}</b><span>Ingresos registrados (Bs)</span></div>
+   <div class="kpi"><b>${S.acciones.length}</b><span>Acciones en la bitácora</span></div>
+  </div>
+  <div class="msg ${roto?'m-bad':'m-ok'}" style="margin-bottom:16px">${roto?'La bitácora está alterada a partir de la acción '+roto+'.':'Integridad verificada: las '+S.acciones.length+' acciones de la bitácora están encadenadas sin alteración.'}</div>
+  <h3>Pendientes de acción</h3>
+  <div class="tw"><table><thead><tr><th>Instancia</th><th>Flujo</th><th>Descripción</th><th class="n">Importe Bs</th><th>Estado</th><th>Siguiente paso</th><th></th></tr></thead><tbody>
+  ${pend.map(i=>{const p=i.flujo.pasos[i.idx];return `<tr><td class="mono">${i.id}</td><td>${esc(i.flujo.nombre)}</td><td>${esc(i.datos.descripcion)}</td><td class="n">${fmt(i.datos.monto)}</td><td>${pillEstado(i.estado)}</td><td>${esc(p?p.nombre:'')}${i.pend?' · '+esc(i.pend.rol):''}</td><td><button class="sm" data-act="irInst" data-id="${i.id}">Abrir</button></td></tr>`}).join('')||'<tr><td colspan="7" class="mut">No hay instancias pendientes.</td></tr>'}
+  </tbody></table></div>`}
+
+function vFlujos(){return `<h2>Catálogo de flujos</h2><p class="lead">Cada empresa parte de las plantillas globales de flujos estándar y las adapta a su gobernanza. Los cambios son solo suyos; las instancias en curso conservan la versión con la que nacieron.</p>
+  <div class="row" style="margin-bottom:12px"><button class="pri" data-act="nuevoFlujo">Nuevo flujo</button></div>
+  <div class="tw"><table><thead><tr><th>Flujo</th><th>Familia</th><th>Tratamiento</th><th>Pasos</th><th>Versión</th><th>Diseño</th><th></th></tr></thead><tbody>
+  ${S.flujos.map(f=>{const v=validarFlujo(f),e=v.filter(x=>x.n==='bad').length,w=v.length-e;const c=t=>f.pasos.filter(p=>p.tipo===t).length;
+   return `<tr><td><b>${esc(f.nombre)}</b><div class="mut small">${esc(f.desc)}</div></td><td>${pillFam(f.familia)}</td><td>${f.trat==='iva'?'Con IVA':'Sin IVA'}</td>
+   <td class="small">${c('manual')} manuales · ${c('auto')} automáticos · ${c('decision')} decisiones</td><td class="mono">v${f.version}</td>
+   <td>${e?`<span class="pill p-bad">${e} errores</span>`:w?`<span class="pill p-warn">${w} avisos</span>`:'<span class="pill p-ok">Conforme</span>'}</td>
+   <td><div class="row"><button class="sm" data-act="disenar" data-id="${f.id}">Diseñar</button><button class="sm" data-act="ejecutarFlujo" data-id="${f.id}">Ejecutar</button></div></td></tr>`}).join('')}
+  </tbody></table></div>`}
+
+function vDisenador(){const f=F(S.ui.flujo)||S.flujos[0];S.ui.flujo=f.id;const p=f.pasos.find(x=>x.id===S.ui.paso);const v=validarFlujo(f);
+  const prop=!p?'<p class="mut">Seleccione un paso para editar sus propiedades, o agregue uno nuevo.</p>':`
+   <div class="form">
+    <label class="full">Nombre del paso<input id="pp-nombre" data-prop="nombre" value="${esc(p.nombre)}"></label>
+    <label>Tipo<select id="pp-tipo" data-prop="tipo">${opts(Object.keys(TIPOS).map(k=>[k,TIPOS[k].n]),p.tipo)}</select></label>
+    <label>Norma de respaldo<select id="pp-norma" data-prop="norma">${opts([['','—']].concat(NORMAS.map(n=>[n,n])),p.norma)}</select></label>
+    ${p.tipo==='manual'?`<label>Rol responsable<select id="pp-rol" data-prop="rol">${opts([['','—']].concat(ROLES.map(r=>[r,r])),p.rol)}</select></label>
+      <label>Evidencia exigida<input id="pp-evid" data-prop="evid" value="${esc(p.evid)}" placeholder="Ej.: Orden de compra"></label>`:''}
+    ${p.tipo==='auto'?`<label class="full">Regla que aplica el sistema<select id="pc-regla" data-cfg="regla">${opts(Object.entries(REGLAS),p.config.regla)}</select></label>`:''}
+    ${p.tipo==='decision'?`<label>Quién decide<select id="pc-modo" data-cfg="modo">${opts(Object.entries(MODOS),p.config.modo)}</select></label>
+      ${p.config.modo!=='matriz'?`<label>${p.config.modo==='agente'?'Rol que confirma':'Rol que decide'}<select id="pp-rol" data-prop="rol">${opts([['','—']].concat(ROLES.map(r=>[r,r])),p.rol)}</select></label>`:'<div class="small mut" style="align-self:end">El rol sale de la matriz de autoridad según el importe.</div>'}
+      ${p.config.modo==='agente'?`<label>Autonomía del agente<select id="pc-autonomia" data-cfg="autonomia">${opts([['recomienda','Recomienda; una persona confirma'],['decide','Decide solo hasta un límite']],p.config.autonomia)}</select></label>
+       <label>Límite de autonomía (Bs)<input id="pc-limite" data-cfg="limite" type="number" min="0" value="${esc(p.config.limite||0)}"></label>`:''}
+      <label class="full">Criterios de decisión<textarea id="pc-criterios" data-cfg="criterios">${esc(p.config.criterios||'')}</textarea></label>`:''}
+    ${p.tipo==='registro'?`<label class="full">Concepto<input id="pc-concepto" data-cfg="concepto" value="${esc(p.config.concepto||'')}"></label>
+      <label>Cuenta sugerida al debe<input id="pc-debe" data-cfg="debe" value="${esc(p.config.debe||'')}"></label>
+      <label>Cuenta sugerida al haber<input id="pc-haber" data-cfg="haber" value="${esc(p.config.haber||'')}"></label>`:''}
+   </div><p class="small mut" style="margin:10px 0 0">${TIPOS[p.tipo].d}</p>`;
+  return `<h2>Diseñador de flujos</h2><p class="lead">Arme el flujo combinando pasos manuales, automáticos y decisiones fundamentadas. El diseño se valida contra los controles de referencia mientras lo edita.</p>
+  <div class="panel" style="margin-bottom:16px"><div class="form">
+    <label>Flujo<select id="d-flujo" data-act-change="selFlujo">${opts(S.flujos.map(x=>[x.id,x.nombre]),f.id)}</select></label>
+    <label>Nombre<input id="d-nombre" data-fprop="nombre" value="${esc(f.nombre)}"></label>
+    <label>Familia<select id="d-familia" data-fprop="familia">${opts([['costo','Costo'],['ingreso','Ingreso']],f.familia)}</select></label>
+    <label>Tratamiento fiscal<select id="d-trat" data-fprop="trat">${opts([['iva','Con IVA'],['sin_iva','Sin IVA']],f.trat)}</select></label>
+    <div class="row" style="align-self:end"><span class="mono">v${f.version}</span><button data-act="publicar">Publicar nueva versión</button></div>
+  </div></div>
+  <div class="grid2 wide"><div class="stack">
+   <div class="legend">${Object.keys(TIPOS).map(k=>`<span class="t-${k}">${icono(k)} ${TIPOS[k].n}</span>`).join('')}</div>
+   <div class="track">${f.pasos.map((x,i)=>`${i?'<div class="conn"></div>':''}<div class="step t-${x.tipo}${x.id===S.ui.paso?' on':''}" data-act="selPaso" data-id="${x.id}" tabindex="0">
+     ${icono(x.tipo)}<div style="min-width:0"><div class="nm">${i+1}. ${esc(x.nombre)}</div><div class="sub">${esc(subPaso(x))}${x.norma?' · '+esc(x.norma):''}</div></div>
+     <div class="row"><button class="sm" data-act="subir" data-id="${x.id}" aria-label="Subir paso">↑</button><button class="sm" data-act="bajar" data-id="${x.id}" aria-label="Bajar paso">↓</button><button class="sm bad" data-act="quitar" data-id="${x.id}" aria-label="Quitar paso">×</button></div></div>`).join('')}</div>
+   <div class="row"><span class="mut small">Agregar paso:</span>${Object.keys(TIPOS).map(k=>`<button class="sm" data-act="agregar" data-id="${k}">${TIPOS[k].n}</button>`).join('')}</div>
+  </div><div class="stack">
+   <div class="panel"><h3>Propiedades del paso</h3>${prop}</div>
+   <div class="panel"><h3>Validación del diseño</h3><div class="stack" style="gap:6px">${v.length?v.map(x=>`<div class="msg m-${x.n}">${esc(x.t)}</div>`).join(''):'<div class="msg m-ok">El diseño cumple los controles de referencia.</div>'}</div></div>
+  </div></div>`}
+
+function vMatriz(){return `<h2>Matriz de delegación de autoridad</h2><p class="lead">Define qué rol aprueba según la familia y el importe. Los pasos de decisión configurados «por matriz» la consultan al ejecutarse (COSO, principio 3; ISO 37001, 5.3.3).</p>
+  <div class="tw"><table><thead><tr><th>Familia</th><th class="n">Desde Bs</th><th class="n">Hasta Bs (excluido)</th><th>Rol que aprueba</th><th></th></tr></thead><tbody>
+  ${S.matriz.map(m=>`<tr><td><select id="m-fam-${m.id}" data-m="${m.id}" data-k="familia">${opts([['costo','Costo'],['ingreso','Ingreso']],m.familia)}</select></td>
+   <td><input id="m-de-${m.id}" data-m="${m.id}" data-k="desde" type="number" min="0" value="${m.desde}"></td>
+   <td><input id="m-ha-${m.id}" data-m="${m.id}" data-k="hasta" type="number" min="0" value="${m.hasta??''}" placeholder="Sin límite"></td>
+   <td><select id="m-rol-${m.id}" data-m="${m.id}" data-k="rol">${opts(ROLES,m.rol)}</select></td>
+   <td><button class="sm bad" data-act="quitarRegla" data-id="${m.id}">Quitar</button></td></tr>`).join('')}
+  </tbody></table></div><div class="row" style="margin-top:12px"><button data-act="agregarRegla">Agregar regla</button></div>
+  <h3 style="margin-top:20px">Personas y roles de ejemplo</h3>
+  <div class="tw"><table><thead><tr><th>Persona</th><th>Rol</th></tr></thead><tbody>${S.usuarios.map(u=>`<tr><td>${esc(u.nombre)}</td><td>${esc(u.rol)}</td></tr>`).join('')}</tbody></table></div>`}
+
+function vEjecucion(){const inst=I(S.ui.inst);const fSel=F(S.ui.nuevoFlujo)||S.flujos[0];
+  const lista=S.instancias.map(i=>`<button class="item${i.id===S.ui.inst?' on':''}" data-act="selInst" data-id="${i.id}"><b>${i.id} · ${esc(i.flujo.nombre)}</b><span class="small mut">${esc(i.datos.descripcion)}</span><div class="row" style="margin-top:4px">${pillEstado(i.estado)}<span class="mono">Bs ${fmt(i.datos.monto)}</span></div></button>`).join('');
+  const nueva=`<div class="panel"><h3>Nueva instancia</h3><div class="form">
+    <label class="full">Flujo<select id="n-flujo" data-act-change="selNuevo">${opts(S.flujos.map(x=>[x.id,x.nombre]),fSel.id)}</select></label>
+    <label class="full">Descripción<input id="n-desc" placeholder="Qué se solicita o se vende"></label>
+    <label>Contraparte<input id="n-contra" placeholder="Proveedor, cliente o beneficiario"></label>
+    <label>Importe total (Bs)<input id="n-monto" type="number" min="0" step="0.01"></label>
+    <label>N.º de documento<input id="n-doc" placeholder="Factura, planilla o recibo"></label>
+    <label>Medio de pago<select id="n-medio">${opts([['transferencia','Transferencia'],['cheque','Cheque'],['efectivo','Efectivo']],'transferencia')}</select></label>
+    <label>Solicita<select id="n-sol">${opts(S.usuarios.map(u=>[u.id,u.nombre+' · '+u.rol]),'u1')}</select></label>
+    ${fSel.trat==='iva'&&fSel.familia==='costo'?`<label>Tipo<select id="n-tipo">${opts([['bien','Bien'],['servicio','Servicio']],'bien')}</select></label><label class="chk"><input id="n-fac" type="checkbox" checked>Con factura</label>`:''}
+    <label class="chk"><input id="n-ver" type="checkbox" checked>Contraparte verificada</label>
+    <label class="chk"><input id="n-pre" type="checkbox" checked>Dentro del presupuesto</label>
+    <div class="full"><button class="pri" data-act="crearInst">Iniciar instancia</button></div></div></div>`;
+  let det='<div class="panel"><p class="mut">Seleccione una instancia o inicie una nueva.</p></div>';
+  if(inst){const paso=inst.flujo.pasos[inst.idx];let accion='';
+    if(inst.estado==='completada')accion=`<div class="msg m-ok">Instancia completada. Generó una fila en la tabla unificada.</div><div class="row"><button data-act="trazarInst" data-id="${inst.id}">Ver trazabilidad</button></div>`;
+    else if(inst.estado==='rechazada')accion='<div class="msg m-warn">Instancia rechazada en una decisión. No generó registro contable; la bitácora conserva el fundamento.</div>';
+    else if(inst.estado==='bloqueada')accion=`<div class="msg m-bad"><b>Bloqueada por control automático:</b> ${esc(inst.bloqueo)}</div>
+      <div class="form"><label>N.º de documento<input id="c-doc" value="${esc(inst.datos.docNro)}"></label>
+      <label>Medio de pago<select id="c-medio">${opts([['transferencia','Transferencia'],['cheque','Cheque'],['efectivo','Efectivo']],inst.datos.medioPago)}</select></label>
+      <label class="chk"><input id="c-ver" type="checkbox"${inst.datos.contraparteVerificada?' checked':''}>Contraparte verificada</label>
+      <label class="chk"><input id="c-pre" type="checkbox"${inst.datos.dentroPresupuesto?' checked':''}>Dentro del presupuesto</label>
+      <label>Corrige<select id="c-actor">${opts(S.usuarios.map(u=>[u.id,u.nombre+' · '+u.rol]),inst.datos.solicitante)}</select></label>
+      <div class="full"><button class="pri" data-act="corregir">Corregir y reintentar</button></div></div>`;
+    else if(paso.tipo==='manual'){const us=S.usuarios.filter(u=>u.rol===paso.rol);
+      accion=`<div class="msg m-info"><b>Paso manual:</b> ${esc(paso.nombre)}. Lo ejecuta el rol ${esc(paso.rol)}.</div><div class="form">
+      <label>Ejecuta<select id="a-actor">${opts(us.map(u=>[u.id,u.nombre]),us[0]&&us[0].id)}</select></label>
+      <label>Evidencia${paso.evid?' exigida: '+esc(paso.evid):' (opcional)'}<input id="a-evid" placeholder="Nombre del archivo adjunto"></label>
+      <label class="full">Nota<input id="a-nota" placeholder="Observación de quien ejecuta"></label>
+      <div class="full"><button class="pri" data-act="manual">Registrar ejecución</button></div></div>`}
+    else if(paso.tipo==='decision'&&inst.pend){const us=S.usuarios.filter(u=>u.rol===inst.pend.rol);
+      accion=`<div class="msg m-warn"><b>Decisión fundamentada:</b> ${esc(paso.nombre)}. Decide el rol ${esc(inst.pend.rol)}${inst.pend.origen==='matriz'?', según la matriz de autoridad para Bs '+fmt(inst.datos.monto):''}.<br><span class="small">Criterios: ${esc(paso.config.criterios||'—')}</span></div>
+      ${inst.pend.rec?`<div class="msg m-info"><b>Recomendación del agente de IA (simulado): ${esc(inst.pend.rec.rec)}</b><ul class="clean">${inst.pend.rec.factores.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}
+      <div class="form"><label>Decide<select id="a-actor">${opts(us.map(u=>[u.id,u.nombre]),us[0]&&us[0].id)}</select></label>
+      <label class="full">Fundamento de la decisión<textarea id="a-fund" placeholder="Por qué se aprueba o se rechaza"></textarea></label>
+      <div class="full row"><button class="pri" data-act="aprobar">Aprobar</button><button class="bad" data-act="rechazar">Rechazar</button></div></div>`}
+    det=`<div class="panel stack"><div><h2>${inst.id} · ${esc(inst.flujo.nombre)} <span class="mono mut">v${inst.flujo.version}</span></h2>
+      <div class="row">${pillEstado(inst.estado)}${pillFam(inst.flujo.familia)}<span>${esc(inst.datos.descripcion)}</span></div>
+      <div class="small mut" style="margin-top:4px">${esc(inst.datos.contraparte)} · Bs ${fmt(inst.datos.monto)} · ${esc(inst.datos.medioPago)} · documento ${esc(inst.datos.docNro||'sin número')} · solicita ${esc(U(inst.datos.solicitante).nombre)}</div></div>
+      ${accion}
+      <h3>Recorrido del flujo</h3><div class="track">${inst.flujo.pasos.map((x,i)=>`${i?'<div class="conn"></div>':''}<div class="step t-${x.tipo}${i<inst.idx?' done':i===inst.idx&&inst.estado!=='completada'?' cur':''}" style="cursor:default">${icono(x.tipo)}<div style="min-width:0"><div class="nm">${i+1}. ${esc(x.nombre)}</div><div class="sub">${esc(subPaso(x))}</div></div><span class="small mut">${i<inst.idx?'Hecho':i===inst.idx&&inst.estado!=='completada'?'Actual':''}</span></div>`).join('')}</div>
+      <h3>Bitácora de la instancia</h3>${tablaAcciones(accionesDe(inst.id))}</div>`}
+  return `<h2>Ejecución de flujos</h2><p class="lead">Cada acción queda registrada con su actor, fundamento, evidencia y huella encadenada. Los pasos automáticos y los del agente se ejecutan solos hasta encontrar una acción humana.</p>
+  ${aviso?`<div class="msg m-bad" style="margin-bottom:12px">${esc(aviso)}</div>`:''}
+  <div class="grid2"><div class="stack">${nueva}<div class="stack" style="gap:6px">${lista}</div></div>${det}</div>`}
+function tablaAcciones(as){return `<div class="tw"><table><thead><tr><th>N.º</th><th>Fecha y hora</th><th>Paso</th><th>Actor</th><th>Resultado</th><th>Fundamento</th><th>Evidencia</th><th>Huella</th></tr></thead><tbody>
+  ${as.map(a=>`<tr><td class="mono">${a.seq}</td><td class="mono">${a.ts.slice(0,16).replace('T',' ')}</td><td>${esc(a.paso)}${a.norma?`<div class="small mut">${esc(a.norma)}</div>`:''}</td>
+  <td>${esc(a.actor)}<div class="small mut">${a.actorTipo==='persona'?esc(a.rol):a.actorTipo==='agente'?'Agente':'Sistema'}</div></td><td>${esc(a.resultado)}</td><td class="small">${esc(a.fundamento)}</td><td class="small">${esc(a.evidencia)}</td><td class="mono">${a.hash.slice(0,10)}…</td></tr>`).join('')}</tbody></table></div>`}
+
+function vTabla(){const rs=S.registros.filter(r=>(!S.ui.fFam||r.familia===S.ui.fFam)&&(!S.ui.fFlujo||r.flujo===S.ui.fFlujo));
+  const T=k=>rs.reduce((a,r)=>a+(r.familia==='costo'?-1:1)*r[k],0),s=k=>rs.reduce((a,r)=>a+r[k],0);
+  return `<h2>Tabla unificada de costos e ingresos</h2><p class="lead">Una fila por operación concluida, con la misma estructura para costos e ingresos. Es la entrada al libro mayor: cada fila lleva su asiento propuesto y el enlace a todas las acciones que la originaron.</p>
+  <div class="row" style="margin-bottom:12px"><label>Familia<select id="t-fam" data-ui="fFam">${opts([['','Todas'],['costo','Costos'],['ingreso','Ingresos']],S.ui.fFam)}</select></label>
+   <label>Flujo<select id="t-flujo" data-ui="fFlujo">${opts([['','Todos']].concat([...new Set(S.registros.map(r=>r.flujo))].map(x=>[x,x])),S.ui.fFlujo)}</select></label>
+   <button data-act="exportar" style="align-self:end">Exportar para el libro mayor</button></div>
+  <div class="tw"><table><thead><tr><th>Registro</th><th>Fecha</th><th>Familia</th><th>Flujo</th><th>Concepto</th><th>Contraparte</th><th>Documento</th><th class="n">Neto</th><th class="n">IVA</th><th class="n">Total</th><th class="n">Retenciones</th><th class="n">IT</th><th class="n">Líquido</th><th>Debe / Haber</th><th>Acciones</th><th></th></tr></thead><tbody>
+  ${rs.map(r=>`<tr><td class="mono">${r.id}</td><td class="mono">${r.fecha}</td><td>${pillFam(r.familia)}</td><td>${esc(r.flujo)} <span class="mono mut">v${r.version}</span></td><td>${esc(r.concepto)}<div class="small mut">${esc(r.detalle)}</div></td><td>${esc(r.contraparte)}</td><td>${esc(r.docTipo)} ${esc(r.docNro)}</td>
+   <td class="n">${fmt(r.neto)}</td><td class="n">${fmt(r.iva)}</td><td class="n">${fmt(r.total)}</td><td class="n">${fmt(r.retIue+r.retIt)}</td><td class="n">${fmt(r.it)}</td><td class="n">${fmt(r.liquido)}</td><td class="small">${esc(r.debe)} / ${esc(r.haber)}</td><td class="n">${r.acciones}</td><td><button class="sm" data-act="trazar" data-id="${r.id}">Trazar</button></td></tr>`).join('')||'<tr><td colspan="16" class="mut">Sin registros para el filtro.</td></tr>'}
+  </tbody><tfoot><tr><td colspan="7">Totales de ${rs.length} filas · resultado neto (ingresos menos costos): Bs ${fmt(T('total'))}</td><td class="n">${fmt(s('neto'))}</td><td class="n">${fmt(s('iva'))}</td><td class="n">${fmt(s('total'))}</td><td class="n">${fmt(s('retIue')+s('retIt'))}</td><td class="n">${fmt(s('it'))}</td><td class="n">${fmt(s('liquido'))}</td><td colspan="3"></td></tr></tfoot></table></div>
+  ${S.ui.csv?`<div class="panel" style="margin-top:14px"><h3>Exportación para el libro mayor</h3><p class="small mut">Una línea por movimiento al debe o al haber, orientada a la tabla GL_Details de ISO 21378. Los nombres de campo definitivos deben tomarse de la norma.</p><textarea id="csv" readonly style="min-height:180px;font-family:var(--f-mono);font-size:12px">${esc(S.ui.csv)}</textarea><div class="row" style="margin-top:8px"><button data-act="copiar">Copiar</button><span id="copiado" class="small mut"></span></div></div>`:''}`}
+function csv(){const q=s=>'"'+String(s).replace(/"/g,'""')+'"';const L=['registro_id;linea;fecha;cuenta;debe;haber;moneda;familia;flujo_origen;version_flujo;instancia_id;documento;contraparte;huella_cierre'];
+  S.registros.slice().reverse().forEach(r=>lineas(r).forEach((l,i)=>L.push([r.id,i+1,r.fecha,q(l.cuenta),l.debe.toFixed(2),l.haber.toFixed(2),r.moneda,r.familia,q(r.flujo),r.version,r.inst,q(r.docTipo+' '+r.docNro),q(r.contraparte),r.hash].join(';'))));return L.join('\n')}
+
+function vTraza(){const r=S.registros.find(x=>x.id===S.ui.reg)||S.registros[0];if(!r)return '<h2>Trazabilidad</h2><p class="lead">Aún no hay registros.</p>';
+  const as=accionesDe(r.inst),L=lineas(r),roto=verificarCadena(),td=L.reduce((a,l)=>a+l.debe,0),th=L.reduce((a,l)=>a+l.haber,0);
+  return `<h2>Trazabilidad del registro</h2><p class="lead">Del asiento propuesto hacia atrás: cada acción individual del flujo que lo originó, con quién actuó, por qué, con qué evidencia y bajo qué norma.</p>
+  <div class="row" style="margin-bottom:12px"><label>Registro<select id="z-reg" data-ui="reg">${opts(S.registros.map(x=>[x.id,x.id+' · '+x.flujo+' · Bs '+fmt(x.total)]),r.id)}</select></label>
+   <div class="msg ${roto?'m-bad':'m-ok'}" style="align-self:end">${roto?'Cadena alterada desde la acción '+roto:'Cadena íntegra: '+S.acciones.length+' acciones verificadas'}</div></div>
+  <div class="grid2"><div class="stack">
+   <div class="panel"><h3>Registro ${r.id}</h3><div class="small">${pillFam(r.familia)} ${esc(r.concepto)}<br>${esc(r.detalle)}<br>${esc(r.contraparte)} · ${esc(r.docTipo)} ${esc(r.docNro)}<br>Flujo ${esc(r.flujo)} v${r.version} · instancia ${r.inst}<br>Estado: ${esc(r.estado)}</div></div>
+   <div class="panel"><h3>Asiento propuesto</h3><div class="tw"><table><thead><tr><th>Cuenta sugerida</th><th class="n">Debe</th><th class="n">Haber</th></tr></thead><tbody>${L.map(l=>`<tr><td>${esc(l.cuenta)}</td><td class="n">${l.debe?fmt(l.debe):''}</td><td class="n">${l.haber?fmt(l.haber):''}</td></tr>`).join('')}</tbody><tfoot><tr><td>Sumas iguales${Math.abs(td-th)<0.005?'':' (descuadre)'}</td><td class="n">${fmt(td)}</td><td class="n">${fmt(th)}</td></tr></tfoot></table></div></div>
+   <div class="panel"><h3>Huella de cierre</h3><div class="mono hash">${r.hash}</div><p class="small mut" style="margin:6px 0 0">Es la huella de la última acción. Cualquier cambio en una acción anterior la invalida.</p></div>
+  </div><div class="panel"><h3>${as.length} acciones que originaron el registro</h3><div class="tl">
+   ${as.map(a=>`<div class="a-${a.actorTipo}"><b>${a.seq}. ${esc(a.paso)}</b> <span class="pill ${/Rechaz|Bloq/.test(a.resultado)?'p-bad':'p-mut'}">${esc(a.resultado)}</span>
+    <div class="small">${esc(a.actor)}${a.rol?' · '+esc(a.rol):''} · <span class="mono">${a.ts.slice(0,16).replace('T',' ')}</span>${a.norma?' · '+esc(a.norma):''}</div>
+    ${a.fundamento?`<div class="small mut">${esc(a.fundamento)}</div>`:''}${a.evidencia?`<div class="small">Evidencia: ${esc(a.evidencia)}</div>`:''}
+    <div class="mono mut hash">${a.hash.slice(0,24)}… ← ${a.prev.slice(0,12)}…</div></div>`).join('')}</div></div></div>`}
+
+function vBolivia(){const g=G.pack,e=pk(),pr=S.propios||{},emp=G.empresas[G.actual],dis=G.admin?'':' disabled';
+  const est=v=>v==='V'?'<span class="pill p-ok">Verificado</span>':v==='P'?'<span class="pill p-info">Política</span>':'<span class="pill p-warn">Por confirmar</span>';
+  const fila=(par,val,base,ver)=>`<tr><td>${par}</td><td>${val}</td><td class="small">${base}</td><td>${est(ver)}</td></tr>`;
+  const num=(id,k,step)=>`<input id="${id}" data-pack="${k}" type="number" min="0" step="${step||1}" value="${g[k]}" style="max-width:130px"${dis}>`;
+  const prop=(k,nombre,regla,ok)=>{const v=pr[k],fuera=v!=null&&v!==''&&!ok(+v,g[k]);
+    return `<tr><td>${nombre}</td><td class="n">${fmt(g[k]).replace(',00','')}</td><td><input id="e-${k}" data-pemp="${k}" type="number" min="0" value="${v??''}" placeholder="Usa el global" style="max-width:150px"></td>
+    <td class="n"><b>${fmt(e[k]).replace(',00','')}</b></td><td class="small">${regla}${fuera?' <span class="pill p-bad">Fuera del límite: rige el global</span>':''}</td></tr>`};
+  return `<h2>Parámetros de gobernanza</h2><p class="lead">Dos niveles. Los parámetros globales son comunes a todas las empresas de la plataforma y solo los cambia su administrador. Cada empresa define los suyos, y solo puede hacerlos más estrictos que el global.</p>
+  <h3>Globales · comunes a todas las empresas (Bolivia)</h3>
+  <label class="chk" style="margin-bottom:8px"><input id="g-admin" type="checkbox" data-g="admin"${G.admin?' checked':''}>Editar como administrador de la plataforma</label>
+  <div class="tw"><table><thead><tr><th>Parámetro</th><th>Valor</th><th>Base</th><th>Estado</th></tr></thead><tbody>
+  ${fila('Alícuota de IVA (%)',num('k-iva','iva',0.5),'Ley 843','V')}
+  ${fila('Régimen de cálculo del IVA',`<select id="k-reg" data-pack="regimenIva" style="max-width:260px"${dis}>${opts([['incluido','Incluido en el precio (vigente)'],['separado','Separado sobre precio neto (Ley 1733)']],g.regimenIva)}</select>`,'Ley 1733 de 27-may-2026; rige desde el mes siguiente a su decreto reglamentario','V')}
+  ${fila('Impuesto a las transacciones (%)',num('k-it','it',0.5),'Ley 843','CG')}
+  ${fila('Umbral de bancarización (Bs)',num('k-umb','umbral',1000),'DS 27874 y normativa del SIN','CG')}
+  ${fila('Retención IUE en servicios sin factura (%)',num('k-rs','retIueServicios',0.5),'Ley 843 y reglamento','CG')}
+  ${fila('Retención IUE en bienes sin factura (%)',num('k-rb','retIueBienes',0.5),'Ley 843 y reglamento','CG')}
+  ${fila('Retención IT sin factura (%)',num('k-rt','retIt',0.5),'Ley 843 y reglamento','CG')}
+  ${fila('Conservación mínima de registros (años)',num('k-con','conservacion',1),'Ley 2492, art. 59, modificado por la Ley 1733 (4 años; antes 8)','V')}
+  ${fila('Tope de autonomía de agentes de IA (Bs)',num('k-tope','topeAgente',500),'Política de la plataforma','P')}
+  ${fila('Controles de diseño obligatorios','Segregación de funciones, decisión previa al registro, bancarización, evidencia','COSO 10; ISO 37001 8.3; DS 27874; ISO 15489 5.2.2','P')}
+  </tbody></table></div>
+  <h3 style="margin-top:20px">Propios de ${esc(emp.nombre)}</h3>
+  <div class="tw"><table><thead><tr><th>Parámetro</th><th class="n">Global</th><th>Valor de la empresa</th><th class="n">Vigente</th><th>Regla</th></tr></thead><tbody>
+  ${prop('umbral','Límite de pagos en efectivo (Bs)','Solo puede ser menor o igual al global.',(v,gl)=>v<=gl)}
+  ${prop('conservacion','Conservación de registros (años)','Solo puede ser mayor o igual al global.',(v,gl)=>v>=gl)}
+  ${prop('topeAgente','Tope de autonomía de agentes de IA (Bs)','Solo puede ser menor o igual al global. Cero obliga a que una persona confirme siempre.',(v,gl)=>v<=gl)}
+  </tbody></table></div>
+  <p class="small mut" style="margin:8px 0 0">También son propios de cada empresa: sus ${S.flujos.length} flujos y versiones, las ${S.matriz.length} reglas de su matriz de autoridad, sus ${S.usuarios.length} personas y roles, su bitácora y su tabla unificada. Ninguna empresa ve datos de otra.</p>
+  <div class="msg m-warn" style="margin-top:14px">Los valores «por confirmar» provienen de conocimiento general y deben validarse con un profesional tributario boliviano antes de usarse en producción.</div>
+  <div class="panel" style="margin-top:16px"><h3>Datos del prototipo</h3><p class="small mut">Los datos viven solo en este navegador. Restablecer borra los cambios de todas las empresas y vuelve a cargar los ejemplos.</p>
+  <div class="row"><button class="bad" data-act="reset">Restablecer datos de ejemplo</button></div></div>`}
+
+/* ---------- render y eventos ---------- */
+function render(){$('#emp').innerHTML=`<label>Empresa<select id="g-emp" data-emp="1">${opts(Object.entries(G.empresas).map(([k,x])=>[k,x.nombre+' · NIT '+x.nit]),G.actual)}</select></label>`;
+  $('#nav').innerHTML=VISTAS.map(([k,l])=>`<a href="#${k}" class="${k===vista?'on':''}">${l}</a>`).join('');
+  $('#view').innerHTML=({panel:vPanel,flujos:vFlujos,disenador:vDisenador,matriz:vMatriz,ejecucion:vEjecucion,tabla:vTabla,traza:vTraza,bolivia:vBolivia}[vista])();guardar()}
+function ir(v){vista=v;aviso='';if(location.hash!=='#'+v)location.hash=v;else render()}
+function ruta(){const h=location.hash.slice(1);vista=VISTAS.some(([k])=>k===h)?h:'panel';render()}
+const val=id=>{const e=document.getElementById(id);return e?(e.type==='checkbox'?e.checked:e.value):undefined};
+const ACC={
+  irInst:id=>{S.ui.inst=id;ir('ejecucion')},selInst:id=>{S.ui.inst=id;aviso='';render()},
+  disenar:id=>{S.ui.flujo=id;S.ui.paso=null;ir('disenador')},ejecutarFlujo:id=>{S.ui.nuevoFlujo=id;ir('ejecucion')},
+  nuevoFlujo:()=>{const f={id:uid('f'),nombre:'Nuevo flujo',familia:'costo',trat:'iva',version:1,desc:'Flujo definido por la empresa.',pasos:[P('Solicitud','manual','Solicitante','','Solicitud'),P('Aprobación','decision','',' ','',{modo:'matriz',criterios:''}),P('Registro en tabla unificada','registro','','ISO 21378 4.5 GL','',{concepto:'',debe:'',haber:''})]};f.pasos[1].norma='';S.flujos.push(f);S.ui.flujo=f.id;S.ui.paso=null;ir('disenador')},
+  selPaso:id=>{S.ui.paso=id;render()},
+  subir:id=>{const ps=F(S.ui.flujo).pasos,i=ps.findIndex(p=>p.id===id);if(i>0){[ps[i-1],ps[i]]=[ps[i],ps[i-1]]}render()},
+  bajar:id=>{const ps=F(S.ui.flujo).pasos,i=ps.findIndex(p=>p.id===id);if(i<ps.length-1){[ps[i+1],ps[i]]=[ps[i],ps[i+1]]}render()},
+  quitar:id=>{const f=F(S.ui.flujo);f.pasos=f.pasos.filter(p=>p.id!==id);if(S.ui.paso===id)S.ui.paso=null;render()},
+  agregar:t=>{const f=F(S.ui.flujo),cfg={manual:{},auto:{regla:'documento'},decision:{modo:'humano',criterios:''},registro:{concepto:'',debe:'',haber:''}}[t];
+    const p=P(t==='auto'?REGLAS.documento:'Nuevo paso '+TIPOS[t].n.toLowerCase(),t,'','','',cfg);const iR=f.pasos.findIndex(x=>x.tipo==='registro');
+    if(t!=='registro'&&iR>=0)f.pasos.splice(iR,0,p);else f.pasos.push(p);S.ui.paso=p.id;render()},
+  publicar:()=>{F(S.ui.flujo).version++;render()},
+  agregarRegla:()=>{S.matriz.push({id:uid('m'),familia:'costo',desde:0,hasta:null,rol:'Gerente general'});render()},
+  quitarRegla:id=>{S.matriz=S.matriz.filter(m=>m.id!==id);render()},
+  crearInst:()=>{const f=F(val('n-flujo'));const d={descripcion:(val('n-desc')||'').trim(),contraparte:(val('n-contra')||'').trim(),monto:+val('n-monto'),docNro:(val('n-doc')||'').trim(),medioPago:val('n-medio'),solicitante:val('n-sol'),tipo:val('n-tipo')||'bien',tieneFactura:val('n-fac')!==false,contraparteVerificada:val('n-ver'),dentroPresupuesto:val('n-pre')};
+    if(!d.descripcion||!d.contraparte||!(d.monto>0)){aviso='Complete la descripción, la contraparte y un importe mayor a cero para iniciar la instancia.';render();return}
+    const i=nuevaInstancia(f.id,d);S.ui.inst=i.id;aviso='';render()},
+  manual:()=>{const i=I(S.ui.inst);aviso=hacerManual(i,val('a-actor'),val('a-nota'),(val('a-evid')||'').trim());render()},
+  aprobar:()=>{aviso=decidir(I(S.ui.inst),val('a-actor'),true,val('a-fund'));render()},
+  rechazar:()=>{aviso=decidir(I(S.ui.inst),val('a-actor'),false,val('a-fund'));render()},
+  corregir:()=>{corregir(I(S.ui.inst),{docNro:(val('c-doc')||'').trim(),medioPago:val('c-medio'),contraparteVerificada:val('c-ver'),dentroPresupuesto:val('c-pre')},val('c-actor'));aviso='';render()},
+  trazar:id=>{S.ui.reg=id;ir('traza')},trazarInst:id=>{const r=S.registros.find(x=>x.inst===id);if(r){S.ui.reg=r.id;ir('traza')}},
+  exportar:()=>{S.ui.csv=csv();render()},
+  copiar:()=>{const t=$('#csv');const fin=()=>{$('#copiado').textContent='Copiado al portapapeles.'};try{navigator.clipboard.writeText(t.value).then(fin,()=>{t.select()})}catch(e){t.select()}},
+  reset:()=>{iniciar(true);ir('panel')}
+};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;if(b.tagName!=='BUTTON'&&e.target.closest('button')&&e.target.closest('button')!==b)return;const f=ACC[b.dataset.act];if(f){e.preventDefault();f(b.dataset.id)}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('step')&&e.target.dataset.act)ACC[e.target.dataset.act](e.target.dataset.id)});
+document.addEventListener('change',e=>{const t=e.target,d=t.dataset,v=t.type==='checkbox'?t.checked:t.value;
+  if(d.actChange==='selFlujo'){S.ui.flujo=v;S.ui.paso=null}
+  else if(d.actChange==='selNuevo'){S.ui.nuevoFlujo=v}
+  else if(d.fprop){F(S.ui.flujo)[d.fprop]=v}
+  else if(d.prop||d.cfg){const p=F(S.ui.flujo).pasos.find(x=>x.id===S.ui.paso);if(!p)return;
+    if(d.prop==='tipo'){p.tipo=v;p.config={manual:{},auto:{regla:'documento'},decision:{modo:'humano',criterios:''},registro:{concepto:'',debe:'',haber:''}}[v];if(v==='auto'||v==='registro'){p.rol='';p.evid=''}}
+    else if(d.prop)p[d.prop]=v;else p.config[d.cfg]=d.cfg==='limite'?+v:v}
+  else if(d.m){const m=S.matriz.find(x=>x.id===d.m);m[d.k]=d.k==='desde'?+v:d.k==='hasta'?(v===''?null:+v):v}
+  else if(d.ui){S.ui[d.ui]=v;S.ui.csv=''}
+  else if(d.pack){if(G.admin)G.pack[d.pack]=d.pack==='regimenIva'?v:+v}
+  else if(d.pemp){if(v==='')delete S.propios[d.pemp];else S.propios[d.pemp]=+v}
+  else if(d.g){G[d.g]=v}
+  else if(d.emp){G.actual=v;S=G.empresas[v].datos;aviso=''}
+  else return;
+  render()});
+window.addEventListener('hashchange',ruta);
+iniciar(false);ruta();
+</script>

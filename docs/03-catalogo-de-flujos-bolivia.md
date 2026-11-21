@@ -1,0 +1,100 @@
+# Catálogo de flujos estándar — Bolivia
+
+Siete flujos cubren los procedimientos regulares de una empresa privada sin especialización. Todos están cargados en el prototipo y pueden rediseñarse desde la pantalla Diseñador.
+
+Leyenda de tipos: **M** manual, **A** automático, **D** decisión fundamentada, **R** registro.
+
+## Flujos de costos
+
+### 1. Compras a pago
+
+Solicitud, orden, recepción, factura y pago a proveedores. Referencia APQC 4.2 y 9.6.1.
+
+| N.º | Paso | Tipo | Responsable o regla | Evidencia | Norma |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Solicitud de compra | M | Solicitante | Solicitud de compra | ISO 9001 8.4 |
+| 2 | Control presupuestario | A | Presupuesto disponible | — | APQC 9.1 |
+| 3 | Verificar proveedor en el maestro | A | Contraparte verificada | — | ISO 37001 8.2 |
+| 4 | Aprobación de la compra | D | Matriz de autoridad | — | ISO 37001 5.3.3 |
+| 5 | Orden de compra | M | Compras | Orden de compra | ISO 21378 4.9 |
+| 6 | Recepción conforme | M | Almacén | Nota de recepción | ISO 21378 4.9 |
+| 7 | Registro de factura | M | Contabilidad | Factura del proveedor | ISO 21378 4.9 |
+| 8 | Validar documento fiscal | A | Factura válida | — | RND 102100000011 |
+| 9 | Conciliación a tres vías | A | Expediente completo | — | COSO 10 |
+| 10 | Regla de bancarización | A | Medio bancario sobre el umbral | — | DS 27874 |
+| 11 | Calcular impuestos y retenciones | A | Paquete de país | — | Ley 843 |
+| 12 | Autorización de pago | D | Agente de IA recomienda; confirma Gerente financiero | — | ISO 37001 8.3 |
+| 13 | Pago al proveedor | M | Tesorería | Comprobante de pago | ISO 21378 4.8 |
+| 14 | Registro en tabla unificada | R | Gastos o Inventarios / Bancos | — | ISO 21378 4.5 |
+
+### 2. Gastos y rendiciones
+
+Fondos a rendir y gastos menores. Referencia APQC 9.6.2.
+
+Pasos: solicitud de fondo (M) → aprobación del jefe de área (D, persona) → entrega del fondo (M, Tesorería) → rendición con respaldos (M) → validar documento (A) → calcular impuestos (A) → revisión de la rendición (D, agente con autonomía hasta Bs 2.000; sobre ese importe confirma Contabilidad) → registro (R).
+
+### 3. Planillas
+
+Referencia APQC 9.5 e ISO 5405:2024, 4.4.
+
+Pasos: novedades del mes (M, RRHH) → planilla de sueldos (M, RRHH) → validar número de planilla (A) → verificar expediente (A) → aprobación (D, matriz) → bancarización (A) → pago de sueldos (M, Tesorería) → registro (R).
+
+Los conceptos de la planilla (aportes, aguinaldo, RC-IVA de dependientes) se modelarán como catálogo del paquete de país; el prototipo registra el total.
+
+### 4. Donativos
+
+Flujo propio exigido por ISO 37001:2025, 8.7. El PCF de APQC no tiene un proceso dedicado.
+
+Pasos: solicitud (M) → verificar beneficiario y su exención (A) → declaración de conflicto de interés (M, Jefe de área) → aprobación de gerencia general (D, persona) → bancarización (A) → pago (M, Tesorería) → recibo del beneficiario (M, Contabilidad) → validar recibo (A) → registro (R).
+
+Particularidad boliviana por confirmar: deducible hasta el 10 % de la utilidad imponible, a entidades sin fines de lucro exentas del IUE (Ley 843, art. 18).
+
+### 5. Inversión en activos
+
+Referencia APQC 9.4 y 10.0; ISO 21378, 4.11.
+
+Pasos: solicitud de inversión (M) → control del presupuesto de capital (A) → verificar proveedor (A) → aprobación (D, matriz) → orden de compra (M) → recepción y alta del activo (M, Contabilidad) → registro de factura (M) → validar documento (A) → bancarización (A) → calcular impuestos (A) → pago (M) → registro (R).
+
+## Flujos de ingresos
+
+### 6. Venta a cobro
+
+Referencia APQC 9.2; ISO 21378, 4.6 y 4.7.
+
+Pasos: pedido del cliente (M, Ventas) → verificar cliente (A) → aprobación de crédito (D, agente con autonomía hasta Bs 10.000) → entrega (M, Almacén) → emisión de factura (M, Contabilidad) → validar documento (A) → calcular impuestos (A) → cobro (M, Tesorería) → registro (R).
+
+### 7. Intereses e inversiones financieras
+
+Referencia APQC 9.7.
+
+Pasos: registro del rendimiento (M, Tesorería) → validar número de extracto (A) → verificar expediente (A) → aprobación del gerente financiero (D, persona) → registro (R).
+
+## Reglas automáticas disponibles
+
+| Regla | Qué verifica | Si no se cumple |
+| --- | --- | --- |
+| Control presupuestario | Importe dentro del presupuesto | Bloquea |
+| Verificar contraparte | Alta y datos bancarios vigentes en el maestro | Bloquea |
+| Validar documento fiscal | Número de documento; en producción, autorización ante el SIN | Bloquea |
+| Verificar expediente completo | Evidencias de los pasos previos | Bloquea |
+| Regla de bancarización | Efectivo no permitido desde el umbral | Bloquea |
+| Calcular impuestos y retenciones | IVA, IT y retenciones según el paquete de país | — |
+
+Una instancia bloqueada se destraba corrigiendo los datos; la corrección queda en la bitácora con quién la hizo y qué cambió.
+
+## Validaciones del diseño
+
+El diseñador revisa cada flujo mientras se edita:
+
+- Termina en un paso de Registro.
+- Tiene al menos una decisión fundamentada antes del registro (COSO 10).
+- El rol que aprueba no es el que solicita (ISO 37001 8.3).
+- Toda decisión tiene criterios escritos.
+- Un agente con autonomía tiene límite de importe mayor a cero.
+- Los flujos de costos con pago incluyen la regla de bancarización (DS 27874).
+- Los flujos con IVA incluyen el cálculo de impuestos (Ley 843).
+- Al menos un paso exige evidencia documental (ISO 15489-1, 5.2.2).
+
+## Flujos pendientes de modelar
+
+Quedan fuera del prototipo y deberían agregarse antes de producción: alta y cambio de datos bancarios en el maestro de proveedores, notas de crédito y devoluciones, anticipos, préstamos e intereses pagados, castigos y pérdidas, reversión de registros y caja chica.

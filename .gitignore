@@ -1,0 +1,60 @@
+# Gobernanza Contable — archivos que nunca se versionan
+
+# Secretos y credenciales
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+credentials.json
+*credenciales*.json
+*-sa-key*.json
+service-account*.json
+application_default_credentials.json
+.gcloud/
+secrets.tfvars
+*.auto.tfvars
+
+# Terraform
+.terraform/
+.terraform.lock.hcl.bak
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+tfplan*
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Dependencias y compilados
+node_modules/
+.pnpm-store/
+dist/
+build/
+coverage/
+.turbo/
+.vite/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Herramientas y sistema
+.DS_Store
+Thumbs.db
+*.log
+*.swp
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.claude/worktrees/
+.claude/settings.local.json
