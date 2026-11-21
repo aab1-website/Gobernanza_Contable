@@ -4,7 +4,7 @@ Plataforma multiempresa de gobernanza para empresas privadas en Bolivia. Cada em
 
 ## Estado
 
-Fase de diseño. Existe un prototipo funcional de las pantallas y la documentación de arquitectura. La nube es Google Cloud, solo con nivel gratuito mientras alcance. **El proyecto de Google Cloud está preparado pero no creado**, y no hay repositorio ni infraestructura: eso espera sus credenciales y la aprobación del plan maestro.
+Fase de diseño. Existe un prototipo funcional de las pantallas y la documentación de arquitectura. La nube es Google Cloud, solo con nivel gratuito mientras alcance. **El proyecto de Google Cloud está creado** (`gobernanza-contable`, número `1062033118366`) con sus API habilitadas y un presupuesto de alerta, sin ningún recurso. El repositorio está en https://github.com/aab1-website/Gobernanza_Contable con el estándar DevSecOps. La infraestructura y el código esperan la aprobación del plan maestro.
 
 ## Contenido
 
@@ -18,7 +18,7 @@ Fase de diseño. Existe un prototipo funcional de las pantallas y la documentaci
 | `docs/05-gcp-nivel-gratuito.md` | Servicios de Google Cloud por capa, límites del nivel gratuito y cuándo salir de él |
 | `db/schema.sql` | Esquema PostgreSQL con dos niveles (global y empresa) y seguridad a nivel de fila. Ejecutado en PostgreSQL 16 |
 | `db/pruebas/aislamiento_y_parametros.sql` | 18 comprobaciones de aislamiento entre empresas y de jerarquía de parámetros |
-| `infra/gcp/crear-proyecto.sh` | Crea el proyecto de Google Cloud sin recursos facturables. No ejecutado |
+| `infra/gcp/crear-proyecto.sh` | Crea el proyecto de Google Cloud sin recursos facturables. Ejecutado el 2026-11-20 |
 | `api/openapi.yaml` | Contrato OpenAPI 3.1 de la API. Validado contra la especificación |
 | `Referencia/` | Investigación: estándares de referencia, compendio normativo por artículo y particularización de once países, en PDF y en Markdown |
 | `CLAUDE.md` | Contexto, decisiones y reglas del proyecto para Claude Code |

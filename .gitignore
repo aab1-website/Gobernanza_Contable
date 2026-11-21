@@ -58,3 +58,11 @@ Thumbs.db
 !.vscode/extensions.json
 .claude/worktrees/
 .claude/settings.local.json
+.deploy-log/
+.security-reports/
+serviceAccountKey*.json
+*-sa-key.json
+*.tfstate*
+.trivy-cache/
+.trivyignore.yaml
+.gitleaksignore

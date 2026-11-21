@@ -6,7 +6,19 @@ Los límites se tomaron de la [documentación oficial del nivel gratuito](https:
 
 ## Estado del proyecto en Google Cloud
 
-**El proyecto aún no está creado.** Esta sesión no tiene credenciales de Google Cloud, de modo que no pude crearlo. Dejé preparado `infra/gcp/crear-proyecto.sh`, que crea el proyecto, lo vincula a facturación, habilita las API y pone un presupuesto de alerta, sin crear ningún recurso facturable. Su sintaxis y las opciones de `gcloud` que usa fueron verificadas, pero no se ha ejecutado.
+**Creado el 2026-11-20** con `infra/gcp/crear-proyecto.sh`.
+
+| Dato | Valor |
+| --- | --- |
+| Identificador | `gobernanza-contable` |
+| Número | `1062033118366` |
+| Estado | Activo, etiquetas `proyecto=gobernanza-contable` y `nivel=gratuito`, sin organización ni carpeta (como los demás proyectos de la cuenta) |
+| Facturación | «My Billing Account 2» (…1B15). La cuenta principal (…3EC8), que recibe los créditos, rechazó el vínculo por cuota de proyectos agotada |
+| Presupuesto de alerta | «Gobernanza Contable - alerta nivel gratuito»: 1 USD, avisos al 50 %, 90 % y 100 %, filtrado a este proyecto |
+| API habilitadas | Las 14 del guion, más las que Google habilita como dependencia (por ejemplo `oslogin`, `pubsub`, `servicenetworking`, `containerregistry`) |
+| Recursos | Ninguno: sin instancias, discos, IP, servicios de Cloud Run, depósitos, bases ni repositorios de imágenes. Solo existe la red VPC `default`, que Google crea al habilitar Compute Engine y no tiene costo |
+
+La red `default` trae reglas de cortafuegos que admiten SSH y RDP desde cualquier origen. No afectan mientras no haya máquinas, pero la fase 1 debe eliminarla o reemplazarla por una red propia en Terraform antes de crear la VM de PostgreSQL.
 
 ## Condiciones del nivel gratuito
 
