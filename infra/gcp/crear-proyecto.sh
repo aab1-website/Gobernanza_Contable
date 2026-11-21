@@ -99,12 +99,17 @@ gcloud services enable "${APIS[@]}" --project="$PROJECT_ID"
 
 # --- Presupuesto de alerta ---
 # Un presupuesto solo avisa; no detiene el gasto. Los avisos llegan a los administradores de facturación.
+# La API de presupuestos exige un proyecto que pague la cuota de la llamada: se usa este mismo
+# proyecto (--billing-project), que acaba de habilitar billingbudgets.googleapis.com, para no
+# depender del proyecto activo de gcloud, que pertenece a otras sesiones.
 info "Presupuesto de alerta"
-if gcloud billing budgets list --billing-account="$BILLING_ACCOUNT" --format='value(displayName)' 2>/dev/null \
+if gcloud billing budgets list --billing-account="$BILLING_ACCOUNT" --billing-project="$PROJECT_ID" \
+     --format='value(displayName)' 2>/dev/null \
      | grep -Fxq "$NOMBRE_PRESUPUESTO"; then
   echo "Ya existe."
 elif gcloud billing budgets create \
        --billing-account="$BILLING_ACCOUNT" \
+       --billing-project="$PROJECT_ID" \
        --display-name="$NOMBRE_PRESUPUESTO" \
        --budget-amount="$PRESUPUESTO" \
        --filter-projects="projects/$PROJECT_NUMBER" \

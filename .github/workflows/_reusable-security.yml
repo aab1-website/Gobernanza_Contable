@@ -403,17 +403,41 @@ jobs:
       - name: Aplicar .gitleaksignore generado
         run: cp excepciones-generadas/gitleaksignore .gitleaksignore
 
-      - name: Gitleaks
-        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3
+      # DESVÍO LOCAL DEL ESTÁNDAR (decisión de Andres, 2026-11-20): gitleaks-action exige
+      # GITLEAKS_LICENSE en repositorios de organización y aab1-website no la tiene. Se
+      # corre el binario libre (MIT) fijado por versión y SHA-256 (comprobado contra
+      # gitleaks_8.30.1_checksums.txt de la release oficial), sobre TODO el historial,
+      # con la misma configuración y el mismo .gitleaksignore. Mismo control, sin licencia.
+      # Al actualizar el estándar, conservar este paso. Precedente: AAB1empresaAI.
+      - name: Gitleaks (binario 8.30.1, historial completo)
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_CONFIG: .github/gitleaks.toml
-          # Obligatoria SOLO cuando el repositorio pertenece a una organización
-          # (licencia gratuita en gitleaks.io). En cuentas personales queda vacía.
-          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
-          GITLEAKS_ENABLE_SUMMARY: 'true'
-          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: 'true'
-          GITLEAKS_ENABLE_COMMENTS: 'false'
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          curl -sSfL -o "${RUNNER_TEMP}/gitleaks.tgz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  ${RUNNER_TEMP}/gitleaks.tgz" | sha256sum -c -
+          tar -xzf "${RUNNER_TEMP}/gitleaks.tgz" -C "${RUNNER_TEMP}" gitleaks
+          mkdir -p informes-gitleaks
+          estado=0
+          "${RUNNER_TEMP}/gitleaks" git --no-banner --redact --exit-code 1 \
+            --config .github/gitleaks.toml --gitleaks-ignore-path .gitleaksignore \
+            --report-format sarif --report-path informes-gitleaks/gitleaks.sarif . || estado=$?
+          if [ "$estado" -eq 0 ]; then
+            echo "### Gitleaks: sin secretos en el historial" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Gitleaks: se detectaron secretos (ver artifact gitleaks-sarif)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$estado"
+
+      - name: Subir informe de Gitleaks
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: gitleaks-sarif-${{ github.run_id }}-${{ github.run_attempt }}-${{ needs.preparar.outputs.slug }}
+          path: informes-gitleaks/
+          if-no-files-found: ignore
 
   # ---------------------------------------------------------------------------
   # sast: Semgrep CE dentro del contenedor oficial (returntocorp/semgrep-action

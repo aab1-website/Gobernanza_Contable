@@ -117,7 +117,7 @@ En la fase 0 no hay dependencias, compilación ni suite de pruebas de aplicació
 
 ### Convenciones de código
 
-- Idioma: código e identificadores en inglés; comentarios, commits, documentación y mensajes al usuario en español formal (sin voseo).
+- Idioma: **excepción de este proyecto (decisión de Andres, 2026-11-20):** los identificadores del dominio van en español, como en `db/schema.sql` y `api/openapi.yaml` (`empresa_id`, `flujo_version`, `registro_unificado`), por coherencia con el esquema probado, el contrato y la normativa que citan. Lo demás del estándar rige: comentarios, commits, documentación y mensajes al usuario en español formal (sin voseo).
 - Node: TypeScript o ESM moderno, ESLint + Prettier, Vitest; sin `any` injustificado; validar entradas en el borde (zod o equivalente). Python: 3.12, Ruff (lint y formato), pytest, tipado con `typing`; FastAPI/Flask con validación de esquemas.
 - Contenedores: Dockerfile multi-stage, usuario no root, imagen base fijada por digest, sin secretos en `ARG`/`ENV`.
 - Configuración por variable de entorno (`APP_ENV`), nunca por archivos con credenciales embebidas. `.env.example` documenta las variables sin valores reales.
