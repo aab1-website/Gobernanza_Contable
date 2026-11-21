@@ -108,3 +108,10 @@ updates:
       npm-desarrollo:
         dependency-type: development
         update-types: [minor, patch]
+    # TypeScript queda en 5.x mientras typescript-eslint y openapi-typescript no admitan
+    # la 6 o la 7 (CLAUDE.md); @types/node sigue la versión de Node del runtime (24).
+    ignore:
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]

@@ -6,7 +6,7 @@ Cada empresa diseña sus flujos de costos e ingresos con pasos manuales, automá
 
 ## Estado
 
-Fase 0, diseño. Hay documentación, esquema de base de datos probado, contrato de API y un prototipo de pantallas. No hay código de aplicación ni recursos de infraestructura.
+Fase 1, cimientos, en curso (aprobada por Andrés el 2026-11-20, bloque por bloque). Hay documentación, esquema con migración y prueba RLS en CI, contrato de API con tipos generados, el esqueleto del monorepositorio y un prototipo de pantallas. No hay recursos de infraestructura.
 
 - Repositorio: https://github.com/aab1-website/Gobernanza_Contable.git (privado, organización `aab1-website`; estándar DevSecOps `solo-ci`, modo B0).
 - Nube: Google Cloud, región `us-east1`, solo nivel gratuito mientras alcance.
@@ -26,7 +26,7 @@ Fase 0, diseño. Hay documentación, esquema de base de datos probado, contrato 
 | `db/pruebas/aislamiento_y_parametros.sql` | 18 comprobaciones de aislamiento y de jerarquía de parámetros |
 | `db/pruebas/verificar_aislamiento.sh` | Aplica las migraciones en una base vacía y exige los resultados de `aislamiento_y_parametros.esperado`; lo corre el job `prueba-rls` del CI |
 | `api/openapi.yaml` | Contrato OpenAPI 3.1 |
-| `package.json`, `pnpm-workspace.yaml` | Monorepositorio pnpm con las políticas de cadena de suministro (antigüedad mínima de 24 h, sin scripts de instalación) |
+| `package.json`, `pnpm-workspace.yaml` | Monorepositorio pnpm con las políticas de cadena de suministro (antigüedad mínima de 7 días, sin scripts de instalación) |
 | `packages/contrato/` | Tipos generados desde `api/openapi.yaml`; su prueba falla si divergen del contrato |
 | `packages/motor/`, `packages/paquete-bo/`, `apps/api/`, `apps/web/` | Esqueleto: el contenido llega en el bloque o la fase que indica cada `package.json` |
 | `prototipo/index.html` | Prototipo autocontenido de las ocho pantallas; referencia funcional del motor |
