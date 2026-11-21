@@ -1,0 +1,9 @@
+{
+  "name": "@gobernanza/motor",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Motor de flujos puro, sin E/S (fase 2)",
+  "type": "module",
+  "exports": "./dist/index.js",
+  "types": "./dist/index.d.ts"
+}

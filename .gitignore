@@ -41,6 +41,7 @@ node_modules/
 dist/
 build/
 coverage/
+*.tsbuildinfo
 .turbo/
 .vite/
 __pycache__/

@@ -1,0 +1,16 @@
+{
+  "name": "@gobernanza/contrato",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Tipos generados desde api/openapi.yaml; una divergencia con el contrato rompe la compilación",
+  "type": "module",
+  "exports": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "generar": "openapi-typescript ../../api/openapi.yaml -o src/esquema.ts"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0",
+    "typescript": "~5.9.3"
+  }
+}

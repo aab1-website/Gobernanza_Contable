@@ -1,0 +1,9 @@
+{
+  "name": "@gobernanza/api",
+  "version": "0.0.0",
+  "private": true,
+  "description": "API REST en Fastify para Cloud Run (fase 1, bloque 5)",
+  "type": "module",
+  "exports": "./dist/index.js",
+  "types": "./dist/index.d.ts"
+}

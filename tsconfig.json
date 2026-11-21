@@ -1,0 +1,10 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/contrato" },
+    { "path": "packages/motor" },
+    { "path": "packages/paquete-bo" },
+    { "path": "apps/api" },
+    { "path": "apps/web" }
+  ]
+}

@@ -1,0 +1,22 @@
+# Monorepositorio de Gobernanza Contable (docs/01-plan-maestro-arquitectura.md §6).
+packages:
+  - apps/*
+  - packages/*
+
+# Cadena de suministro (SeguridadGeneral 01-seguridad/08, control NPM-09):
+# - minimumReleaseAge: no se instala una versión publicada hace menos de 7 días (como el
+#   cooldown de Dependabot; la regla de Semgrep del estándar exige 10080).
+# - trustPolicy: rechaza una versión con menos garantías de procedencia que la anterior.
+# - blockExoticSubdeps: ninguna subdependencia desde Git o tarballs remotos.
+# - allowBuilds: ningún script de instalación se ejecuta salvo que se apruebe aquí.
+minimumReleaseAge: 10080
+trustPolicy: no-downgrade
+blockExoticSubdeps: true
+allowBuilds:
+  esbuild: false
+
+# CVE-2026-118764 (minimatch < 11.0.1, denegación de servicio con un glob manipulado):
+# typescript-eslint 8.72 pide ^10.2.2 y la corrección solo existe en la 11. Solo afecta
+# herramientas de desarrollo; se fuerza la 11 hasta que typescript-eslint la adopte.
+overrides:
+  'minimatch@>=10 <11.0.1': 11.0.8

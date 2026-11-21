@@ -1,0 +1,13 @@
+# Solo se formatea el código del monorepositorio; la documentación, el esquema,
+# el contrato y la investigación se escriben a mano y no se reformatean.
+*.md
+*.sql
+*.yaml
+*.yml
+*.html
+Referencia/
+pnpm-lock.yaml
+.github/
+.claude/
+.security-reports/
+packages/contrato/src/esquema.ts
