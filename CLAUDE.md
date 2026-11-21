@@ -6,11 +6,11 @@ Cada empresa diseña sus flujos de costos e ingresos con pasos manuales, automá
 
 ## Estado
 
-Fase 0, diseño. Hay documentación, esquema de base de datos probado, contrato de API y un prototipo de pantallas. No hay código de aplicación ni infraestructura.
+Fase 0, diseño. Hay documentación, esquema de base de datos probado, contrato de API y un prototipo de pantallas. No hay código de aplicación ni recursos de infraestructura.
 
-- Repositorio: https://github.com/aab1-website/Gobernanza_Contable.git
+- Repositorio: https://github.com/aab1-website/Gobernanza_Contable.git (privado, organización `aab1-website`; estándar DevSecOps `solo-ci`, modo B0).
 - Nube: Google Cloud, región `us-east1`, solo nivel gratuito mientras alcance.
-- Proyecto de Google Cloud: pendiente de crear con `infra/gcp/crear-proyecto.sh`.
+- Proyecto de Google Cloud: **creado** el 2026-11-20. Identificador `gobernanza-contable`, número `1062033118366`, facturación «My Billing Account 2», presupuesto de alerta de 1 USD. API habilitadas y ningún recurso creado.
 
 ## Dónde está cada cosa
 
