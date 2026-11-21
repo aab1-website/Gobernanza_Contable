@@ -61,7 +61,7 @@ Fase 0, diseño. Hay documentación, esquema de base de datos probado, contrato 
 
 ## Cómo ejecutar la prueba del esquema
 
-Sobre un PostgreSQL 16 y como superusuario: `PGHOST=… PGUSER=postgres db/pruebas/verificar_aislamiento.sh`. Crea una base vacía, aplica `db/migrations/` en orden, corre `db/pruebas/aislamiento_y_parametros.sql` y exige cada línea de `aislamiento_y_parametros.esperado`; los errores que anuncia como esperados son los controles funcionando. El job `prueba-rls` del CI lo corre en cada PR y `compuerta-pr` lo exige. Un cambio de esquema que altere un resultado debe actualizar el archivo esperado y justificarlo en el PR.
+Sobre un PostgreSQL 16 vacío y desechable (el script crea y borra el rol `app` del clúster, y se detiene si ya existe), como superusuario: `PGHOST=… PGUSER=postgres db/pruebas/verificar_aislamiento.sh`. Crea una base vacía, aplica `db/migrations/` en orden, corre `db/pruebas/aislamiento_y_parametros.sql` y exige cada línea de `aislamiento_y_parametros.esperado`; los errores que anuncia como esperados son los controles funcionando. El job `prueba-rls` del CI lo corre en cada PR y `compuerta-pr` lo exige. Un cambio de esquema que altere un resultado debe actualizar el archivo esperado y justificarlo en el PR.
 
 ## Pendientes que decide Andrés
 
