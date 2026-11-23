@@ -22,7 +22,7 @@ La red `default` trae reglas de cortafuegos que admiten SSH y RDP desde cualquie
 
 ## Recursos de la fase 1, bloque 3 (red e identidad federada)
 
-Plan aprobado por Andrés el 2026-11-23. Costo esperado: 0 USD.
+Plan aprobado por Andrés el 2026-11-23. **Aplicado el 2026-11-23**: 6 recursos de Terraform creados, red `default` borrada y un segundo `terraform plan` sin cambios. No hay roles concedidos a la identidad federada ni recursos facturables. Costo esperado: 0 USD.
 
 | Recurso | Cómo se gestiona | Costo |
 | --- | --- | --- |

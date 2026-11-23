@@ -6,11 +6,11 @@ Cada empresa diseña sus flujos de costos e ingresos con pasos manuales, automá
 
 ## Estado
 
-Fase 1, cimientos, en curso (aprobada por Andrés el 2026-11-20, bloque por bloque). Hay documentación, esquema con migración y prueba RLS en CI, contrato de API con tipos generados, el esqueleto del monorepositorio y un prototipo de pantallas. No hay recursos de infraestructura.
+Fase 1, cimientos, en curso (aprobada por Andrés el 2026-11-20, bloque por bloque). Hay documentación, esquema con migración y prueba RLS en CI, contrato de API con tipos generados, el esqueleto del monorepositorio y un prototipo de pantallas. En Google Cloud hay red propia, subred privada, cortafuegos e identidad federada sin roles (bloque 3); ningún recurso facturable.
 
 - Repositorio: https://github.com/aab1-website/Gobernanza_Contable.git (privado, organización `aab1-website`; estándar DevSecOps `solo-ci`, modo B0).
 - Nube: Google Cloud, región `us-east1`, solo nivel gratuito mientras alcance.
-- Proyecto de Google Cloud: **creado** el 2026-11-20. Identificador `gobernanza-contable`, número `1062033118366`, facturación «My Billing Account 2», presupuesto de alerta de 1 USD. API habilitadas y ningún recurso creado.
+- Proyecto de Google Cloud: **creado** el 2026-11-20. Identificador `gobernanza-contable`, número `1062033118366`, facturación «My Billing Account 2», presupuesto de alerta de 1 USD. API habilitadas; la red `default` se borró en el bloque 3.
 
 ## Dónde está cada cosa
 
