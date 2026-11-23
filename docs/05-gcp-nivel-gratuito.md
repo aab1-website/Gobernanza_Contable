@@ -20,6 +20,24 @@ Los límites se tomaron de la [documentación oficial del nivel gratuito](https:
 
 La red `default` trae reglas de cortafuegos que admiten SSH y RDP desde cualquier origen. No afectan mientras no haya máquinas, pero la fase 1 debe eliminarla o reemplazarla por una red propia en Terraform antes de crear la VM de PostgreSQL.
 
+## Recursos de la fase 1, bloque 3 (red e identidad federada)
+
+Plan aprobado por Andrés el 2026-11-23. Costo esperado: 0 USD.
+
+| Recurso | Cómo se gestiona | Costo |
+| --- | --- | --- |
+| Depósito `gobernanza-contable-tfstate` (us-east1): acceso uniforme, sin acceso público, versiones (se conservan 10) | `infra/gcp/crear-estado-terraform.sh` | Unos KB dentro de los 5 GB gratuitos. Las versiones no actuales se cobran igual que la actual |
+| Red `gc-red` y subred `gc-us-east1` (`10.10.0.0/24`, acceso privado a las API de Google) | `infra/terraform/base` | Sin costo: la página de precios de VPC no cobra por red ni por subred |
+| Regla `gc-denegar-ingreso`: niega toda entrada | `infra/terraform/base` | Sin costo: «las reglas de cortafuegos de las VPC son sin coste económico» |
+| Pool y proveedor `github` de identidad federada. Solo el repositorio `aab1-website/Gobernanza_Contable` en la rama `main`, sin roles hasta el bloque 5 | `infra/terraform/base` | Sin costo: «el uso de la API de gestión de identidades y accesos es totalmente sin coste» |
+| Red `default` y sus 4 reglas (SSH y RDP abiertos) | Se borran con `infra/gcp/borrar-red-default.sh` | — |
+
+Sin registros de flujo de VPC: cuestan 0,25 USD por GiB. La excepción `CKV_GCP_26` está en `.devsecops.yml` hasta el 2027-02-21.
+
+**El nivel gratuito es por cuenta de facturación, no por proyecto.** En «My Billing Account 2» ya se usan unos 2,35 GB de Artifact Registry, de otros proyectos, frente a 0,5 GB gratuitos. Cualquier imagen de este proyecto costaría unos 0,10 USD por GB al mes. Por eso el repositorio de imágenes se decide en el bloque 5. Cloud Storage usa unos 100 MB de los 5 GB.
+
+Fuentes, consultadas el 2026-11-23: cloud.google.com/iam/pricing, cloud.google.com/firewall/pricing, cloud.google.com/vpc/pricing, cloud.google.com/storage/pricing, cloud.google.com/artifact-registry/pricing y docs.cloud.google.com/free/docs/free-cloud-features.
+
 ## Condiciones del nivel gratuito
 
 - Exige una cuenta de facturación activa, aunque no se cobre nada.

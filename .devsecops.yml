@@ -15,4 +15,27 @@ seguridad:
   dast: false                     # sin despliegue no hay nada contra lo que correr ZAP
   bloquear_en: [CRITICAL, HIGH]   # se puede endurecer (añadir MEDIUM), nunca relajar
   # id, herramienta, componente, justificacion, aprobado_por, creado, vence
-  excepciones: []
+  excepciones:
+    # Registros de flujo de VPC en la subred privada (fase 1, bloque 3). Aprobada por Andres el
+    # 2026-11-23 con el plan del bloque. Se revisa al vencer o al crear la VM (bloque 4).
+    - id: CKV_GCP_26
+      herramienta: checkov
+      componente: gobernanza-contable
+      justificacion: "Los registros de flujo de VPC cuestan 0,25 USD por GiB (cloud.google.com/vpc/pricing, consultado el 2026-11-23) y el proyecto solo usa el nivel gratuito. Hoy la subred no tiene tráfico; la entrada está negada por la regla gc-denegar-ingreso."
+      aprobado_por: Andres Alberdi
+      creado: "2026-11-23"
+      vence: "2027-02-21"
+    - id: GCP-0076
+      herramienta: trivy
+      componente: gobernanza-contable
+      justificacion: "Mismo control que CKV_GCP_26 (registros de flujo de la subred), detectado por Trivy. Misma justificación de costo y la misma revisión al crear la VM."
+      aprobado_por: Andres Alberdi
+      creado: "2026-11-23"
+      vence: "2027-02-21"
+    - id: GCP-0029
+      herramienta: trivy
+      componente: gobernanza-contable
+      justificacion: "Mismo control que CKV_GCP_26 (registros de flujo de la subred), detectado por Trivy con severidad baja. Misma justificación de costo."
+      aprobado_por: Andres Alberdi
+      creado: "2026-11-23"
+      vence: "2027-02-21"

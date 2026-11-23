@@ -55,7 +55,7 @@ updates:
 
   # ---- Terraform (providers y módulos) -----------------------------------------
   - package-ecosystem: terraform
-    directory: /infra
+    directory: /infra/terraform/base
     schedule:
       interval: weekly
       day: monday
