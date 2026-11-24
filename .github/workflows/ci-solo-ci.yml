@@ -245,6 +245,37 @@ jobs:
         run: pnpm verificar
 
   # ---------------------------------------------------------------------------
+  # calidad-terraform (DESVÍO LOCAL DEL ESTÁNDAR, fase 1 bloque 3, aprobado por Andres el
+  # 2026-11-23): formato y validación de infra/terraform/base sin credenciales ni backend
+  # (init -backend=false descarga el proveedor y comprueba las huellas del lockfile).
+  # El plan y el apply no corren en CI: los aplica Claude con el botón de Andres, para que
+  # ningún workflow tenga permisos de IAM. Checkov y Trivy ya analizan el código en
+  # seguridad-estatica. Al actualizar el estándar, conservar este job y su entrada en compuerta-pr.
+  # ---------------------------------------------------------------------------
+  calidad-terraform:
+    name: calidad-terraform
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      - name: Formato, inicialización sin backend y validación
+        run: |
+          set -euo pipefail
+          terraform fmt -check -recursive -diff infra/terraform
+          terraform -chdir=infra/terraform/base init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=infra/terraform/base validate
+
+  # ---------------------------------------------------------------------------
   # prueba-rls (DESVÍO LOCAL DEL ESTÁNDAR, fase 1 bloque 2, aprobado por Andres el
   # 2026-11-20): aplica db/migrations/ en un PostgreSQL 16 vacío y exige las 18
   # comprobaciones de aislamiento y de jerarquía de parámetros. Un resultado distinto
@@ -290,7 +321,7 @@ jobs:
 
   compuerta-pr:
     name: compuerta-pr
-    needs: [calidad, seguridad-estatica, prueba-rls, calidad-node]
+    needs: [calidad, seguridad-estatica, prueba-rls, calidad-node, calidad-terraform]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -301,10 +332,11 @@ jobs:
           R_SEGURIDAD: ${{ needs.seguridad-estatica.result }}
           R_RLS: ${{ needs.prueba-rls.result }}
           R_NODE: ${{ needs.calidad-node.result }}
+          R_TF: ${{ needs.calidad-terraform.result }}
         run: |
           set -euo pipefail
-          echo "calidad=$R_CALIDAD | seguridad-estatica=$R_SEGURIDAD | prueba-rls=$R_RLS | calidad-node=$R_NODE"
-          for r in "$R_CALIDAD" "$R_SEGURIDAD" "$R_RLS" "$R_NODE"; do
+          echo "calidad=$R_CALIDAD | seguridad-estatica=$R_SEGURIDAD | prueba-rls=$R_RLS | calidad-node=$R_NODE | calidad-terraform=$R_TF"
+          for r in "$R_CALIDAD" "$R_SEGURIDAD" "$R_RLS" "$R_NODE" "$R_TF"; do
             if [[ "$r" != "success" ]]; then
               echo "::error::compuerta-pr bloqueada: algún job requerido no terminó en success"
               exit 1

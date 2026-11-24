@@ -943,9 +943,13 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: sarif-iac-${{ needs.preparar.outputs.slug }}
+          # DESVÍO LOCAL DEL ESTÁNDAR (2026-11-23, avisado a SeguridadGeneral): la ruta fija
+          # resultados-checkov/results_sarif.sarif hace fallar este paso con ENOTDIR cuando
+          # Checkov 3.3.15 escribe el SARIF como ARCHIVO `resultados-checkov` (el job fallaba
+          # con 0 hallazgos). Se usa el archivo que encontró «Localizar SARIF de Checkov».
           path: |
             trivy-config.sarif
-            resultados-checkov/results_sarif.sarif
+            ${{ steps.sarif_checkov.outputs.archivo }}
           retention-days: 30
 
   # ---------------------------------------------------------------------------

@@ -6,11 +6,11 @@ Cada empresa diseña sus flujos de costos e ingresos con pasos manuales, automá
 
 ## Estado
 
-Fase 1, cimientos, en curso (aprobada por Andrés el 2026-11-20, bloque por bloque). Hay documentación, esquema con migración y prueba RLS en CI, contrato de API con tipos generados, el esqueleto del monorepositorio y un prototipo de pantallas. No hay recursos de infraestructura.
+Fase 1, cimientos, en curso (aprobada por Andrés el 2026-11-20, bloque por bloque). Hay documentación, esquema con migración y prueba RLS en CI, contrato de API con tipos generados, el esqueleto del monorepositorio y un prototipo de pantallas. En Google Cloud hay red propia, subred privada, cortafuegos e identidad federada sin roles (bloque 3); ningún recurso facturable.
 
 - Repositorio: https://github.com/aab1-website/Gobernanza_Contable.git (privado, organización `aab1-website`; estándar DevSecOps `solo-ci`, modo B0).
 - Nube: Google Cloud, región `us-east1`, solo nivel gratuito mientras alcance.
-- Proyecto de Google Cloud: **creado** el 2026-11-20. Identificador `gobernanza-contable`, número `1062033118366`, facturación «My Billing Account 2», presupuesto de alerta de 1 USD. API habilitadas y ningún recurso creado.
+- Proyecto de Google Cloud: **creado** el 2026-11-20. Identificador `gobernanza-contable`, número `1062033118366`, facturación «My Billing Account 2», presupuesto de alerta de 1 USD. API habilitadas; la red `default` se borró en el bloque 3.
 
 ## Dónde está cada cosa
 
@@ -31,6 +31,9 @@ Fase 1, cimientos, en curso (aprobada por Andrés el 2026-11-20, bloque por bloq
 | `packages/motor/`, `packages/paquete-bo/`, `apps/api/`, `apps/web/` | Esqueleto: el contenido llega en el bloque o la fase que indica cada `package.json` |
 | `prototipo/index.html` | Prototipo autocontenido de las ocho pantallas; referencia funcional del motor |
 | `infra/gcp/crear-proyecto.sh` | Crea el proyecto de Google Cloud sin recursos facturables |
+| `infra/gcp/crear-estado-terraform.sh` | Crea el depósito del estado de Terraform (fuera de Terraform, para que un `destroy` no lo borre) |
+| `infra/gcp/borrar-red-default.sh` | Borra la red `default` si no está en uso |
+| `infra/terraform/base/` | Red propia, subred privada, cortafuegos e identidad federada de GitHub. Terraform 1.17 y proveedor `google` fijado; lo aplica Claude con el botón de Andrés, nunca el CI |
 | `Referencia/` | Investigación normativa y por país, en PDF y Markdown |
 
 ## Decisiones tomadas
@@ -87,10 +90,12 @@ Flujo: trabajo en ramas `feat/*`, `fix/*`, `chore/*`, `hotfix/*` → PR hacia `m
 | Regenerar tipos del contrato | `pnpm contrato:generar` tras cambiar `api/openapi.yaml`, y confirmar el resultado |
 | Prueba del esquema | `PGHOST=… PGUSER=postgres db/pruebas/verificar_aislamiento.sh` (ver «Cómo ejecutar la prueba del esquema») |
 | Revisar guiones | `bash -n infra/gcp/crear-proyecto.sh && shellcheck -S warning infra/gcp/crear-proyecto.sh security-local.sh` |
+| Terraform (validar) | `terraform -chdir=infra/terraform/base init -backend=false -lockfile=readonly && terraform -chdir=infra/terraform/base validate` |
+| Terraform (plan y apply) | `terraform -chdir=infra/terraform/base init -backend-config=bucket=gobernanza-contable-tfstate`, luego `plan`; el `apply` solo con autorización de Andrés por botón. Credencial: `GOOGLE_OAUTH_ACCESS_TOKEN` tomado de la sesión de gcloud, sin cambiar su configuración |
 | Seguridad estática local | `./security-local.sh` (informe en `.security-reports/ultimo/resumen.md`) |
 | Validar workflows | `actionlint .github/workflows/*.yml` |
 
-TypeScript queda fijado en 5.9 porque typescript-eslint y openapi-typescript todavía no admiten la versión 7. El stack del estándar sigue en `solo-ci` hasta el primer despliegue (bloque 5 de la fase 1); mientras tanto, los jobs propios `calidad-node` y `prueba-rls` de `ci-solo-ci.yml` cubren Node y la base, y `compuerta-pr` los exige.
+TypeScript queda fijado en 5.9 porque typescript-eslint y openapi-typescript todavía no admiten la versión 7. El stack del estándar sigue en `solo-ci` hasta el primer despliegue (bloque 5 de la fase 1); mientras tanto, los jobs propios `calidad-node`, `prueba-rls` y `calidad-terraform` de `ci-solo-ci.yml` cubren Node, la base y Terraform, y `compuerta-pr` los exige.
 
 ### Reglas obligatorias antes de dar por terminada cualquier tarea
 
