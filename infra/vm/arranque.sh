@@ -176,18 +176,20 @@ for intento in $(seq 1 60); do
       ;;
     400) echo "arranque: la versión $VERSION_CLAVE del secreto no es utilizable (HTTP 400)" >&2; exit 1 ;;
     404)
-      # Sin versión 1: si el secreto existe, se crea; si no, Terraform aún no lo creó.
-      resp="$(curl_secreto "$url")"
+      # Sin versión 1: se intenta crearla directamente. No se consulta antes si el secreto
+      # existe, porque eso exige secretmanager.secrets.get, que la VM no tiene (solo accede a
+      # versiones y las agrega). Si el secreto aún no existe, addVersion da 404 y se reintenta;
+      # si la creación ocurrió pero la respuesta se perdió, la lectura siguiente la encuentra.
+      nueva="$(age-keygen 2>/dev/null)"
+      resp="$(printf '%s\n' "$nueva" | jq -Rs '{payload: {data: @base64}}' \
+        | curl_secreto -X POST -H 'Content-Type: application/json' --data-binary @- "$url:addVersion")"
+      unset nueva
       if [[ "${resp##*$'\n'}" == "200" ]]; then
-        nueva="$(age-keygen 2>/dev/null)"
-        resp="$(printf '%s\n' "$nueva" | jq -Rs '{payload: {data: @base64}}' \
-          | curl_secreto -X POST -H 'Content-Type: application/json' --data-binary @- "$url:addVersion")"
-        unset nueva
-        if [[ "${resp##*$'\n'}" == "200" ]]; then
-          [[ "$(printf '%s' "${resp%$'\n'*}" | jq -r .name)" == */versions/"$VERSION_CLAVE" ]] \
-            || { echo "arranque: la versión creada no es la $VERSION_CLAVE; el secreto ya tenía versiones" >&2; exit 1; }
-        fi
+        [[ "$(printf '%s' "${resp%$'\n'*}" | jq -r .name)" == */versions/"$VERSION_CLAVE" ]] \
+          || { echo "arranque: la versión creada no es la $VERSION_CLAVE; el secreto ya tenía versiones" >&2; exit 1; }
+        continue
       fi
+      codigo="${resp##*$'\n'}"
       ;;
   esac
   echo "arranque: clave aún no disponible (HTTP $codigo), intento $intento de 60" >&2
