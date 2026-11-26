@@ -12,3 +12,18 @@ output "subred" {
   description = "Subred privada de la región."
   value       = google_compute_subnetwork.privada.self_link
 }
+
+output "instancia_postgres" {
+  description = "Nombre de la VM de PostgreSQL."
+  value       = google_compute_instance.postgres.name
+}
+
+output "cuenta_servicio_postgres" {
+  description = "Cuenta de servicio de la VM de PostgreSQL."
+  value       = google_service_account.postgres.email
+}
+
+output "deposito_respaldos" {
+  description = "Depósito de los respaldos cifrados y del estado de vigilancia."
+  value       = google_storage_bucket.respaldos.name
+}

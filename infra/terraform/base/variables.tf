@@ -47,3 +47,21 @@ variable "rango_subred" {
   type        = string
   default     = "10.10.0.0/24"
 }
+
+variable "zona" {
+  description = "Zona de la VM de PostgreSQL (us-east1 es región del nivel gratuito)."
+  type        = string
+  default     = "us-east1-b"
+}
+
+variable "tipo_maquina" {
+  description = "Tipo de máquina de la VM: e2-micro es el único del nivel gratuito."
+  type        = string
+  default     = "e2-micro"
+}
+
+variable "deposito_respaldos" {
+  description = "Nombre del depósito de Cloud Storage de los respaldos cifrados y del estado de vigilancia."
+  type        = string
+  default     = "gobernanza-contable-respaldos"
+}

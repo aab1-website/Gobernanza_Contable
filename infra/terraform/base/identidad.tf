@@ -1,8 +1,10 @@
 # Identidad federada de GitHub Actions (estándar SeguridadGeneral,
 # 01-seguridad/02-identidad-federada-oidc.md §1.2). Sin credenciales estáticas.
 #
-# Este bloque solo crea el pool y el proveedor. No concede ningún rol: los permisos de
-# despliegue se otorgan en el bloque 5, cuando haya qué desplegar. IAM y STS no tienen costo.
+# El pool y el proveedor se crearon en el bloque 3 sin roles. El único rol concedido hasta ahora
+# es de lectura sobre estado/ del depósito de respaldos (base_datos.tf, bloque 4), para la
+# vigilancia diaria. Los permisos de despliegue se otorgan en el bloque 5, cuando haya qué
+# desplegar. IAM y STS no tienen costo.
 
 resource "google_project_service" "sts" {
   service            = "sts.googleapis.com"

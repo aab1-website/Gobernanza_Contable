@@ -33,7 +33,11 @@ Fase 1, cimientos, en curso (aprobada por Andrés el 2026-11-20, bloque por bloq
 | `infra/gcp/crear-proyecto.sh` | Crea el proyecto de Google Cloud sin recursos facturables |
 | `infra/gcp/crear-estado-terraform.sh` | Crea el depósito del estado de Terraform (fuera de Terraform, para que un `destroy` no lo borre) |
 | `infra/gcp/borrar-red-default.sh` | Borra la red `default` si no está en uso |
-| `infra/terraform/base/` | Red propia, subred privada, cortafuegos e identidad federada de GitHub. Terraform 1.17 y proveedor `google` fijado; lo aplica Claude con el botón de Andrés, nunca el CI |
+| `infra/terraform/base/` | Red propia (doble pila, entrada negada, salida IPv6 solo web, IAP), VM de PostgreSQL con su cuenta de servicio, depósito de respaldos, secreto de la clave de cifrado, registros de auditoría de datos e identidad federada de GitHub con un único rol de lectura. Terraform 1.17 y proveedor `google` fijado; lo aplica Claude con el botón de Andrés, nunca el CI |
+| `infra/vm/` | `arranque.sh` (configura la VM en cada arranque), `gc-respaldo.sh` y `gc-restauracion.sh` (respaldo cifrado diario y prueba de restauración); Terraform los entrega por metadatos |
+| `db/aplicar_migraciones.sh` | Migrador propio con psql: aplica `db/migrations/` en orden, registra la huella SHA-256 de cada una y rechaza una ya aplicada que cambie |
+| `db/pruebas/probar_migrador.sh` | Prueba del migrador (idempotencia y rechazo de migraciones alteradas); la corre el job `prueba-rls` |
+| `.github/workflows/vigilancia-respaldos.yml` | Vigilancia diaria de `estado/` del depósito de respaldos, con aviso en un issue |
 | `Referencia/` | Investigación normativa y por país, en PDF y Markdown |
 
 ## Decisiones tomadas
@@ -89,7 +93,8 @@ Flujo: trabajo en ramas `feat/*`, `fix/*`, `chore/*`, `hotfix/*` → PR hacia `m
 | Lint, formato, tipos y pruebas | `pnpm verificar` (o por separado: `pnpm lint`, `pnpm formato`, `pnpm tipos`, `pnpm pruebas`) |
 | Regenerar tipos del contrato | `pnpm contrato:generar` tras cambiar `api/openapi.yaml`, y confirmar el resultado |
 | Prueba del esquema | `PGHOST=… PGUSER=postgres db/pruebas/verificar_aislamiento.sh` (ver «Cómo ejecutar la prueba del esquema») |
-| Revisar guiones | `bash -n infra/gcp/crear-proyecto.sh && shellcheck -S warning infra/gcp/crear-proyecto.sh security-local.sh` |
+| Aplicar migraciones | `PGHOST=… PGUSER=… PGDATABASE=gobernanza db/aplicar_migraciones.sh` (idempotente; la prueba es `db/pruebas/probar_migrador.sh`) |
+| Revisar guiones | `bash -n infra/gcp/crear-proyecto.sh && shellcheck -S warning infra/gcp/crear-proyecto.sh security-local.sh infra/vm/*.sh db/*.sh db/pruebas/*.sh` |
 | Terraform (validar) | `terraform -chdir=infra/terraform/base init -backend=false -lockfile=readonly && terraform -chdir=infra/terraform/base validate` |
 | Terraform (plan y apply) | `terraform -chdir=infra/terraform/base init -backend-config=bucket=gobernanza-contable-tfstate`, luego `plan`; el `apply` solo con autorización de Andrés por botón. Credencial: `GOOGLE_OAUTH_ACCESS_TOKEN` tomado de la sesión de gcloud, sin cambiar su configuración |
 | Seguridad estática local | `./security-local.sh` (informe en `.security-reports/ultimo/resumen.md`) |
