@@ -1,0 +1,206 @@
+# =============================================================================
+# vigilancia-respaldos.yml — Vigilancia diaria de los respaldos de PostgreSQL
+# (fase 1, bloque 4). Corre en GitHub, fuera de Google Cloud y fuera de la laptop de
+# Andres: si la VM muere o se apaga, esta revisión sigue en pie.
+#
+# Lee estado/respaldo.json y estado/restauracion.json del depósito de respaldos con la
+# identidad federada (rol de solo lectura sobre estado/; no puede leer los respaldos) y
+# falla si falta alguno, no terminó en «ok», tiene más de 26 horas o la restauración no
+# corresponde al último respaldo. Los fallos y un latido semanal (lunes) se comentan en un
+# issue fijo con la etiqueta vigilancia-respaldos; el fallo del workflow además le llega
+# por correo a quien modificó por última vez la programación.
+# La frescura se mide con la hora del servidor de Cloud Storage (no con la fecha que escribe la
+# VM) y se compara el objeto más reciente del depósito con el registrado.
+# Riesgo aceptado: si esta vigilancia deja de correr, la única señal es que falte el comentario
+# semanal del lunes en el issue.
+# Requiere el secreto GCP_WIF_PROVIDER (se carga con el apply del bloque 4).
+# =============================================================================
+name: Vigilancia de respaldos
+
+on:
+  schedule:
+    - cron: '0 12 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: vigilancia-respaldos
+  cancel-in-progress: false
+
+env:
+  DEPOSITO: gobernanza-contable-respaldos
+  ETIQUETA: vigilancia-respaldos
+  EDAD_MAXIMA_HORAS: '26'
+
+jobs:
+  vigilar:
+    name: vigilar
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      issues: write
+    steps:
+      - name: Autenticar con identidad federada (acceso directo, sin cuenta de servicio)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+
+      - name: gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+
+      - name: Comprobar respaldo y restauración
+        id: comprobar
+        run: |
+          set -uo pipefail
+          informe="$RUNNER_TEMP/informe.md"
+          problemas=()
+          maximo=$(( EDAD_MAXIMA_HORAS * 3600 ))
+          re_objeto='^respaldos/gobernanza-[0-9]{8}T[0-9]{6}Z\.tar\.age$'
+          re_fecha='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
+
+          leer() { gcloud storage cat "gs://$DEPOSITO/estado/$1" 2>/dev/null; }
+          # Valor de un campo, solo si cumple la expresión regular; si no, «(inválido)». Así nada
+          # que venga del depósito se imprime sin validar.
+          campo() { # json, campo, regex
+            local v
+            v="$(jq -r --arg c "$2" '.[$c] // "" | tostring' <<<"$1" 2>/dev/null)" || v=""
+            if [[ "$v" =~ $3 ]]; then printf '%s' "$v"; else printf '(inválido)'; fi
+          }
+          # Edad en segundos de una marca de tiempo del servidor; vacío si no se entiende.
+          edad() {
+            local t
+            t="$(date -u -d "$1" +%s 2>/dev/null)" || return 0
+            echo $(( $(date -u +%s) - t ))
+          }
+          # Comprueba una edad: no futura (tolerancia de 60 s) y no mayor que el máximo.
+          revisar_edad() { # etiqueta, edad
+            if [[ -z "$2" ]]; then problemas+=("$1: no se pudo leer la hora del servidor")
+            elif (( $2 < -60 )); then problemas+=("$1: la hora del servidor es futura")
+            elif (( $2 > maximo )); then problemas+=("$1: tiene $(( $2 / 3600 )) horas (máximo $EDAD_MAXIMA_HORAS)")
+            fi
+          }
+
+          estado="$(gcloud storage ls --json "gs://$DEPOSITO/estado/" 2>/dev/null)" || estado="[]"
+          lista="$(gcloud storage ls --json "gs://$DEPOSITO/respaldos/" 2>/dev/null)" || lista="[]"
+
+          hora_objeto() { # nombre en estado/ -> hora de actualización del servidor
+            jq -r --arg u "gs://$DEPOSITO/estado/$1" \
+              '[.[] | select((.url // "" | split("#")[0]) == $u)][0].metadata | (.updated // .update_time // "")' <<<"$estado" 2>/dev/null
+          }
+
+          obj_respaldo=""; obj_restauracion=""; fecha_respaldo=""; fecha_restauracion=""
+          verificar() { # nombre
+            local nombre="$1" json resultado hora
+            json="$(leer "$nombre.json")" || json=""
+            if [[ -z "$json" ]] || ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$json"; then
+              problemas+=("No existe o no se puede leer estado/$nombre.json")
+              return 0
+            fi
+            resultado="$(campo "$json" resultado '^(ok|fallo)$')"
+            [[ "$resultado" == "ok" ]] || problemas+=("estado/$nombre.json: resultado «$resultado» (se esperaba ok)")
+            if [[ "$nombre" == "respaldo" ]]; then
+              obj_respaldo="$(campo "$json" objeto "$re_objeto")"
+              fecha_respaldo="$(campo "$json" fecha "$re_fecha")"
+              [[ "$obj_respaldo" != "(inválido)" ]] || problemas+=("estado/respaldo.json: objeto con formato inválido")
+            else
+              obj_restauracion="$(campo "$json" objeto "$re_objeto")"
+              fecha_restauracion="$(campo "$json" fecha "$re_fecha")"
+              [[ "$obj_restauracion" != "(inválido)" ]] || problemas+=("estado/restauracion.json: objeto con formato inválido")
+            fi
+            hora="$(hora_objeto "$nombre.json")"
+            revisar_edad "estado/$nombre.json" "$(edad "$hora")"
+          }
+          verificar respaldo
+          verificar restauracion
+
+          if [[ -n "$obj_respaldo" && -n "$obj_restauracion" && "$obj_respaldo" != "$obj_restauracion" ]]; then
+            problemas+=("La restauración probó otro objeto que el último respaldo registrado")
+          fi
+
+          # El objeto más reciente del depósito, por la hora del servidor, debe ser el registrado.
+          ultimo="$(jq -r '[.[] | select((.url // "") | split("#")[0] | endswith(".tar.age"))
+              | {url: (.url | split("#")[0]), t: (.metadata.timeCreated // .metadata.creation_time // ""), n: ((.metadata.size // 0) | tonumber)}]
+              | sort_by(.t) | last // empty | [.url, .t, .n] | @tsv' <<<"$lista" 2>/dev/null)" || ultimo=""
+          if [[ -z "$ultimo" ]]; then
+            problemas+=("No hay respaldos en gs://$DEPOSITO/respaldos/")
+          else
+            IFS=$'\t' read -r url_ultimo creado_ultimo bytes_ultimo <<<"$ultimo"
+            revisar_edad "Respaldo más reciente" "$(edad "$creado_ultimo")"
+            if [[ "$bytes_ultimo" =~ ^[0-9]+$ ]] && (( bytes_ultimo < 1024 )); then
+              problemas+=("El respaldo más reciente pesa $bytes_ultimo bytes (mínimo 1024)")
+            fi
+            if [[ "$url_ultimo" != "gs://$DEPOSITO/$obj_respaldo" ]]; then
+              problemas+=("El respaldo más reciente del depósito no coincide con estado/respaldo.json")
+            fi
+          fi
+
+          {
+            echo "### Vigilancia de respaldos"
+            echo "- Último respaldo registrado: ${fecha_respaldo:-sin dato} · objeto \`${obj_respaldo:-sin dato}\`"
+            echo "- Última restauración: ${fecha_restauracion:-sin dato} · objeto \`${obj_restauracion:-sin dato}\`"
+            if (( ${#problemas[@]} == 0 )); then
+              echo "- Resultado: **correcto**"
+            else
+              echo "- Resultado: **FALLA**"
+              for p in "${problemas[@]}"; do echo "  - $p"; done
+            fi
+          } > "$informe"
+          cat "$informe" >> "$GITHUB_STEP_SUMMARY"
+
+          if (( ${#problemas[@]} == 0 )); then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Comentar en el issue de vigilancia
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORIO: ${{ github.repository }}
+          EVENTO: ${{ github.event_name }}
+          OK: ${{ steps.comprobar.outputs.ok }}
+          URL_EJECUCION: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          informe="$RUNNER_TEMP/informe.md"
+          cuerpo="$RUNNER_TEMP/comentario.md"
+
+          comentar=false
+          if [[ "$OK" == "true" ]]; then
+            # Latido: los lunes y en las ejecuciones manuales.
+            if [[ "$(date -u +%u)" == "1" || "$EVENTO" == "workflow_dispatch" ]]; then
+              comentar=true
+              { echo "Sigue viva la vigilancia ($(date -u +%F))."; echo; cat "$informe"; } > "$cuerpo"
+            fi
+          else
+            comentar=true
+            {
+              echo "La vigilancia de respaldos detectó un problema ($(date -u +%F))."
+              echo
+              if [[ -s "$informe" ]]; then cat "$informe"; else echo "La comprobación no pudo completarse (autenticación o lectura del depósito)."; fi
+              echo
+              echo "Ejecución: $URL_EJECUCION"
+            } > "$cuerpo"
+          fi
+
+          if [[ "$comentar" == "true" ]]; then
+            numero="$(gh issue list --repo "$REPOSITORIO" --label "$ETIQUETA" --state open --json number --jq '.[0].number // empty')"
+            if [[ -z "$numero" ]]; then
+              gh label create "$ETIQUETA" --repo "$REPOSITORIO" --color 0E8A16 \
+                --description "Vigilancia diaria de los respaldos de PostgreSQL" 2>/dev/null || true
+              url="$(gh issue create --repo "$REPOSITORIO" --label "$ETIQUETA" \
+                --title "Vigilancia de respaldos de PostgreSQL" \
+                --body "Issue fijo de la vigilancia diaria (vigilancia-respaldos.yml). Recibe los avisos de fallo y un comentario semanal de que la vigilancia sigue viva. No cerrar.")"
+              numero="${url##*/}"
+            fi
+            gh issue comment "$numero" --repo "$REPOSITORIO" --body-file "$cuerpo"
+          fi
+
+      - name: Fallar si la comprobación no fue correcta
+        if: always() && steps.comprobar.outputs.ok != 'true'
+        run: |
+          echo "::error::Vigilancia de respaldos: hay problemas (ver el resumen de la ejecución)"
+          exit 1

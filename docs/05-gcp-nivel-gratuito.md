@@ -69,7 +69,34 @@ Fuentes, consultadas el 2026-11-23: cloud.google.com/iam/pricing, cloud.google.c
 | Redis gestionado (Memorystore) | No figura en el nivel gratuito | Caché en memoria del proceso y límites de tasa en una tabla de PostgreSQL | Suficiente con una sola instancia de la API |
 | Balanceador y Cloud Armor | De pago | Dominio y TLS propios de Cloud Run; límites de tasa en la aplicación | Sin WAF gestionado |
 | Conector de VPC sin servidor | De pago | Salida directa de Cloud Run a la VPC | Por confirmar que no genera cargo |
-| IP externa de la VM | La página del nivel gratuito no la menciona | VM sin IP externa, accesible solo por red interna y por túnel de administración | Por confirmar; sin IP externa, las actualizaciones del sistema necesitan otra vía |
+| IP externa de la VM | La página del nivel gratuito no la menciona | Resuelta (2026-11-25): sin IPv4 pública; IPv6 externa solo de salida, sin cargo (cloud.google.com/vpc/network-pricing) | Las actualizaciones de seguridad se instalan por IPv6; las reglas niegan toda entrada y la administración va por el túnel de IAP |
+
+## Recursos de la fase 1, bloque 4
+
+VM `gc-postgres-1` con PostgreSQL 16, depósito de respaldos cifrados y clave de cifrado. Fuentes consultadas el 2026-11-25; los precios se verifican de nuevo antes de aplicar.
+
+| Pieza | Costo mensual | Fuente |
+| --- | --- | --- |
+| VM e2-micro, disco estándar de 30 GB y 1 GB de salida | 0 USD (nivel gratuito, `us-east1`) | cloud.google.com/free |
+| IPv6 externa de la VM (solo salida) | 0 USD: no se cobra por los intervalos IPv6 externos de las VM | cloud.google.com/vpc/network-pricing |
+| IAP para administrar por túnel | 0 USD | cloud.google.com/iap |
+| Depósito de respaldos (STANDARD, `us-east1`) | 0 USD dentro de los 5 GB gratuitos; los respaldos caducan a los 35 días | cloud.google.com/free |
+| Secret Manager, una versión activa (clave privada de age) | ≈ 0,06 USD; el gratuito de 6 versiones por cuenta de facturación ya está usado | cloud.google.com/secret-manager/pricing |
+| GitHub Actions (vigilancia diaria) | 0 USD (minutos del plan Team) | docs.github.com/billing |
+| **Total esperado** | **≈ 0,06 USD** | |
+
+Seguridad y operación de la VM (bloque 4):
+
+- **Salida IPv6 solo web:** el cortafuegos permite tcp 80 y 443 desde la VM y niega el resto de la salida IPv6. Toda la entrada, por IPv4 e IPv6, está negada; solo entra SSH desde el rango de IAP.
+- **Clave de cifrado fija:** todo usa la versión 1 del secreto, nunca `latest`. La VM puede agregar versiones (`secretVersionAdder`) porque crea la 1 en su primer arranque; una versión agregada después nunca se utiliza. `respaldo.json` registra la versión con la que se cifró.
+- **Auditoría:** registros de acceso a datos de Cloud Storage (lectura y escritura) y de lectura de Secret Manager, dentro de los 50 GiB gratuitos de Cloud Logging con este volumen.
+- **Protección contra borrado:** la VM tiene `deletion_protection`; el depósito y el secreto, `prevent_destroy` (y el secreto, `deletion_protection`).
+- **Intercambio:** zram (comprimido, en memoria), sin archivo de intercambio en disco.
+- **Actualizaciones:** unattended-upgrades instala las de seguridad y reinicia la VM a las 09:30 UTC si hace falta, fuera de la ventana del respaldo (07:00 UTC); la prueba de restauración se lanza al terminar bien el respaldo.
+- **Editar los guiones de la VM:** `infra/vm/*.sh` viajan en los metadatos de la instancia. Un `apply` los actualiza al instante, pero surten efecto en la VM al reiniciarla (el guion de arranque los reinstala en cada arranque).
+- **Riesgo aceptado:** si la vigilancia de GitHub deja de correr, la única señal es que falte su comentario semanal de los lunes en el issue `vigilancia-respaldos`.
+
+Alternativas descartadas por costo: Cloud NAT ≈ 4,7 USD (1,02 de pasarela, 3,65 de IP y 0,045 por GiB), Cloud KMS 0,06 USD por clave y Cloud Scheduler (su gratuito de 3 trabajos ya está usado en la cuenta; por eso los respaldos usan temporizadores de la VM).
 
 ## Límites prácticos de la base en e2-micro
 

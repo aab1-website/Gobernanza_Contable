@@ -319,6 +319,19 @@ jobs:
             tail -n 1 prueba-rls.txt
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Prueba del migrador (idempotencia y huella)
+        env:
+          PGHOST: localhost
+          PGPORT: '5432'
+          PGUSER: postgres
+        run: |
+          set -euo pipefail
+          bash db/pruebas/probar_migrador.sh | tee prueba-migrador.txt
+          {
+            echo "### prueba-migrador"
+            tail -n 1 prueba-migrador.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+
   compuerta-pr:
     name: compuerta-pr
     needs: [calidad, seguridad-estatica, prueba-rls, calidad-node, calidad-terraform]

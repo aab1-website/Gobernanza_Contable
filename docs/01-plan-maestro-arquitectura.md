@@ -90,7 +90,7 @@ flowchart LR
 - **Inmutabilidad:** `accion` es de solo inserción (disparador que rechaza `UPDATE` y `DELETE`) y cada fila guarda la huella SHA-256 de la anterior.
 - **Versionado:** una instancia apunta a la `flujo_version` con la que nació; rediseñar un flujo nunca altera instancias en curso.
 - **Reglas con vigencia:** `parametro_pais` y `parametro_empresa` llevan `vigente_desde` y `vigente_hasta`; la función `parametro_vigente` resuelve el valor aplicable. Es necesario porque la Ley 1733 cambia el cálculo del IVA en una fecha aún no fijada.
-- **Migraciones:** archivos SQL numerados, solo hacia adelante, aplicados por la canalización. Herramienta sugerida: Atlas o Flyway.
+- **Migraciones:** archivos SQL numerados, solo hacia adelante, aplicados por la canalización. Migrador propio (`db/aplicar_migraciones.sh`); Atlas se puede adoptar después.
 - **Volumen:** particionar `accion` y `registro_unificado` por mes solo cuando una empresa supere decenas de millones de acciones. No se justifica al inicio; el esquema lo permite sin rediseño porque ambas tablas ya llevan fecha y empresa.
 
 ### 4.2 Seguridad a nivel de fila (RLS)
@@ -223,7 +223,7 @@ Las entradas marcadas «al aprobar» no existen todavía.
 | Capa | Tecnología | Cuando el nivel gratuito no alcance |
 | --- | --- | --- |
 | Base de datos | PostgreSQL 16 en VM e2-micro | Cloud SQL |
-| Migraciones | Atlas | — |
+| Migraciones | Migrador propio con psql (Atlas se puede adoptar después) | — |
 | API | Node.js LTS, TypeScript, Fastify, en Cloud Run | Más instancias |
 | Contrato | OpenAPI 3.1 con generación de tipos | — |
 | Motor de flujos | Paquete propio en TypeScript, sin E/S | — |

@@ -21,21 +21,73 @@ seguridad:
     - id: CKV_GCP_26
       herramienta: checkov
       componente: gobernanza-contable
-      justificacion: "Los registros de flujo de VPC cuestan 0,25 USD por GiB (cloud.google.com/vpc/pricing, consultado el 2026-11-23) y el proyecto solo usa el nivel gratuito. Hoy la subred no tiene tráfico; la entrada está negada por la regla gc-denegar-ingreso."
+      justificacion: "Los registros de flujo de VPC cuestan 0,25 USD por GiB (cloud.google.com/vpc/pricing, consultado el 2026-11-23) y el proyecto solo usa el nivel gratuito. La subred tiene tráfico de salida IPv6 de la VM (actualizaciones, solo puertos 80 y 443); la entrada está negada por gc-denegar-ingreso y gc-denegar-ingreso-v6."
       aprobado_por: Andres Alberdi
       creado: "2026-11-23"
       vence: "2027-02-21"
     - id: GCP-0076
       herramienta: trivy
       componente: gobernanza-contable
-      justificacion: "Mismo control que CKV_GCP_26 (registros de flujo de la subred), detectado por Trivy. Misma justificación de costo y la misma revisión al crear la VM."
+      justificacion: "Mismo control que CKV_GCP_26 (registros de flujo de la subred), detectado por Trivy. Misma justificación de costo; la subred ya tiene tráfico de salida IPv6 de la VM y el motivo de costo se mantiene."
       aprobado_por: Andres Alberdi
       creado: "2026-11-23"
       vence: "2027-02-21"
     - id: GCP-0029
       herramienta: trivy
       componente: gobernanza-contable
-      justificacion: "Mismo control que CKV_GCP_26 (registros de flujo de la subred), detectado por Trivy con severidad baja. Misma justificación de costo."
+      justificacion: "Mismo control que CKV_GCP_26 (registros de flujo de la subred), detectado por Trivy con severidad baja. Misma justificación de costo; la subred ya tiene tráfico de salida IPv6 de la VM y el motivo de costo se mantiene."
       aprobado_por: Andres Alberdi
       creado: "2026-11-23"
       vence: "2027-02-21"
+    # Bloque 4 (VM con PostgreSQL y respaldo). Aprobadas por Andres el 2026-11-25 con el plan.
+    - id: CKV_GCP_38
+      herramienta: checkov
+      componente: gobernanza-contable
+      justificacion: "Cifrar el disco de la VM con una clave del cliente exige Cloud KMS, que cuesta 0,06 USD por clave al mes y no tiene nivel gratuito (cloud.google.com/kms/pricing, consultado el 2026-11-25). El disco ya va cifrado por Google en reposo y los respaldos se cifran con age antes de salir de la VM."
+      aprobado_por: Andres Alberdi
+      creado: "2026-11-25"
+      vence: "2027-02-23"
+    - id: CKV_GCP_62
+      herramienta: checkov
+      componente: gobernanza-contable
+      justificacion: "El registro de acceso del depósito de respaldos exige otro depósito para los registros, con su propio costo de almacenamiento y vigilancia. La bitácora de auditoría de Cloud Storage cubre sin costo los cambios de permisos, los registros de auditoría de acceso a datos (lectura y escritura del depósito, lectura del secreto) están activados y caben en los 50 GiB gratuitos de Cloud Logging, y el depósito niega el acceso público y usa acceso uniforme."
+      aprobado_por: Andres Alberdi
+      creado: "2026-11-25"
+      vence: "2027-02-23"
+    - id: GCP-0077
+      herramienta: trivy
+      componente: gobernanza-contable
+      justificacion: "Mismo control que CKV_GCP_62 (registro de acceso del depósito de respaldos), detectado por Trivy. Misma justificación: otro depósito de registros tiene costo; los registros de auditoría de acceso a datos (dentro de los 50 GiB gratuitos de Cloud Logging) y la bitácora de auditoría cubren el acceso."
+      aprobado_por: Andres Alberdi
+      creado: "2026-11-25"
+      vence: "2027-02-23"
+    - id: terraform.gcp.security.gcp-cloud-storage-logging.gcp-cloud-storage-logging
+      herramienta: semgrep
+      componente: gobernanza-contable
+      justificacion: "Mismo control que CKV_GCP_62 (registro de acceso del depósito de respaldos), detectado por Semgrep. Misma justificación: otro depósito de registros tiene costo; los registros de auditoría de acceso a datos (dentro de los 50 GiB gratuitos de Cloud Logging) y la bitácora de auditoría cubren el acceso."
+      aprobado_por: Andres Alberdi
+      creado: "2026-11-25"
+      vence: "2027-02-23"
+    - id: GCP-0033
+      herramienta: trivy
+      componente: gobernanza-contable
+      justificacion: "Mismo control que CKV_GCP_38 (disco de la VM con clave del cliente), detectado por Trivy. Exige Cloud KMS, que cuesta 0,06 USD por clave al mes y no tiene nivel gratuito; el disco ya va cifrado por Google y los respaldos con age."
+      aprobado_por: Andres Alberdi
+      creado: "2026-11-25"
+      vence: "2027-02-23"
+    - id: GCP-0066
+      herramienta: trivy
+      componente: gobernanza-contable
+      justificacion: "Cifrado del depósito de respaldos con clave gestionada por el cliente (CMEK): exige Cloud KMS, de pago (0,06 USD por clave al mes, sin nivel gratuito). Los respaldos ya llegan cifrados con age antes de salir de la VM y Google cifra el depósito en reposo."
+      aprobado_por: Andres Alberdi
+      creado: "2026-11-25"
+      vence: "2027-02-23"
+    # Salida IPv6 de la VM restringida a la web (fase 1, bloque 4). Aprobada por Andres el
+    # 2026-11-25 por botón.
+    - id: GCP-0035
+      herramienta: trivy
+      componente: gobernanza-contable
+      justificacion: "La regla gc-permitir-salida-v6-web deja salir a ::/0 solo por tcp 80 y 443 y solo a la cuenta de servicio de la VM; gc-denegar-salida-v6 niega el resto de la salida IPv6. Es más estricta que la salida libre implícita de Google. Los espejos de Ubuntu no publican rangos IPv6 fijos, y la alternativa por IPv4 (Cloud NAT) cuesta unos 4,7 USD al mes."
+      aprobado_por: Andres Alberdi
+      creado: "2026-11-25"
+      vence: "2027-02-23"
