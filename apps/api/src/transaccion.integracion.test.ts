@@ -10,7 +10,12 @@ const EMPRESA_2 = '22222222-2222-2222-2222-222222222222';
 const ANA = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 const BETO = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
 
-const config = cargarConfiguracion({ ...process.env, APP_ENV: 'test', PGSSLMODE: 'disable' });
+const config = cargarConfiguracion({
+  ...process.env,
+  IDP_PROYECTO: 'proyecto-de-prueba',
+  APP_ENV: 'test',
+  PGSSLMODE: 'disable',
+});
 const base = crearBaseDatos(config);
 
 /** El cliente que recibió `fn`, para consultar su conexión ya devuelta al pool (pool de 1). */
