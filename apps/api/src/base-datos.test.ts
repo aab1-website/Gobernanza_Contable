@@ -42,6 +42,7 @@ const { crearBaseDatos } = await import('./base-datos.js');
 const EMPRESA = '11111111-1111-1111-1111-111111111111';
 const USUARIO = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 const entorno = {
+  IDP_PROYECTO: 'gobernanza-contable',
   PGHOST: '10.10.0.2',
   PGDATABASE: 'gobernanza',
   PGUSER: 'api',
@@ -165,11 +166,33 @@ describe('enTransaccion', () => {
     expect(estado.liberado).toEqual([true]);
   });
 
+  it('con empresa nula fija app.empresa_id vacío: la persona ve solo lo suyo', async () => {
+    await crearBaseDatos(config).enTransaccion(null, USUARIO, () => Promise.resolve());
+    expect(estado.consultas[1]?.valores).toEqual(['', USUARIO]);
+  });
+
   it('rechaza identificadores que no son UUID sin pedir una conexión', async () => {
     await expect(
       crearBaseDatos(config).enTransaccion('x', USUARIO, () => Promise.resolve()),
     ).rejects.toThrow(TypeError);
     expect(estado.consultas).toHaveLength(0);
     expect(estado.liberado).toHaveLength(0);
+  });
+});
+
+describe('usuarioPorSub', () => {
+  it('devuelve el id de la persona activa', async () => {
+    estado.consultaPool.mockResolvedValue({ rows: [{ id: USUARIO }] } as never);
+    await expect(crearBaseDatos(config).usuarioPorSub('sub-a')).resolves.toBe(USUARIO);
+    expect(estado.consultaPool).toHaveBeenCalledWith('SELECT usuario_por_sub($1::text) AS id', [
+      'sub-a',
+    ]);
+  });
+
+  it('devuelve null si no existe o está inactiva', async () => {
+    estado.consultaPool.mockResolvedValue({ rows: [{ id: null }] } as never);
+    await expect(crearBaseDatos(config).usuarioPorSub('sub-x')).resolves.toBeNull();
+    estado.consultaPool.mockResolvedValue({ rows: [] });
+    await expect(crearBaseDatos(config).usuarioPorSub('sub-x')).resolves.toBeNull();
   });
 });

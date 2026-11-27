@@ -11,6 +11,9 @@ const esquema = z.object({
   COMMIT_SHA: z.string().min(1).default('desconocido'),
   PORT: z.coerce.number().int().min(1).max(65535).default(8080),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  // Proyecto de Identity Platform: de él salen el emisor y la audiencia de los tokens de ID
+  // (src/identidad.ts). Formato de los identificadores de proyecto de Google Cloud.
+  IDP_PROYECTO: z.string().regex(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/),
   PGHOST: z.string().min(1),
   PGPORT: z.coerce.number().int().min(1).max(65535).default(5432),
   PGDATABASE: z.string().min(1),
@@ -28,6 +31,8 @@ export interface Configuracion {
   readonly commit: string;
   readonly puerto: number;
   readonly nivelRegistro: string;
+  /** Proyecto de Identity Platform (`IDP_PROYECTO`). */
+  readonly idpProyecto: string;
   readonly baseDatos: {
     readonly host: string;
     readonly puerto: number;
@@ -59,6 +64,7 @@ export function cargarConfiguracion(entorno: Record<string, string | undefined>)
     commit: e.COMMIT_SHA,
     puerto: e.PORT,
     nivelRegistro: e.LOG_LEVEL,
+    idpProyecto: e.IDP_PROYECTO,
     baseDatos: {
       host: e.PGHOST,
       puerto: e.PGPORT,

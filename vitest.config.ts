@@ -15,6 +15,7 @@ export default defineConfig({
       exclude: [
         '**/*.test.ts',
         '**/*.integracion.test.ts',
+        'apps/*/src/prueba/**',
         'packages/contrato/src/esquema.ts',
         'apps/api/src/servidor.ts',
       ],

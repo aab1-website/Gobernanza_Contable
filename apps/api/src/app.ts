@@ -1,9 +1,12 @@
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { BaseDatos } from './base-datos.js';
 import type { Configuracion } from './config.js';
+import { registrarIdentidad, type VerificadorIdentidad } from './identidad.js';
 
-// API REST en Fastify para Cloud Run (fase 1, bloque 5). Solo infraestructura: la salud, la
-// versión y la raíz. Los endpoints de negocio llegan en la fase 2, con identidad (bloque 6).
+// API REST en Fastify para Cloud Run (fase 1, bloques 5 y 6). Infraestructura pública (la raíz, la
+// salud y la versión, marcadas `config: { publica: true }`, igual que `security: []` en el
+// contrato) e identidad: toda otra ruta exige el token de ID de la persona (src/identidad.ts).
+// Los endpoints de negocio llegan en la fase 2.
 // No se usa /healthz: Cloud Run reserva las rutas que terminan en «z».
 
 const TIPO_PROBLEMA = 'application/problem+json; charset=utf-8';
@@ -22,6 +25,7 @@ const CABECERAS_SEGURIDAD: Readonly<Record<string, string>> = {
 export interface DependenciasApp {
   readonly config: Configuracion;
   readonly baseDatos: BaseDatos;
+  readonly verificador: VerificadorIdentidad;
   /** Nivel y destino de los registros; en las pruebas se fija a «silent». */
   readonly nivelRegistro?: string;
 }
@@ -60,6 +64,8 @@ export function construirApp(dependencias: DependenciasApp): FastifyInstance {
     }
     return carga;
   });
+
+  registrarIdentidad(app, { verificador: dependencias.verificador, baseDatos });
 
   app.addHook('onClose', async () => {
     await baseDatos.cerrar();
@@ -106,14 +112,19 @@ export function construirApp(dependencias: DependenciasApp): FastifyInstance {
     required: ['servicio', 'estado'],
   } as const;
 
-  app.get('/', { schema: { response: { 200: respuestaRaiz } } }, async () => ({
-    servicio: 'gobernanza-contable-api',
-    estado: 'activo',
-  }));
+  app.get(
+    '/',
+    { config: { publica: true }, schema: { response: { 200: respuestaRaiz } } },
+    async () => ({
+      servicio: 'gobernanza-contable-api',
+      estado: 'activo',
+    }),
+  );
 
   app.get(
     '/salud',
     {
+      config: { publica: true },
       schema: {
         response: {
           200: {
@@ -142,6 +153,7 @@ export function construirApp(dependencias: DependenciasApp): FastifyInstance {
   app.get(
     '/version',
     {
+      config: { publica: true },
       schema: {
         response: {
           200: {
@@ -157,6 +169,51 @@ export function construirApp(dependencias: DependenciasApp): FastifyInstance {
       },
     },
     async () => ({ version: config.version, ambiente: config.ambiente, commit: config.commit }),
+  );
+
+  // GET /empresas (listarMisEmpresas): no lleva X-Empresa-Id. Sin empresa activa, la seguridad a
+  // nivel de fila deja ver solo las empresas donde la persona tiene membresía activa; el JOIN
+  // explícito repite ese filtro para no depender de una sola capa.
+  app.get(
+    '/empresas',
+    {
+      schema: {
+        response: {
+          200: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string' },
+                razonSocial: { type: 'string' },
+                nit: { type: 'string' },
+                pais: { type: 'string' },
+              },
+              required: ['id', 'razonSocial', 'nit', 'pais'],
+            },
+          },
+        },
+      },
+    },
+    async (solicitud) => {
+      const usuarioId = solicitud.usuarioId;
+      if (usuarioId === null) throw new Error('identidad no resuelta');
+      return baseDatos.enTransaccion(null, usuarioId, async (cliente) => {
+        const r = await cliente.query<{
+          id: string;
+          razonSocial: string;
+          nit: string;
+          pais: string;
+        }>(
+          `SELECT e.id, e.razon_social AS "razonSocial", e.nit, e.pais
+             FROM empresa e
+             JOIN membresia m ON m.empresa_id = e.id AND m.usuario_id = $1 AND m.activa
+            ORDER BY e.razon_social, e.id`,
+          [usuarioId],
+        );
+        return r.rows;
+      });
+    },
   );
 
   return app;
