@@ -508,6 +508,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Token de identidad de Google para la capa IAM de Cloud Run mientras el servicio sea privado (`Bearer <id_token>`). Lo consume Cloud Run; la aplicación no lo interpreta ni lo registra. */
+        autorizacionServerless: string;
         /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
         empresaId: string;
         flujoId: string;
@@ -591,7 +593,10 @@ export interface operations {
     listarMisEmpresas: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Token de identidad de Google para la capa IAM de Cloud Run mientras el servicio sea privado (`Bearer <id_token>`). Lo consume Cloud Run; la aplicación no lo interpreta ni lo registra. */
+                "X-Serverless-Authorization"?: components["parameters"]["autorizacionServerless"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -604,6 +609,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Empresa"][];
+                };
+            };
+            /** @description Token ausente, mal formado, inválido o de una persona inactiva o desconocida; sin detalle */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
                 };
             };
         };

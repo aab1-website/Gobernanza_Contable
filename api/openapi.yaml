@@ -9,10 +9,16 @@ info:
     en la ruta ni en el cuerpo. Los parámetros tienen dos niveles: globales (comunes a todas las empresas)
     y propios de la empresa, que solo pueden ser más estrictos que el global.
     Todas las operaciones de escritura aceptan la cabecera Idempotency-Key.
+
+    Autenticación (bloque 6): la persona envía su token de ID de Identity Platform en
+    `Authorization: Bearer`. Mientras el servicio de Cloud Run sea privado, el token de Google que exige
+    la capa IAM de Cloud Run viaja aparte, en `X-Serverless-Authorization: Bearer`; Cloud Run lo valida,
+    lo retira y deja `Authorization` intacta para la aplicación. La aplicación no usa nunca esa
+    cabecera para identificar a la persona.
 servers:
   - url: https://api.example.invalid/v1
 security:
-  - oidc: []
+  - bearerJwt: []
 tags:
   - name: Plataforma
   - name: Empresas y parámetros
@@ -83,6 +89,8 @@ paths:
       operationId: listarMisEmpresas
       summary: Empresas en las que la persona autenticada tiene membresía
       description: Única operación que no exige la cabecera X-Empresa-Id.
+      parameters:
+        - { $ref: '#/components/parameters/autorizacionServerless' }
       responses:
         '200':
           description: Empresas
@@ -91,6 +99,11 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Empresa' }
+        '401':
+          description: Token ausente, mal formado, inválido o de una persona inactiva o desconocida; sin detalle
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
   /parametros:
     get:
       tags: [Empresas y parámetros]
@@ -405,10 +418,25 @@ paths:
                   primeraAlterada: { type: [integer, 'null'] }
 components:
   securitySchemes:
-    oidc:
-      type: openIdConnect
-      openIdConnectUrl: https://idp.example.invalid/.well-known/openid-configuration
+    bearerJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        Token de ID de Identity Platform (Firebase Authentication) de la persona, en
+        `Authorization: Bearer`. Emisor (`iss`) `https://securetoken.google.com/<proyecto>`, audiencia
+        (`aud`) `<proyecto>`, firmado con RS256; las claves públicas están en
+        https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com.
+        Dura una hora. Además de la firma, la persona debe existir y estar activa en la base.
   parameters:
+    autorizacionServerless:
+      name: X-Serverless-Authorization
+      in: header
+      required: false
+      description: >
+        Token de identidad de Google para la capa IAM de Cloud Run mientras el servicio sea privado
+        (`Bearer <id_token>`). Lo consume Cloud Run; la aplicación no lo interpreta ni lo registra.
+      schema: { type: string }
     empresaId:
       name: X-Empresa-Id
       in: header
