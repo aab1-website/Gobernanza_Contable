@@ -67,12 +67,11 @@ resource "google_identity_platform_config" "default" {
     }
   }
 
-  # Lista de regiones permitidas vacía: ningún SMS sale a ningún país.
-  sms_region_config {
-    allowlist_only {
-      allowed_regions = []
-    }
-  }
+  # Sin `sms_region_config`: la API no guarda una lista de permitidos vacía (devuelve `{}`), así que
+  # declararla deja una diferencia perpetua en cada plan (comprobado al aplicar, 2026-11-27). Ningún
+  # SMS puede salir igual: el proveedor de teléfono está apagado (`phone_number`) y el único segundo
+  # factor habilitado es TOTP (`mfa.provider_configs`); los dos están declarados aquí, de modo que
+  # encender cualquiera de ellos desde la consola aparece como deriva en el plan.
 
   # `localhost` para la página local de prueba; el dominio de Firebase para el inicio de sesión con
   # Google (URI de redirección https://<proyecto>.firebaseapp.com/__/auth/handler).
