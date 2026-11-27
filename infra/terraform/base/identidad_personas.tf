@@ -30,6 +30,16 @@ resource "google_identity_platform_config" "default" {
       enabled           = true
       password_required = true
     }
+
+    # Sin teléfono (los SMS cuestan) ni anónimo: se declaran apagados, no se dejan al valor por
+    # defecto, para que un cambio manual en la consola aparezca como diferencia en el plan.
+    phone_number {
+      enabled = false
+    }
+
+    anonymous {
+      enabled = false
+    }
   }
 
   # Alta solo por invitación (la crea un administrador con la API de administración): el cliente

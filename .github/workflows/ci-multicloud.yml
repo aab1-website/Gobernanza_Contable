@@ -808,7 +808,7 @@ jobs:
   # el emisor y la audiencia correctos. Solo corre en push a main (no lo exige compuerta-pr).
   # Ningún token pasa por argv ni por el registro: van en archivos 600 que lee curl (--config), y
   # el cuerpo del inicio de sesión por la entrada estándar.
-  # Variables y secretos: IDP_API_KEY, PRUEBA_IDENTIDAD_CORREO y PRUEBA_IDENTIDAD_CLAVE
+  # Variables y secretos: IDP_API_KEY, PRUEBA_IDENTIDAD_CORREO y PRUEBA_IDENTIDAD_CLAVE_STAGING
   # (infra/gcp/crear-usuario-prueba.sh). Al actualizar el estándar, conservar este job.
   # ---------------------------------------------------------------------------
   prueba-identidad:
@@ -845,7 +845,7 @@ jobs:
           IDP_PROYECTO: ${{ fromJson(needs.preparar.outputs.desplegables)[0].staging.proyecto }}
           IDP_API_KEY: ${{ vars.IDP_API_KEY }}
           CORREO: ${{ vars.PRUEBA_IDENTIDAD_CORREO }}
-          CLAVE: ${{ secrets.PRUEBA_IDENTIDAD_CLAVE }}
+          CLAVE: ${{ secrets.PRUEBA_IDENTIDAD_CLAVE_STAGING }}
           TOKEN_GOOGLE: ${{ steps.gcp.outputs.id_token }}
         run: |
           set -euo pipefail
@@ -854,7 +854,7 @@ jobs:
           trap 'rm -rf "$TMP"' EXIT
           for v in IDP_API_KEY CORREO CLAVE TOKEN_GOOGLE; do
             if [[ -z "${!v}" ]]; then
-              echo "::error::Falta $v. Lo fija infra/gcp/crear-usuario-prueba.sh (IDP_API_KEY y PRUEBA_IDENTIDAD_CORREO son variables; PRUEBA_IDENTIDAD_CLAVE, secreto)."
+              echo "::error::Falta $v. Lo fija infra/gcp/crear-usuario-prueba.sh (IDP_API_KEY y PRUEBA_IDENTIDAD_CORREO son variables; PRUEBA_IDENTIDAD_CLAVE_STAGING, secreto)."
               exit 1
             fi
           done
@@ -864,13 +864,23 @@ jobs:
           # La clave de API va en la cabecera X-Goog-Api-Key (no en la URL) y el cuerpo, por la
           # entrada estándar; la contraseña solo pasa por el entorno de jq.
           printf 'header = "X-Goog-Api-Key: %s"\n' "$IDP_API_KEY" > "$TMP/idp.cfg"
-          codigo="$(jq -n --arg correo "$CORREO" '{email: $correo, password: env.CLAVE, returnSecureToken: true}' \
-            | curl -sS --max-time 20 --config "$TMP/idp.cfg" --request POST \
-                --header 'Content-Type: application/json' --data-binary @- \
-                --output "$TMP/sesion.json" --write-out '%{http_code}' \
-                https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword || echo 000)"
+          # curl con -w imprime «000» si no hubo respuesta (tiempo de espera, red) y sale con error: se
+          # toman solo los 3 primeros caracteres, para que un «000» se reintente y no se duplique.
+          for intento in 1 2 3 4; do
+            codigo="$(jq -n --arg correo "$CORREO" '{email: $correo, password: env.CLAVE, returnSecureToken: true}' \
+              | curl -sS --max-time 20 --config "$TMP/idp.cfg" --request POST \
+                  --header 'Content-Type: application/json' --data-binary @- \
+                  --output "$TMP/sesion.json" --write-out '%{http_code}' \
+                  https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword || true)"
+            codigo="${codigo:0:3}"
+            if [[ "$codigo" == "000" || "$codigo" == "429" || "$codigo" == 5* || -z "$codigo" ]]; then
+              echo "Inicio de sesión, intento $intento/4: ${codigo:-sin respuesta}; se reintenta"; sleep 5
+            else
+              break
+            fi
+          done
           if [[ "$codigo" != "200" ]]; then
-            echo "::error::El inicio de sesión de la persona de prueba devolvió $codigo: $(jq -r '.error.message // "sin detalle"' "$TMP/sesion.json" 2>/dev/null || echo 'sin detalle')"
+            echo "::error::El inicio de sesión de la persona de prueba devolvió ${codigo:-sin respuesta}: $(jq -r '.error.message // "sin detalle"' "$TMP/sesion.json" 2>/dev/null || echo 'sin detalle')"
             exit 1
           fi
           TOKEN_PERSONA="$(jq -r '.idToken // empty' "$TMP/sesion.json")"
@@ -916,14 +926,15 @@ jobs:
 
           pedir() { # NOMBRE -> código HTTP; el cuerpo queda en $TMP/cuerpo.json
             curl -sS --max-time 20 --config "$TMP/$1.cfg" --output "$TMP/cuerpo.json" \
-              --write-out '%{http_code}' "${URL%/}/empresas" || echo 000
+              --write-out '%{http_code}' "${URL%/}/v1/empresas" || true
           }
 
           fallos=0
           # 1) Ambos tokens: 200 y la «Empresa de prueba». Reintenta ante 429 y 5xx (arranque en frío).
           for intento in 1 2 3 4 5 6; do
             codigo="$(pedir completo)"
-            if [[ "$codigo" == "429" || "$codigo" == 5* || "$codigo" == "000" ]]; then
+            codigo="${codigo:0:3}"
+            if [[ "$codigo" == "429" || "$codigo" == 5* || "$codigo" == "000" || -z "$codigo" ]]; then
               echo "Intento $intento/6: $codigo; se reintenta"; sleep 10
             else
               break
@@ -938,6 +949,7 @@ jobs:
           # 2) a 4) Casos negativos: todos deben dar exactamente 401.
           for caso in "solo-google:solo el token de Google" "alterado:token de la persona alterado" "propio:JWT firmado con una clave propia"; do
             codigo="$(pedir "${caso%%:*}")"
+            codigo="${codigo:0:3}"
             if [[ "$codigo" == "401" ]]; then
               echo "OK    ${caso#*:} -> 401"
             else
@@ -1023,7 +1035,7 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # prueba-rls (DESVÍO LOCAL DEL ESTÁNDAR, fase 1 bloque 2, aprobado por Andres el
-  # 2026-11-20): aplica db/migrations/ en un PostgreSQL 16 vacío y exige las 24
+  # 2026-11-20): aplica db/migrations/ en un PostgreSQL 16 vacío y exige las 31
   # comprobaciones de aislamiento y de jerarquía de parámetros. Un resultado distinto
   # del esperado bloquea el PR (CLAUDE.md). Base efímera del job, sin datos ni secretos:
   # por eso se usa autenticación trust y no una contraseña escrita aquí.
