@@ -47,6 +47,16 @@ if [ "$(psql -X -At -d postgres -c "SELECT count(*) FROM pg_roles WHERE rolname 
 fi
 # El rol «app» existe antes de migrar, como en la VM (infra/vm/arranque.sh): las migraciones le
 # conceden permisos sobre sus funciones.
+# Limpieza ante cualquier salida (también si algo falla a medias): la base y los roles que crea la
+# prueba. Va después de comprobar que «app» no existía, para no borrar un rol real.
+limpiar() {
+  psql -X -q -v base="$BASE" -d postgres >/dev/null 2>&1 <<'SQL' || true
+DROP DATABASE IF EXISTS :"base";
+DROP ROLE IF EXISTS sin_permiso;
+DROP ROLE IF EXISTS app;
+SQL
+}
+trap 'rm -f "$SALIDA"; limpiar' EXIT
 psql -X -q -v ON_ERROR_STOP=1 -v base="$BASE" -d postgres <<'SQL'
 DROP DATABASE IF EXISTS :"base";
 CREATE DATABASE :"base";
@@ -80,14 +90,9 @@ if [ "$errores_reales" -ne "$errores_esperados" ]; then
   fallos=$((fallos + 1))
 fi
 
-psql -X -q -v base="$BASE" -d postgres <<'SQL'
-DROP DATABASE IF EXISTS :"base";
-DROP ROLE IF EXISTS app;
-SQL
-
 if [ "$fallos" -gt 0 ]; then
   echo "Resultado: $fallos diferencias. Salida completa:"
   cat "$SALIDA"
   exit 1
 fi
-echo "Resultado: las 24 comprobaciones dieron lo esperado."
+echo "Resultado: las 31 comprobaciones dieron lo esperado."

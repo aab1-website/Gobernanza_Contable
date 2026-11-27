@@ -30,3 +30,17 @@ BEGIN
   END IF;
 END
 $$;
+
+-- Membresía: la política única «aislamiento» (0001) valía para todas las órdenes, así que una
+-- persona sin empresa activa podía BORRAR o ACTUALIZAR sus propias membresías (le bastaba que
+-- usuario_id = usuario_actual()). Ahora se separa: la LECTURA admite las membresías propias (para
+-- elegir empresa al iniciar sesión, GET /empresas) y la ESCRITURA exige la empresa activa.
+DROP POLICY aislamiento ON membresia;
+CREATE POLICY lectura ON membresia FOR SELECT
+  USING (empresa_id = empresa_actual() OR usuario_id = usuario_actual());
+CREATE POLICY alta ON membresia FOR INSERT
+  WITH CHECK (empresa_id = empresa_actual());
+CREATE POLICY cambio ON membresia FOR UPDATE
+  USING (empresa_id = empresa_actual()) WITH CHECK (empresa_id = empresa_actual());
+CREATE POLICY baja ON membresia FOR DELETE
+  USING (empresa_id = empresa_actual());

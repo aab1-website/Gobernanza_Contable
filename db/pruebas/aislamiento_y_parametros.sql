@@ -67,3 +67,25 @@ SET ROLE sin_permiso;
 SELECT usuario_por_sub('sub-a');
 RESET ROLE;
 DROP ROLE sin_permiso;
+-- membresia: la escritura exige la empresa activa (migración 0002)
+SET ROLE app;
+SET app.usuario_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'; SET app.empresa_id='';
+SELECT 'T25 sin empresa activa app ve solo sus membresias (esperado 2): '||count(*) FROM membresia;
+\echo T26 sin empresa activa borrar la propia membresia (esperado: DELETE 0)
+\pset tuples_only off
+DELETE FROM membresia WHERE usuario_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+\echo T27 sin empresa activa actualizar la propia membresia (esperado: UPDATE 0)
+UPDATE membresia SET activa=false WHERE usuario_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+\pset tuples_only on
+\echo T28 sin empresa activa insertar una membresia (esperado: error RLS)
+INSERT INTO membresia(empresa_id,usuario_id) VALUES ('11111111-1111-1111-1111-111111111111','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+SELECT 'T29 las membresias propias siguen intactas (esperado 2): '||count(*) FROM membresia;
+SET app.empresa_id='22222222-2222-2222-2222-222222222222';
+SELECT 'T30 con la empresa 2 activa se ven sus membresias y las propias (esperado 3): '||count(*) FROM membresia;
+\echo T31 con la empresa 2 activa actualizar una membresia de la empresa 2 (esperado: UPDATE 1)
+\pset tuples_only off
+UPDATE membresia SET activa=activa WHERE usuario_id='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+\pset tuples_only on
+\echo T32 con la empresa 2 activa insertar una membresia de la empresa 1 (esperado: error RLS)
+INSERT INTO membresia(empresa_id,usuario_id) VALUES ('11111111-1111-1111-1111-111111111111','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+RESET ROLE;
