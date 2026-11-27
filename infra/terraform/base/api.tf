@@ -202,20 +202,17 @@ resource "google_service_account" "dast_staging" {
   description  = "Solo invoca el servicio api de Cloud Run con un token de identidad"
 }
 
-# El servicio no existe en Terraform, así que el rol va a nivel de proyecto, acotado por una
-# condición al servicio api (cualquier proyecto/ubicación termina igual, por eso se compara el
-# final del nombre del recurso). Alternativa descartada: que el despliegue conceda el rol con
-# `gcloud run services add-iam-policy-binding`, que exigiría run.admin (setIamPolicy).
-resource "google_project_iam_member" "dast_staging_invoca" {
-  project = var.proyecto
-  role    = "roles/run.invoker"
-  member  = "serviceAccount:${google_service_account.dast_staging.email}"
-
-  condition {
-    title       = "solo-servicio-api"
-    description = "Invoca únicamente el servicio de Cloud Run ${var.servicio_api} de ${var.region}"
-    expression  = "resource.type == \"run.googleapis.com/Service\" && resource.name.endsWith(\"/locations/${var.region}/services/${var.servicio_api}\")"
-  }
+# El permiso va sobre el propio servicio api, sin condición. Un permiso de proyecto condicionado a
+# resource.name no se aplica: Cloud Run evalúa run.routes.invoke sobre un recurso cuyo nombre no
+# coincide, y el primer despliegue respondió 403 a dast-staging (2026-11-27). El servicio lo crea el
+# despliegue y no Terraform; aquí solo se administra su permiso de invocación (el despliegue no toca
+# IAM: deploy-staging tiene run.developer, sin setIamPolicy).
+resource "google_cloud_run_v2_service_iam_member" "dast_staging_invoca" {
+  project  = var.proyecto
+  location = var.region
+  name     = var.servicio_api
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.dast_staging.email}"
 }
 
 # El job de humo y ZAP no usa Environment: su `sub` es el de main, en los dos formatos.
