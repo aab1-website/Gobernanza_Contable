@@ -1,0 +1,117 @@
+# Identidad de las personas (fase 1, bloque 6): Identity Platform (Firebase Authentication con
+# Identity Platform), con alta solo por invitación, verificación en dos pasos con aplicación de
+# códigos (TOTP) y sin SMS (se cobran). Plan: Referencia del bloque 6 en docs/ y CLAUDE.md.
+#
+# Lo que el proveedor 8.11 no cubre lo fija infra/gcp/configurar-identidad.sh con la API de
+# administración: la política de contraseñas, la protección contra la enumeración de correos y el
+# proveedor de Google (su secreto de cliente no debe pasar por Terraform ni quedar en el estado).
+# Nada de lo de aquí usa claves ni secretos.
+
+resource "google_project_service" "identitytoolkit" {
+  service            = "identitytoolkit.googleapis.com"
+  disable_on_destroy = false
+}
+
+resource "google_project_service" "apikeys" {
+  service            = "apikeys.googleapis.com"
+  disable_on_destroy = false
+}
+
+# Un proyecto de Google Cloud solo puede tener una configuración de Identity Platform. Crearla la
+# inicializa (hoy la consulta devuelve 404); destruirla no la «desinicializa».
+resource "google_identity_platform_config" "default" {
+  project = var.proyecto
+
+  sign_in {
+    # Una persona, una cuenta: el mismo correo no puede registrarse con dos proveedores.
+    allow_duplicate_emails = false
+
+    email {
+      enabled           = true
+      password_required = true
+    }
+  }
+
+  # Alta solo por invitación (la crea un administrador con la API de administración): el cliente
+  # no puede registrarse ni borrar su cuenta. Con Google también: una cuenta de Google no dada de
+  # alta no crea persona, y sin fila activa en `usuario` la API responde 401.
+  client {
+    permissions {
+      disabled_user_signup   = true
+      disabled_user_deletion = true
+    }
+  }
+
+  # TOTP habilitado, no obligatorio todavía: exigirlo para aprobar llega con las aprobaciones
+  # (fases 2 y 3), cuando la API lea `firebase.sign_in_second_factor` del token. Sin proveedor de
+  # teléfono: los SMS cuestan (Bolivia, 0,14 USD cada uno).
+  mfa {
+    state = "ENABLED"
+
+    provider_configs {
+      state = "ENABLED"
+
+      totp_provider_config {
+        adjacent_intervals = 5
+      }
+    }
+  }
+
+  # Lista de regiones permitidas vacía: ningún SMS sale a ningún país.
+  sms_region_config {
+    allowlist_only {
+      allowed_regions = []
+    }
+  }
+
+  # `localhost` para la página local de prueba; el dominio de Firebase para el inicio de sesión con
+  # Google (URI de redirección https://<proyecto>.firebaseapp.com/__/auth/handler).
+  authorized_domains = ["localhost", "${var.proyecto}.firebaseapp.com"]
+
+  # Cada inicio de sesión queda en Cloud Logging (dentro de los 50 GiB gratuitos).
+  monitoring {
+    request_logging {
+      enabled = true
+    }
+  }
+
+  depends_on = [google_project_service.identitytoolkit]
+}
+
+# Clave de API del cliente web. Es un identificador público (el navegador la envía), no una
+# credencial: se restringe a las dos API que usa el inicio de sesión. Va como variable de GitHub
+# (IDP_API_KEY), no como secreto.
+resource "google_apikeys_key" "identidad_web" {
+  name         = "gc-identidad-web"
+  display_name = "gc-identidad-web"
+  project      = var.proyecto
+
+  restrictions {
+    api_targets {
+      service = "identitytoolkit.googleapis.com"
+    }
+    api_targets {
+      service = "securetoken.googleapis.com"
+    }
+  }
+
+  depends_on = [google_project_service.apikeys]
+}
+
+# --- Endurecimiento: la cuenta de Compute por defecto no necesita `editor` ---------------------------
+# Identity Platform no permite desactivar los tokens personalizados: quien pueda firmar como una
+# cuenta de servicio del proyecto podría acuñar el token de cualquier persona. Esta cuenta lo
+# tiene todo (`roles/editor` sobre el proyecto) y nada la usa: la VM y Cloud Run tienen cuentas
+# propias. No la creó Terraform, sino Google al habilitar Compute; por eso no se puede declarar
+# con `google_project_iam_member` (se crearía una concesión que ya existe fuera del estado) y se
+# usa `google_project_iam_member_remove`, que solo retira ese rol. Deshacer: volver a conceder
+# `roles/editor` con `gcloud projects add-iam-policy-binding`.
+data "google_project" "actual" {
+  project_id = var.proyecto
+}
+
+resource "google_project_iam_member_remove" "compute_sin_editor" {
+  project = var.proyecto
+  role    = "roles/editor"
+  member  = "serviceAccount:${data.google_project.actual.number}-compute@developer.gserviceaccount.com"
+}

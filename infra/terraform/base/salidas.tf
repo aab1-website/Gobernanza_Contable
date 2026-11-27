@@ -57,3 +57,8 @@ output "ip_interna_postgres" {
   description = "IP interna de la VM de PostgreSQL (variable PGHOST_STAGING de GitHub)."
   value       = google_compute_address.postgres_interna.address
 }
+
+output "clave_api_identidad" {
+  description = "Nombre del recurso de la clave de API del cliente web (el valor se lee con gcloud services api-keys get-key-string, sin mostrarlo en el registro)."
+  value       = google_apikeys_key.identidad_web.name
+}
