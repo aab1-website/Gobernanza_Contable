@@ -59,7 +59,7 @@ Fuentes, consultadas el 2026-11-23: cloud.google.com/iam/pricing, cloud.google.c
 | Imágenes | Artifact Registry | 0,5 GB | Una imagen de la API; borrar versiones antiguas |
 | Compilación | Cloud Build | 2.500 minutos | Canalización de integración y despliegue |
 | Registros | Cloud Logging | 50 GiB por proyecto | Registros de aplicación y de seguridad |
-| Identidad | Identity Platform o Firebase Authentication | No figura en la página del nivel gratuito | Inicio de sesión OIDC; confirmar precio antes de activarlo |
+| Identidad | Identity Platform | Nivel 1 (correo, contraseña, Google): 0 USD hasta 50.000 personas activas al mes por cuenta de facturación; nivel 2 (OIDC o SAML): 50 por proyecto; SMS: 10 al día y luego por mensaje (Bolivia 0,14 USD) | Correo y contraseña e inicio con Google; sin SMS |
 
 ## Lo que el nivel gratuito no cubre y cómo se sustituye
 
@@ -176,3 +176,25 @@ La primera fila es la decisiva. El nivel gratuito es adecuado para desarrollo, p
 - Etiquetas `proyecto=gobernanza-contable` y `nivel=gratuito` para distinguirlo en la facturación compartida.
 - Sin recursos fuera de `us-east1`.
 - Revisión mensual del informe de facturación filtrado por proyecto.
+
+## Recursos de la fase 1, bloque 6 (identidad de personas)
+
+Plan aprobado por Andrés el 2026-11-27 (Identity Platform, API privada, correo y contraseña e inicio con Google). **Aplicado el 2026-11-27**: 5 recursos de Terraform creados y un segundo `terraform plan` sin cambios. Costo esperado: 0 USD.
+
+Precios leídos el 2026-11-27 en https://cloud.google.com/identity-platform/pricing: nivel 1 (correo, teléfono, anónimo y redes sociales, Google incluido) 0 USD hasta 50.000 personas activas al mes y luego 0,0055 USD; nivel 2 (OIDC y SAML) 50 gratis y luego 0,015 USD; SMS por mensaje, 10 al día gratis. La cuota del nivel 1 se cuenta por cuenta de facturación y se comparte con los otros proyectos de esa cuenta que usan la API (hoy, con uso mínimo). TOTP requiere Identity Platform (https://firebase.google.com/docs/auth/web/totp-mfa) y no se cobra.
+
+| Recurso | Dónde | Detalle |
+| --- | --- | --- |
+| Identity Platform | `infra/terraform/base/identidad_personas.tf` | Correo con contraseña; alta y baja desde el cliente desactivadas; sin teléfono ni anónimo; MFA habilitado solo con TOTP; dominios autorizados `localhost` y el de Firebase del proyecto; registro de cada petición en Cloud Logging (dentro de los 50 GiB) |
+| Política de contraseñas y protección contra la enumeración | `infra/gcp/configurar-identidad.sh` | 12 caracteres o más con mayúscula, minúscula y número (ENFORCE). El proveedor de Terraform 8.11 no los admite |
+| Proveedor `google.com` | `infra/gcp/configurar-identidad.sh --google` | Cliente OAuth web creado por Andrés en la consola (pantalla de consentimiento con `openid`, `email` y `profile`); su secreto no pasa por Terraform ni queda en el estado |
+| Clave de API `gc-identidad-web` | `identidad_personas.tf` | Restringida a `identitytoolkit` y `securetoken`. Es un identificador público; la restricción por dominio y App Check llegan con el cliente web (fase 3) |
+| Retiro de `roles/editor` de la cuenta por defecto de Compute | `identidad_personas.tf` | Nada la usa; reduce quién podría firmar tokens personalizados |
+| Persona y «Empresa de prueba» | `infra/gcp/crear-usuario-prueba.sh` | Solo datos ficticios en staging, para el job `prueba-identidad` |
+
+Notas de operación:
+
+- **Proyecto de cuota.** La API de Identity Platform rechaza credenciales de usuario sin proyecto de cuota: Terraform se corre con `USER_PROJECT_OVERRIDE=true GOOGLE_BILLING_PROJECT=gobernanza-contable`, y los guiones envían `x-goog-user-project`.
+- **Sin `sms_region_config`.** La API no guarda una lista de permitidos vacía y dejaba una diferencia perpetua. Ningún SMS puede salir porque el teléfono está apagado y el único segundo factor es TOTP; los dos están declarados en Terraform.
+- **API privada.** Cloud Run sigue exigiendo `run.invoker`; el token de Google viaja en `X-Serverless-Authorization` y el de la persona en `Authorization`. Abrirla a internet (con App Check y límite de tasa por IP) se decide en la fase 3.
+- **Pendiente para fases siguientes:** validar la empresa activa dentro de la misma transacción de cada ruta (fase 2); exigir el segundo factor en las aprobaciones (fases 2 y 3); que el dueño de `usuario_por_sub` sea un rol sin login en vez del superusuario.
