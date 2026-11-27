@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Gobernanza Contable — persona y empresa de prueba para la prueba de identidad del CI (bloque 6).
 #
+# 0. Antes de tocar nada comprueba que gh está autenticado y puede escribir en el repositorio, y lee
+#    y valida la clave de API: si algo falla, el guion se detiene SIN haber rotado la contraseña.
 # 1. Crea (o reutiliza) la persona de prueba en Identity Platform con la API de administración.
 # 2. Genera una contraseña aleatoria que cumple la política (12+ con mayúscula, minúscula y
 #    número), la fija en esa persona y la envía por tubería a `gh secret set
-#    PRUEBA_IDENTIDAD_CLAVE`: no se muestra, no va en argv y no queda en archivos.
+#    PRUEBA_IDENTIDAD_CLAVE_STAGING`: no se muestra, no va en argv y no queda en archivos.
 # 3. Fija las variables de GitHub PRUEBA_IDENTIDAD_CORREO e IDP_API_KEY (la clave de API restringida
 #    «gc-identidad-web», leída con `gcloud services api-keys get-key-string` sin mostrarla).
 # 4. Por IAP, como `postgres` en la VM, inserta de forma idempotente: la persona (usuario.sub_idp =
@@ -25,6 +27,7 @@
 # (aab1-website/Gobernanza_Contable), GC_VM (gc-postgres-1), GC_ZONA (us-east1-b),
 # PRUEBA_IDENTIDAD_CORREO (prueba-identidad@gobernanza-contable.invalid).
 set -euo pipefail
+umask 077
 
 GC_PROYECTO="${GC_PROYECTO:-gobernanza-contable}"
 GC_NUMERO="${GC_NUMERO:-1062033118366}"
@@ -47,9 +50,23 @@ done
 numero="$(gcloud projects describe "$GC_PROYECTO" --format='value(projectNumber)')"
 [ "$numero" = "$GC_NUMERO" ] || fallo "El proyecto $GC_PROYECTO tiene el número '$numero', no $GC_NUMERO."
 
+info "Comprobaciones previas (nada se modifica todavía)"
+gh auth status >/dev/null 2>&1 || fallo "gh no está autenticado."
+gh secret list --repo "$GC_REPO" >/dev/null 2>&1 \
+  || fallo "gh no puede acceder a los secretos de $GC_REPO (permisos o repositorio)."
+CLAVE_API_RECURSO="$(gcloud services api-keys list --project="$GC_PROYECTO" \
+  --filter='displayName=gc-identidad-web' --format='value(name)')"
+[ -n "$CLAVE_API_RECURSO" ] || fallo "No existe la clave de API gc-identidad-web (la crea Terraform)."
+[ "$(wc -l <<< "$CLAVE_API_RECURSO")" = 1 ] || fallo "Hay más de una clave gc-identidad-web."
+# La clave de API es un identificador público restringido, pero no se muestra ni va en argv.
+VALOR_CLAVE_API="$(gcloud services api-keys get-key-string "$CLAVE_API_RECURSO" --project="$GC_PROYECTO" \
+  --format='value(keyString)')"
+[[ "$VALOR_CLAVE_API" =~ ^[A-Za-z0-9_-]{30,100}$ ]] || fallo "La clave de API leída está vacía o no tiene un formato plausible."
+echo "Listo para continuar."
+
 TMP="$(mktemp -d)"
 chmod 700 "$TMP"
-trap 'rm -rf "$TMP"; unset CLAVE' EXIT
+trap 'rm -rf "$TMP"; unset CLAVE VALOR_CLAVE_API' EXIT
 (
   umask 077
   printf 'header = "Authorization: Bearer %s"\nheader = "x-goog-user-project: %s"\n' \
@@ -58,13 +75,19 @@ trap 'rm -rf "$TMP"; unset CLAVE' EXIT
 chmod 600 "$TMP/curl.cfg"
 
 # llamar URL < <(…): el cuerpo JSON llega por la entrada estándar (con sustitución de procesos y no
-# con una tubería, para que $CODIGO quede en el shell principal); la respuesta queda en
-# $TMP/respuesta.json y el código HTTP en $CODIGO.
+# con una tubería, para que $CODIGO quede en el shell principal). La respuesta completa (que puede
+# traer passwordHash y salt de la cuenta) solo vive en una variable: a $TMP/respuesta.json va
+# únicamente {localId, error}. El código HTTP queda en $CODIGO.
 llamar() {
-  CODIGO="$(curl --silent --show-error --config "$TMP/curl.cfg" --request POST \
+  local salida
+  salida="$(curl --silent --show-error --config "$TMP/curl.cfg" --request POST \
     --header 'Content-Type: application/json' --data-binary @- \
-    --output "$TMP/respuesta.json" --write-out '%{http_code}' "$1")" \
+    --write-out $'\n%{http_code}' "$1")" \
     || fallo "No se pudo contactar con la API de Identity Toolkit."
+  CODIGO="${salida##*$'\n'}"
+  printf '%s' "${salida%$'\n'*}" \
+    | jq '{localId: (.localId // (.users[0].localId? // null)), error: .error}' > "$TMP/respuesta.json" 2>/dev/null \
+    || echo '{}' > "$TMP/respuesta.json"
 }
 mensaje_error() { jq -r '.error.message // "sin detalle"' "$TMP/respuesta.json" 2>/dev/null || echo "sin detalle"; }
 
@@ -93,16 +116,11 @@ fi
 [[ "$LOCAL_ID" =~ ^[A-Za-z0-9]{20,40}$ ]] || fallo "La API devolvió un localId inesperado."
 
 info "Secreto y variables de GitHub ($GC_REPO)"
-printf '%s' "$CLAVE" | gh secret set PRUEBA_IDENTIDAD_CLAVE --repo "$GC_REPO"
+printf '%s' "$CLAVE" | gh secret set PRUEBA_IDENTIDAD_CLAVE_STAGING --repo "$GC_REPO"
 unset CLAVE
 printf '%s' "$CORREO" | gh variable set PRUEBA_IDENTIDAD_CORREO --repo "$GC_REPO"
-CLAVE_API_RECURSO="$(gcloud services api-keys list --project="$GC_PROYECTO" \
-  --filter='displayName=gc-identidad-web' --format='value(name)')"
-[ -n "$CLAVE_API_RECURSO" ] || fallo "No existe la clave de API gc-identidad-web (la crea Terraform)."
-[ "$(wc -l <<< "$CLAVE_API_RECURSO")" = 1 ] || fallo "Hay más de una clave gc-identidad-web."
-gcloud services api-keys get-key-string "$CLAVE_API_RECURSO" --project="$GC_PROYECTO" \
-  --format='value(keyString)' | tr -d '\n' | gh variable set IDP_API_KEY --repo "$GC_REPO"
-echo "Fijados: secreto PRUEBA_IDENTIDAD_CLAVE, variables PRUEBA_IDENTIDAD_CORREO e IDP_API_KEY."
+printf '%s' "$VALOR_CLAVE_API" | gh variable set IDP_API_KEY --repo "$GC_REPO"
+echo "Fijados: secreto PRUEBA_IDENTIDAD_CLAVE_STAGING, variables PRUEBA_IDENTIDAD_CORREO e IDP_API_KEY."
 
 info "Persona, empresa y membresía en la base (por IAP)"
 # LOCAL_ID pasó la validación alfanumérica: es seguro en la línea de comandos remota. El SQL viaja
