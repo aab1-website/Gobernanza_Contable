@@ -26,6 +26,10 @@
 #   6. persist-credentials: false en todos los checkouts.
 #   7. Gitleaks como binario 8.30.1 por SHA-256 y la ruta de salud obligatoria con 200 en el DAST
 #      (en _reusable-security.yml y _reusable-dast.yml).
+#   8. Bloque 6 (identidad de las personas): desplegar-staging pasa IDP_PROYECTO a la API, y el job
+#      propio prueba-identidad (solo en push a main, tras el despliegue y el humo) comprueba de
+#      punta a punta que la API acepta el token de una persona de prueba y rechaza los tokens
+#      ajenos. No lo exige compuerta-pr (en un PR no corre).
 # Los PR no se autentican ni publican nada; en push a main los jobs sin Environment dan el `sub`
 # `ref:refs/heads/main` y el de despliegue (Environment staging) da `environment:staging`: los dos,
 # en formato clásico e inmutable, y solo desde main (`assertion.ref`), son los únicos que acepta el
@@ -669,6 +673,7 @@ jobs:
             PGHOST=${{ vars.PGHOST_STAGING }}
             PGDATABASE=gobernanza
             PGUSER=api
+            IDP_PROYECTO=${{ env.PROYECTO }}
           # DESVÍO LOCAL: Direct VPC egress (sin conector) por la subred dedicada, solo hacia rangos
           # privados; hasta 2 instancias (pool de 4 conexiones: 8 por revisión, bajo el tope de 20 del
           # rol api). La red y la subred las crea infra/terraform/base. SIN --no-allow-unauthenticated:
@@ -794,6 +799,159 @@ jobs:
       GCP_SA_DAST: ${{ secrets.GCP_SA_DAST_STAGING }}
 
   # ---------------------------------------------------------------------------
+  # prueba-identidad (DESVÍO LOCAL DEL ESTÁNDAR, fase 1 bloque 6): el estándar solo conoce
+  # `acceso: publico` e `iam`; este servicio es privado (IAM) Y además exige la identidad de una
+  # persona. Tras el despliegue y el humo, un ID token de Google de dast-staging abre la capa IAM
+  # de Cloud Run (cabecera X-Serverless-Authorization) y el token de ID de la persona de prueba de
+  # Identity Platform viaja en Authorization. Exige: 200 con ambos (y «Empresa de prueba»), 401 solo
+  # con el de Google, 401 con el token alterado y 401 con un JWT firmado por una clave propia con
+  # el emisor y la audiencia correctos. Solo corre en push a main (no lo exige compuerta-pr).
+  # Ningún token pasa por argv ni por el registro: van en archivos 600 que lee curl (--config), y
+  # el cuerpo del inicio de sesión por la entrada estándar.
+  # Variables y secretos: IDP_API_KEY, PRUEBA_IDENTIDAD_CORREO y PRUEBA_IDENTIDAD_CLAVE
+  # (infra/gcp/crear-usuario-prueba.sh). Al actualizar el estándar, conservar este job.
+  # ---------------------------------------------------------------------------
+  prueba-identidad:
+    name: prueba-identidad
+    needs: [preparar, desplegar-staging, dast-y-humo]
+    # `!cancelled()` y no el éxito implícito de `needs`: que ZAP deje hallazgos no debe ocultar si
+    # la identidad funciona; sí exige que el despliegue haya salido bien.
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.desplegar-staging.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # ID token de Google de dast-staging para la capa IAM de Cloud Run
+    steps:
+      - name: Obtener ID token de Google (dast-staging)
+        id: gcp
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_DAST_STAGING }}
+          token_format: id_token
+          id_token_audience: ${{ fromJson(needs.preparar.outputs.urls_staging)[0].audiencia || fromJson(needs.preparar.outputs.urls_staging)[0].url }}
+          id_token_include_email: false
+          create_credentials_file: false
+
+      - name: Enmascarar el ID token de Google
+        env:
+          TOKEN: ${{ steps.gcp.outputs.id_token }}
+        run: echo "::add-mask::$TOKEN"
+
+      - name: Prueba de identidad de punta a punta
+        env:
+          URL: ${{ fromJson(needs.preparar.outputs.urls_staging)[0].url }}
+          IDP_PROYECTO: ${{ fromJson(needs.preparar.outputs.desplegables)[0].staging.proyecto }}
+          IDP_API_KEY: ${{ vars.IDP_API_KEY }}
+          CORREO: ${{ vars.PRUEBA_IDENTIDAD_CORREO }}
+          CLAVE: ${{ secrets.PRUEBA_IDENTIDAD_CLAVE }}
+          TOKEN_GOOGLE: ${{ steps.gcp.outputs.id_token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          TMP="$(mktemp -d "$RUNNER_TEMP/identidad.XXXXXX")"
+          trap 'rm -rf "$TMP"' EXIT
+          for v in IDP_API_KEY CORREO CLAVE TOKEN_GOOGLE; do
+            if [[ -z "${!v}" ]]; then
+              echo "::error::Falta $v. Lo fija infra/gcp/crear-usuario-prueba.sh (IDP_API_KEY y PRUEBA_IDENTIDAD_CORREO son variables; PRUEBA_IDENTIDAD_CLAVE, secreto)."
+              exit 1
+            fi
+          done
+          echo "::add-mask::$IDP_API_KEY"
+
+          # --- Inicio de sesión de la persona de prueba -------------------------------------
+          # La clave de API va en la cabecera X-Goog-Api-Key (no en la URL) y el cuerpo, por la
+          # entrada estándar; la contraseña solo pasa por el entorno de jq.
+          printf 'header = "X-Goog-Api-Key: %s"\n' "$IDP_API_KEY" > "$TMP/idp.cfg"
+          codigo="$(jq -n --arg correo "$CORREO" '{email: $correo, password: env.CLAVE, returnSecureToken: true}' \
+            | curl -sS --max-time 20 --config "$TMP/idp.cfg" --request POST \
+                --header 'Content-Type: application/json' --data-binary @- \
+                --output "$TMP/sesion.json" --write-out '%{http_code}' \
+                https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword || echo 000)"
+          if [[ "$codigo" != "200" ]]; then
+            echo "::error::El inicio de sesión de la persona de prueba devolvió $codigo: $(jq -r '.error.message // "sin detalle"' "$TMP/sesion.json" 2>/dev/null || echo 'sin detalle')"
+            exit 1
+          fi
+          TOKEN_PERSONA="$(jq -r '.idToken // empty' "$TMP/sesion.json")"
+          rm -f "$TMP/sesion.json"
+          [[ -n "$TOKEN_PERSONA" ]] || { echo "::error::La respuesta no trae idToken."; exit 1; }
+          echo "::add-mask::$TOKEN_PERSONA"
+
+          # --- Token alterado: se cambia un carácter del medio de la firma -------------------
+          firma="${TOKEN_PERSONA##*.}"
+          mitad=$(( ${#firma} / 2 ))
+          if [[ "${firma:mitad:1}" == "A" ]]; then nuevo="B"; else nuevo="A"; fi
+          TOKEN_ALTERADO="${TOKEN_PERSONA%.*}.${firma:0:mitad}${nuevo}${firma:$((mitad + 1))}"
+          echo "::add-mask::$TOKEN_ALTERADO"
+
+          # --- JWT firmado con una clave propia, con emisor y audiencia correctos ------------
+          b64url() { base64 -w0 | tr '+/' '-_' | tr -d '='; }
+          base64url_decodificar() {
+            local t="${1//-/+}"; t="${t//_//}"
+            while (( ${#t} % 4 )); do t="${t}="; done
+            printf '%s' "$t" | base64 -d
+          }
+          SUB="$(base64url_decodificar "$(cut -d. -f2 <<< "$TOKEN_PERSONA")" | jq -r '.sub')"
+          [[ -n "$SUB" && "$SUB" != "null" ]] || { echo "::error::El token de la persona no trae sub."; exit 1; }
+          openssl genrsa -out "$TMP/clave.pem" 2048 2>/dev/null
+          ahora="$(date +%s)"
+          cabecera="$(printf '{"alg":"RS256","typ":"JWT","kid":"clave-propia"}' | b64url)"
+          carga="$(jq -nc --arg iss "https://securetoken.google.com/$IDP_PROYECTO" --arg aud "$IDP_PROYECTO" --arg sub "$SUB" --argjson t "$ahora" \
+            '{iss: $iss, aud: $aud, sub: $sub, iat: ($t - 10), auth_time: ($t - 10), exp: ($t + 3600)}' | b64url)"
+          firma_propia="$(printf '%s.%s' "$cabecera" "$carga" | openssl dgst -sha256 -sign "$TMP/clave.pem" | b64url)"
+          TOKEN_PROPIO="$cabecera.$carga.$firma_propia"
+          echo "::add-mask::$TOKEN_PROPIO"
+
+          # --- Archivos de cabeceras (600): curl los lee con --config, nunca van en argv -----
+          cabeceras() { # NOMBRE [TOKEN_PERSONA]
+            local archivo="$TMP/$1.cfg"
+            printf 'header = "X-Serverless-Authorization: Bearer %s"\n' "$TOKEN_GOOGLE" > "$archivo"
+            if [[ -n "${2:-}" ]]; then printf 'header = "Authorization: Bearer %s"\n' "$2" >> "$archivo"; fi
+          }
+          cabeceras completo "$TOKEN_PERSONA"
+          cabeceras solo-google
+          cabeceras alterado "$TOKEN_ALTERADO"
+          cabeceras propio "$TOKEN_PROPIO"
+
+          pedir() { # NOMBRE -> código HTTP; el cuerpo queda en $TMP/cuerpo.json
+            curl -sS --max-time 20 --config "$TMP/$1.cfg" --output "$TMP/cuerpo.json" \
+              --write-out '%{http_code}' "${URL%/}/empresas" || echo 000
+          }
+
+          fallos=0
+          # 1) Ambos tokens: 200 y la «Empresa de prueba». Reintenta ante 429 y 5xx (arranque en frío).
+          for intento in 1 2 3 4 5 6; do
+            codigo="$(pedir completo)"
+            if [[ "$codigo" == "429" || "$codigo" == 5* || "$codigo" == "000" ]]; then
+              echo "Intento $intento/6: $codigo; se reintenta"; sleep 10
+            else
+              break
+            fi
+          done
+          if [[ "$codigo" == "200" ]] && jq -e 'any(.[]?; .razonSocial == "Empresa de prueba")' "$TMP/cuerpo.json" >/dev/null; then
+            echo "OK    ambos tokens -> 200 con la «Empresa de prueba»"
+          else
+            echo "::error::Con ambos tokens se esperaba 200 con «Empresa de prueba» y se obtuvo $codigo."
+            fallos=$((fallos + 1))
+          fi
+          # 2) a 4) Casos negativos: todos deben dar exactamente 401.
+          for caso in "solo-google:solo el token de Google" "alterado:token de la persona alterado" "propio:JWT firmado con una clave propia"; do
+            codigo="$(pedir "${caso%%:*}")"
+            if [[ "$codigo" == "401" ]]; then
+              echo "OK    ${caso#*:} -> 401"
+            else
+              echo "::error::${caso#*:}: se esperaba 401 y se obtuvo $codigo."
+              fallos=$((fallos + 1))
+            fi
+          done
+          if [[ "$fallos" -gt 0 ]]; then
+            echo "::error::prueba-identidad: $fallos comprobaciones fallaron."
+            exit 1
+          fi
+          echo "prueba-identidad: las 4 comprobaciones dieron lo esperado."
+
+  # ---------------------------------------------------------------------------
   # Fases 6 y 7 (desplegar-produccion y post-despliegue): ELIMINADAS por DESVÍO LOCAL (ver el
   # encabezado). Con `produccion: false` no hay producción, y el disparador manual
   # (workflow_dispatch con entradas) que las activaba lo rechaza Checkov (CKV_GHA_7). Al abrir
@@ -865,7 +1023,7 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # prueba-rls (DESVÍO LOCAL DEL ESTÁNDAR, fase 1 bloque 2, aprobado por Andres el
-  # 2026-11-20): aplica db/migrations/ en un PostgreSQL 16 vacío y exige las 18
+  # 2026-11-20): aplica db/migrations/ en un PostgreSQL 16 vacío y exige las 24
   # comprobaciones de aislamiento y de jerarquía de parámetros. Un resultado distinto
   # del esperado bloquea el PR (CLAUDE.md). Base efímera del job, sin datos ni secretos:
   # por eso se usa autenticación trust y no una contraseña escrita aquí.
