@@ -27,8 +27,17 @@ WORKDIR /app
 # La imagen en ejecución no necesita npm, npx ni Corepack. Se quitan porque npm trae sus propias
 # dependencias (undici, brace-expansion) con CVE de severidad alta que Trivy marca en la imagen, y
 # porque reducen lo que un atacante con ejecución de código podría usar.
+#
+# Además se instalan las actualizaciones de seguridad de Debian: la base fijada por digest puede
+# ir detrás de un parche ya publicado (p. ej. CVE-2025-6020 en libpam, corregido en deb12u3) y el
+# job construir corre Trivy sobre la imagen antes de publicarla. Dependabot sigue actualizando el
+# digest; este paso cubre el intervalo entre el parche de Debian y la nueva imagen de Node.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
-    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+  && apt-get update \
+  && apt-get -y --no-install-recommends upgrade \
+  && apt-get clean \
+  && rm -rf /var/lib/apt/lists/*
 # Los archivos quedan de root y de solo lectura para el proceso: la aplicación no puede modificarse.
 COPY --from=construir /prod/api/ ./
 # Usuario no root con UID fijo (no existe en /etc/passwd; Node no lo necesita).
