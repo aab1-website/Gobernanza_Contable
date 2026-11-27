@@ -90,6 +90,8 @@ describe('enTransaccion con el esquema real (RLS)', () => {
         // Nivel de sesión (sin LOCAL): sobreviviría a COMMIT si nadie lo limpiara.
         await c.query("SET app.rol_plataforma = 'admin'");
         await c.query(`SET app.empresa_id = '${EMPRESA_2}'`);
+        // Sin LOCAL y fuera de RESET ALL: solo DISCARD ALL lo deshace.
+        await c.query('SET ROLE app');
       });
       const fuera = await conexion
         .obtener()
@@ -97,6 +99,9 @@ describe('enTransaccion con el esquema real (RLS)', () => {
           "SELECT nullif(current_setting('app.empresa_id', true), '') AS e, nullif(current_setting('app.rol_plataforma', true), '') AS r",
         );
       expect(fuera.rows[0]).toEqual({ e: null, r: null });
+      const rol = await conexion.obtener().query('SELECT current_user AS u, session_user AS s');
+      expect(rol.rows[0].u).toBe(rol.rows[0].s);
+      expect(rol.rows[0].u).not.toBe('app');
       // La transacción siguiente, en la misma conexión, no es administradora y ve su empresa.
       const siguiente = await unica.enTransaccion(EMPRESA_1, ANA, async (c) => ({
         admin: (await c.query('SELECT es_admin_plataforma() AS a')).rows[0],

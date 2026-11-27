@@ -17,6 +17,10 @@ export const URL_JWKS_GOOGLE =
 
 const TOLERANCIA_RELOJ_SEGUNDOS = 5;
 const LARGO_MAXIMO_SUB = 128;
+// Proveedores de inicio de sesión admitidos (reclamación firebase.sign_in_provider): contraseña y
+// Google. Quedan fuera `custom` (token personalizado: lo acuña quien pueda firmar como una cuenta de
+// servicio), `anonymous`, `phone` y cualquier otro.
+const PROVEEDORES_PERMITIDOS: ReadonlySet<string> = new Set(['password', 'google.com']);
 const LARGO_MAXIMO_TOKEN = 4096;
 // «Bearer» sin distinguir mayúsculas y un JWT compacto: tres segmentos base64url.
 const CABECERA_BEARER = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*)$/i;
@@ -68,6 +72,21 @@ export function crearVerificador(opciones: OpcionesVerificador): VerificadorIden
           currentDate: ahora(),
           requiredClaims: ['exp', 'iat', 'sub'],
         });
+        // jose acepta que `aud` sea un arreglo que contenga el proyecto; aquí debe ser exactamente él.
+        if (typeof payload.aud !== 'string' || payload.aud !== proyecto) {
+          return { ok: false, causa: 'aud_invalido' };
+        }
+        const firebase: unknown = payload['firebase'];
+        if (typeof firebase !== 'object' || firebase === null || Array.isArray(firebase)) {
+          return { ok: false, causa: 'firebase_ausente' };
+        }
+        const { sign_in_provider: proveedor, tenant } = firebase as Record<string, unknown>;
+        // La plataforma no usa multi-inquilino de Identity Platform: un token con `tenant` es de otro
+        // espacio de identidades y no se acepta.
+        if (tenant !== undefined) return { ok: false, causa: 'tenant_no_admitido' };
+        if (typeof proveedor !== 'string' || !PROVEEDORES_PERMITIDOS.has(proveedor)) {
+          return { ok: false, causa: 'proveedor_no_permitido' };
+        }
         const ahoraSegundos = Math.floor(ahora().getTime() / 1000);
         const limite = ahoraSegundos + TOLERANCIA_RELOJ_SEGUNDOS;
         // jose no valida `iat` ni `auth_time`: un token «del futuro» es inválido.

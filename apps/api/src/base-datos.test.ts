@@ -130,7 +130,7 @@ describe('enTransaccion', () => {
       expect.stringContaining("set_config('app.rol_plataforma', '', true)"),
       'SELECT 1',
       'COMMIT',
-      'RESET ALL',
+      'DISCARD ALL',
     ]);
     expect(estado.consultas[1]?.texto).toContain("set_config('app.empresa_id', $1, true)");
     expect(estado.consultas[1]?.valores).toEqual([EMPRESA, USUARIO]);
@@ -143,7 +143,7 @@ describe('enTransaccion', () => {
         Promise.reject(new Error('falla fn')),
       ),
     ).rejects.toThrow('falla fn');
-    expect(textos()).toEqual(['BEGIN', expect.any(String), 'ROLLBACK', 'RESET ALL']);
+    expect(textos()).toEqual(['BEGIN', expect.any(String), 'ROLLBACK', 'DISCARD ALL']);
     expect(estado.liberado).toEqual([undefined]);
   });
 
@@ -154,12 +154,12 @@ describe('enTransaccion', () => {
         Promise.reject(new Error('falla fn')),
       ),
     ).rejects.toThrow('falla fn');
-    expect(textos()).not.toContain('RESET ALL');
+    expect(textos()).not.toContain('DISCARD ALL');
     expect(estado.liberado).toEqual([true]);
   });
 
-  it('descarta la conexión si RESET ALL falla', async () => {
-    estado.fallan.add('RESET ALL');
+  it('descarta la conexión si DISCARD ALL falla', async () => {
+    estado.fallan.add('DISCARD ALL');
     await expect(
       crearBaseDatos(config).enTransaccion(EMPRESA, USUARIO, () => Promise.resolve(1)),
     ).resolves.toBe(1);

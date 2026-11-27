@@ -11,7 +11,7 @@ export interface OpcionesToken {
   readonly alg?: string;
   readonly clave?: Clave;
   readonly iss?: string;
-  readonly aud?: string;
+  readonly aud?: string | string[];
   readonly sub?: string;
   /** Segundos desde ahora; por defecto, vence en 1 hora. */
   readonly expiraEn?: number;
@@ -19,6 +19,8 @@ export interface OpcionesToken {
   readonly emitidoEn?: number;
   /** Segundos desde ahora; por defecto, hace 10 s. `null` omite la reclamación. */
   readonly authTime?: number | null;
+  /** Reclamación `firebase`; por defecto `{ identities: {}, sign_in_provider: 'password' }`. `null` la omite. */
+  readonly firebase?: Record<string, unknown> | null;
 }
 
 export interface EmisorPrueba {
@@ -38,7 +40,9 @@ export async function crearEmisorPrueba(proyecto: string = PROYECTO_PRUEBA): Pro
       const ahora = Math.floor(Date.now() / 1000);
       const jwt = new SignJWT({
         ...(o.authTime === null ? {} : { auth_time: ahora + (o.authTime ?? -10) }),
-        firebase: { identities: {}, sign_in_provider: 'password' },
+        ...(o.firebase === null
+          ? {}
+          : { firebase: o.firebase ?? { identities: {}, sign_in_provider: 'password' } }),
       })
         .setProtectedHeader({ alg: o.alg ?? 'RS256', kid: 'clave-1' })
         .setIssuer(o.iss ?? `https://securetoken.google.com/${proyecto}`)

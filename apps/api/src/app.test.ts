@@ -119,7 +119,7 @@ describe('GET /empresas', () => {
   }
 
   it('sin token responde 401 problem+json', async () => {
-    const r = await crear().app.inject({ method: 'GET', url: '/empresas' });
+    const r = await crear().app.inject({ method: 'GET', url: '/v1/empresas' });
     expect(r.statusCode).toBe(401);
     expect(r.headers['content-type']).toContain('application/problem+json');
   });
@@ -127,7 +127,7 @@ describe('GET /empresas', () => {
   it('un token válido pero de una persona inactiva responde 401', async () => {
     const r = await crear(undefined, undefined, () => Promise.resolve(null)).app.inject({
       method: 'GET',
-      url: '/empresas',
+      url: '/v1/empresas',
       headers: conToken,
     });
     expect(r.statusCode).toBe(401);
@@ -137,7 +137,7 @@ describe('GET /empresas', () => {
     const { llamadas, enTransaccion } = conFilas([fila]);
     const r = await crear(undefined, enTransaccion).app.inject({
       method: 'GET',
-      url: '/empresas',
+      url: '/v1/empresas',
       headers: conToken,
     });
     expect(r.statusCode).toBe(200);
@@ -145,10 +145,18 @@ describe('GET /empresas', () => {
     expect(llamadas).toEqual([{ empresaId: null, usuarioId: USUARIO }]);
   });
 
+  it('la ruta sin el prefijo /v1 no existe: 404 con token y 401 sin él', async () => {
+    const a = crear().app;
+    expect(
+      (await a.inject({ method: 'GET', url: '/empresas', headers: conToken })).statusCode,
+    ).toBe(404);
+    expect((await a.inject({ method: 'GET', url: '/empresas' })).statusCode).toBe(401);
+  });
+
   it('un token en X-Serverless-Authorization no sustituye a Authorization', async () => {
     const r = await crear().app.inject({
       method: 'GET',
-      url: '/empresas',
+      url: '/v1/empresas',
       headers: { 'x-serverless-authorization': `Bearer ${tokenValido}` },
     });
     expect(r.statusCode).toBe(401);
@@ -189,7 +197,7 @@ describe('errores', () => {
 });
 
 describe('cabeceras de seguridad', () => {
-  for (const url of ['/', '/salud', '/version', '/no-existe', '/empresas']) {
+  for (const url of ['/', '/salud', '/version', '/no-existe', '/v1/empresas']) {
     it(`están en la respuesta de ${url}`, async () => {
       const r = await crear().app.inject({ method: 'GET', url });
       for (const cabecera of CABECERAS) expect(r.headers[cabecera]).toBeTruthy();

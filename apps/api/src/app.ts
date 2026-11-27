@@ -171,49 +171,57 @@ export function construirApp(dependencias: DependenciasApp): FastifyInstance {
     async () => ({ version: config.version, ambiente: config.ambiente, commit: config.commit }),
   );
 
+  // Rutas de negocio bajo /v1 (el contrato declara `servers: /v1`; solo la raíz, la salud y la versión
+  // se sirven en la raíz). La identidad se exige por el gancho del contexto raíz, que hereda este
+  // plugin: aquí no hace falta repetirla y una ruta olvidada sin `publica` queda denegada.
   // GET /empresas (listarMisEmpresas): no lleva X-Empresa-Id. Sin empresa activa, la seguridad a
   // nivel de fila deja ver solo las empresas donde la persona tiene membresía activa; el JOIN
   // explícito repite ese filtro para no depender de una sola capa.
-  app.get(
-    '/empresas',
-    {
-      schema: {
-        response: {
-          200: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: {
-                id: { type: 'string' },
-                razonSocial: { type: 'string' },
-                nit: { type: 'string' },
-                pais: { type: 'string' },
+  void app.register(
+    async (v1) => {
+      v1.get(
+        '/empresas',
+        {
+          schema: {
+            response: {
+              200: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string' },
+                    razonSocial: { type: 'string' },
+                    nit: { type: 'string' },
+                    pais: { type: 'string' },
+                  },
+                  required: ['id', 'razonSocial', 'nit', 'pais'],
+                },
               },
-              required: ['id', 'razonSocial', 'nit', 'pais'],
             },
           },
         },
-      },
+        async (solicitud) => {
+          const usuarioId = solicitud.usuarioId;
+          if (usuarioId === null) throw new Error('identidad no resuelta');
+          return baseDatos.enTransaccion(null, usuarioId, async (cliente) => {
+            const r = await cliente.query<{
+              id: string;
+              razonSocial: string;
+              nit: string;
+              pais: string;
+            }>(
+              `SELECT e.id, e.razon_social AS "razonSocial", e.nit, e.pais
+               FROM empresa e
+               JOIN membresia m ON m.empresa_id = e.id AND m.usuario_id = $1 AND m.activa
+              ORDER BY e.razon_social, e.id`,
+              [usuarioId],
+            );
+            return r.rows;
+          });
+        },
+      );
     },
-    async (solicitud) => {
-      const usuarioId = solicitud.usuarioId;
-      if (usuarioId === null) throw new Error('identidad no resuelta');
-      return baseDatos.enTransaccion(null, usuarioId, async (cliente) => {
-        const r = await cliente.query<{
-          id: string;
-          razonSocial: string;
-          nit: string;
-          pais: string;
-        }>(
-          `SELECT e.id, e.razon_social AS "razonSocial", e.nit, e.pais
-             FROM empresa e
-             JOIN membresia m ON m.empresa_id = e.id AND m.usuario_id = $1 AND m.activa
-            ORDER BY e.razon_social, e.id`,
-          [usuarioId],
-        );
-        return r.rows;
-      });
-    },
+    { prefix: '/v1' },
   );
 
   return app;

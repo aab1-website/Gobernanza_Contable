@@ -112,9 +112,14 @@ export function crearBaseDatos(config: Configuracion, opciones: OpcionesBaseDato
       } finally {
         if (!descartar) {
           try {
-            // Borra todo parámetro de sesión que `fn` haya fijado (SET sin LOCAL, SET ROLE...)
-            // antes de devolver la conexión al pool.
-            await cliente.query('RESET ALL');
+            // Deja la sesión como nueva antes de devolver la conexión al pool. Se usa DISCARD ALL
+            // y no RESET ALL: RESET ALL NO restablece `role` ni `session_authorization` (tienen la
+            // marca GUC_NO_RESET_ALL), de modo que un `SET ROLE` de `fn` sobreviviría. DISCARD ALL
+            // incluye RESET SESSION AUTHORIZATION (y con él el rol), RESET ALL, y descarta
+            // sentencias preparadas, tablas temporales, secuencias, LISTEN y candados consultivos.
+            // Es seguro con pg: esta API no usa sentencias con nombre ni LISTEN, y DISCARD ALL va
+            // fuera de transacción (aquí ya se confirmó o revirtió).
+            await cliente.query('DISCARD ALL');
           } catch {
             descartar = true;
           }

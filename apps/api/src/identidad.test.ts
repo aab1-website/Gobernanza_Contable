@@ -53,6 +53,55 @@ describe('verificador de tokens de ID', () => {
     );
   });
 
+  it('rechaza una audiencia en arreglo, aunque contenga el proyecto', async () => {
+    const { emisor, verificador } = await preparar();
+    for (const aud of [[PROYECTO_PRUEBA], [PROYECTO_PRUEBA, 'otro-proyecto']]) {
+      expect(await verificador.verificar(await emisor.firmar({ aud }))).toEqual({
+        ok: false,
+        causa: 'aud_invalido',
+      });
+    }
+  });
+
+  it('acepta los proveedores password y google.com', async () => {
+    const { emisor, verificador } = await preparar();
+    for (const sign_in_provider of ['password', 'google.com']) {
+      const token = await emisor.firmar({ firebase: { identities: {}, sign_in_provider } });
+      expect((await verificador.verificar(token)).ok).toBe(true);
+    }
+  });
+
+  it('rechaza los proveedores custom, anonymous, phone y desconocidos', async () => {
+    const { emisor, verificador } = await preparar();
+    for (const sign_in_provider of ['custom', 'anonymous', 'phone', 'facebook.com', '']) {
+      const token = await emisor.firmar({ firebase: { identities: {}, sign_in_provider } });
+      expect(await verificador.verificar(token)).toEqual({
+        ok: false,
+        causa: 'proveedor_no_permitido',
+      });
+    }
+  });
+
+  it('rechaza un token con tenant', async () => {
+    const { emisor, verificador } = await preparar();
+    const token = await emisor.firmar({
+      firebase: { identities: {}, sign_in_provider: 'password', tenant: 'inquilino-1' },
+    });
+    expect(await verificador.verificar(token)).toEqual({
+      ok: false,
+      causa: 'tenant_no_admitido',
+    });
+  });
+
+  it('rechaza un token sin la reclamación firebase o con una mal formada', async () => {
+    const { emisor, verificador } = await preparar();
+    expect(await verificador.verificar(await emisor.firmar({ firebase: null }))).toEqual({
+      ok: false,
+      causa: 'firebase_ausente',
+    });
+    expect((await verificador.verificar(await emisor.firmar({ firebase: {} }))).ok).toBe(false);
+  });
+
   it('rechaza un token vencido', async () => {
     const { emisor, verificador } = await preparar();
     const token = await emisor.firmar({ emitidoEn: -7200, expiraEn: -3600, authTime: -7200 });

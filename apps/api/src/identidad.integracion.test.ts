@@ -42,7 +42,7 @@ async function empresasDe(sub: string) {
   const token = await emisor.firmar({ sub });
   return app.inject({
     method: 'GET',
-    url: '/empresas',
+    url: '/v1/empresas',
     headers: { authorization: `Bearer ${token}` },
   });
 }
