@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Versión: 1.3 | Fecha: 2026-11-26
 """Valida .devsecops.yml contra su esquema y contra lo que el esquema no puede decir.
 
 Por qué existe: hasta el 2026-09-07 nada validaba el manifiesto. Un manifiesto
@@ -20,6 +21,10 @@ Además del esquema comprueba dos cosas que un JSON Schema no puede expresar:
 - La vigencia (`vence` - `creado`) contra los límites de la política: 90 días
   para CRITICAL/HIGH y 180 para MEDIUM. La entrada no declara severidad, así
   que solo bloquea lo que supera el techo absoluto y avisa entre 90 y 180.
+
+- `monitoreo` (opcional, anexo 16): un `componente` debe estar declarado (error) y
+  la regla de dos vigilantes en producción y ambientes de terceros (MO-06), el
+  latido junto a la sonda (MO-07) y la revisión trimestral (MO-10) producen avisos.
 
 Lo que NO garantiza: que las excepciones estén justificadas ni que el
 `aprobado_por` sea real. Eso lo revisa una persona en el PR.
@@ -43,6 +48,122 @@ import sys
 
 MANIFIESTO_DEFECTO = ".devsecops.yml"
 ESQUEMA_DEFECTO = ".github/devsecops.schema.json"
+
+
+def revisar_monitoreo(manifiesto, error, aviso) -> tuple[int, int]:
+    """Comprobaciones del campo `monitoreo`; devuelve (fallos, avisos).
+
+    Tolera tipos erróneos: el esquema ya los reporta.
+    """
+    monitoreo = manifiesto.get("monitoreo")
+    if not isinstance(monitoreo, dict):
+        return 0, 0
+    fallos = avisos = 0
+    monitores = [m for m in (monitoreo.get("monitores") or []) if isinstance(m, dict)]
+    componentes = [
+        c for c in (manifiesto.get("componentes") or []) if isinstance(c, dict)
+    ]
+    declarados = {c.get("nombre") for c in componentes}
+
+    for m in monitores:
+        comp = m.get("componente")
+        if isinstance(comp, str) and comp not in declarados:
+            error(
+                f"Monitor {m.get('nombre')}: componente '{comp}' no está declarado en "
+                f"`componentes[].nombre` ({', '.join(sorted(n for n in declarados if isinstance(n, str))) or 'ninguno'})."
+            )
+            fallos += 1
+
+    dias = 0
+    if "revisado" in monitoreo:  # si falta, el esquema ya lo reportó
+        try:
+            dias = (
+                dt.date.today() - dt.date.fromisoformat(str(monitoreo["revisado"]))
+            ).days
+        except (ValueError, TypeError):
+            avisos += 1
+            aviso(
+                "monitoreo.revisado: no es una fecha válida (AAAA-MM-DD); "
+                "no se puede comprobar la revisión trimestral (MO-10)."
+            )
+    if dias > 92:
+        avisos += 1
+        aviso(
+            f"monitoreo.revisado: {dias} días sin revisar los límites gratuitos "
+            "(MO-10, revisión trimestral)."
+        )
+
+    def urls(ambiente):
+        return any(
+            isinstance(c.get("ambientes"), dict)
+            and isinstance(c["ambientes"].get(ambiente), dict)
+            and c["ambientes"][ambiente].get("url")
+            for c in componentes
+        )
+
+    terceros = monitoreo.get("ambientes_terceros")
+    terceros = (
+        [a for a in terceros if isinstance(a, str)]
+        if isinstance(terceros, list)
+        else []
+    )
+    criticos = []
+    if urls("production"):
+        criticos.append("production")
+    criticos += [a for a in terceros if a not in criticos]
+    for amb in criticos:
+        proveedores = {
+            m.get("proveedor")
+            for m in monitores
+            if m.get("tipo") == "disponibilidad" and m.get("ambiente") == amb
+        }
+        if len(proveedores) < 2:
+            avisos += 1
+            aviso(
+                f"monitoreo: el ambiente {amb} tiene {len(proveedores)} vigilante(s) de "
+                "disponibilidad de proveedores distintos; MO-06 exige dos en producción "
+                "y en ambientes usados por terceros."
+            )
+    if "staging" not in terceros and urls("staging"):
+        if not any(
+            m.get("tipo") == "disponibilidad" and m.get("ambiente") == "staging"
+            for m in monitores
+        ):
+            avisos += 1
+            aviso(
+                "monitoreo: staging tiene URL y ningún vigilante de disponibilidad; "
+                "MO-06 exige al menos uno."
+            )
+
+    cloudrun = {
+        c.get("nombre") for c in componentes if c.get("proveedor") == "cloudrun"
+    }
+    for m in monitores:
+        ruta = m.get("ruta")
+        if (
+            isinstance(ruta, str)
+            and ruta.endswith("z")
+            and m.get("componente") in cloudrun
+        ):
+            avisos += 1
+            aviso(
+                f"monitoreo: el monitor {m.get('nombre')} vigila una ruta que termina "
+                "en «z» en un componente de Cloud Run; Google la reserva en *.run.app "
+                "y la petición no llega al contenedor (MO-03)."
+            )
+
+    for m in monitores:
+        if m.get("tipo") == "sonda-seguridad" and not any(
+            o.get("tipo") == "latido" and o.get("ambiente") == m.get("ambiente")
+            for o in monitores
+        ):
+            avisos += 1
+            aviso(
+                f"monitoreo: la sonda {m.get('nombre')} no tiene un latido en el "
+                f"ambiente {m.get('ambiente')}; MO-07 exige latido junto a la sonda "
+                "(el silencio es una alerta)."
+            )
+    return fallos, avisos
 
 
 def main() -> int:
@@ -123,6 +244,26 @@ def main() -> int:
     declarados = {c.get("nombre") for c in (manifiesto.get("componentes") or [])}
     avisos = 0
 
+    # CR-03: `acceso: iam` pide --no-allow-unauthenticated y un ID token de Google;
+    # solo existe para Cloud Run. En otro proveedor se ignoraría sin aviso.
+    for c in manifiesto.get("componentes") or []:
+        if c.get("acceso") == "iam" and c.get("proveedor") != "cloudrun":
+            error(
+                f"componente '{c.get('nombre')}': acceso: iam solo aplica a proveedor cloudrun"
+            )
+            fallos_propios += 1
+        for amb, datos in (c.get("ambientes") or {}).items():
+            if (
+                isinstance(datos, dict)
+                and "audiencia" in datos
+                and c.get("acceso") != "iam"
+            ):
+                error(
+                    f"componente '{c.get('nombre')}' ({amb}): "
+                    "audiencia solo aplica con acceso: iam"
+                )
+                fallos_propios += 1
+
     for e in excepciones:
         comp = e.get("componente")
         if comp and comp not in declarados:
@@ -153,9 +294,21 @@ def main() -> int:
                 "solo admisible si el hallazgo es MEDIUM (CRITICAL/HIGH: máximo 90)."
             )
 
+    fallos_mon, avisos_mon = revisar_monitoreo(manifiesto, error, aviso)
+    fallos_propios += fallos_mon
+
     if errores or fallos_propios:
         return 1
-    if avisos:
+    if avisos and avisos_mon:
+        print(
+            f"✓ {archivo} valida contra el esquema, con {avisos} aviso(s) de vigencia "
+            f"y {avisos_mon} de monitoreo."
+        )
+    elif avisos_mon:
+        print(
+            f"✓ {archivo} valida contra el esquema, con {avisos_mon} aviso(s) de monitoreo."
+        )
+    elif avisos:
         print(
             f"✓ {archivo} valida contra el esquema, con {avisos} aviso(s) de vigencia."
         )

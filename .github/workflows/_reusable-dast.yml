@@ -1,0 +1,466 @@
+# =============================================================================
+# _reusable-dast.yml — Fase 5 "dast-y-humo" (workflow reutilizable)
+# Versión: 2.3 | Fecha: 2026-11-26
+#
+# DESVÍOS LOCALES DEL ESTÁNDAR (Gobernanza Contable, fase 1 bloque 5, aprobados por Andres):
+#   1. La ruta de salud (`ruta_salud`) se comprueba con la misma función con reintentos que `/` y
+#      debe dar 200: un 404 o un 503 hacen fallar la prueba. En el estándar un 404 solo avisa
+#      (pensado para SPA estáticas); aquí la API siempre tiene /salud y un 404 sería un error.
+#   2. `persist-credentials: false` en los checkouts (el token no tiene por qué quedar en .git).
+# Al actualizar el estándar, conservar estos dos cambios o pedir que pasen al estándar.
+# -----------------------------------------------------------------------------
+# Propósito: verificar la aplicación YA DESPLEGADA (normalmente staging):
+#   1. humo: la URL responde 200 con reintentos y expone cabeceras de seguridad
+#      (HSTS y CSP). Si no, falla antes de gastar minutos en ZAP.
+#   2. zap: OWASP ZAP baseline (pasivo, ~2-5 min) o full-scan (activo, puede
+#      tardar >30 min y generar carga; usar solo contra staging).
+#
+# Cómo se invoca:
+#   dast-y-humo:
+#     needs: desplegar-staging
+#     uses: ./.github/workflows/_reusable-dast.yml
+#     with:
+#       url_objetivo: ${{ vars.STAGING_URL }}
+#       reglas: .github/zap-rules.tsv
+#       escaneo_completo: false
+#
+# Servicio privado (CR-03: Cloud Run con --no-allow-unauthenticated). Con
+# `autenticacion: google-id-token` el job obtiene un ID token de Google con la
+# SA del DAST (secreto GCP_SA_DAST, solo roles/run.invoker sobre el servicio) y
+# lo manda como `Authorization: Bearer` en el humo y en ZAP. Además comprueba
+# que una petición SIN credenciales recibe 401 o 403: si recibe otro código el
+# servicio no es privado y el job falla. El llamador DEBE conceder
+# `id-token: write` en el job que invoca este reusable y pasar los secretos:
+#   dast-y-humo:
+#     permissions: { contents: read, id-token: write }
+#     uses: ./.github/workflows/_reusable-dast.yml
+#     with: { url_objetivo: ..., autenticacion: google-id-token }
+#     secrets:
+#       GCP_WIF_PROVIDER: <secreto GCP_WIF_PROVIDER del repositorio>
+#       GCP_SA_DAST: <secreto GCP_SA_DAST_STAGING del repositorio>
+# Sin `autenticacion` (o con `ninguna`) el comportamiento es el de la 2.2.
+# ZAP corre en uno de dos jobs: `zap` (autenticacion ninguna; solo contents: read)
+# o `zap-autenticado` (google-id-token; id-token: write). Así el contenedor de
+# ZAP, código de terceros, nunca corre en un job que pueda pedir tokens OIDC sin
+# necesitarlos. `humo` conserva `id-token: write` porque solo ejecuta shell del
+# estándar y la acción de auth fijada por SHA; sin autenticación no lo usa
+# (riesgo anotado: separar `humo` duplicaría ~100 líneas).
+# Con dominio propio la audiencia del ID token debe ser la URL run.app del
+# servicio o una audiencia personalizada (`--add-custom-audiences`): ver
+# 01-seguridad/03-hardening-por-nube.md (CR-03).
+# Alta de la SA y su binding: 01-seguridad/03-hardening-por-nube.md (CR-03).
+# =============================================================================
+name: DAST y humo (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      url_objetivo:
+        description: URL base de la aplicación desplegada (https://...)
+        type: string
+        required: true
+      reglas:
+        description: Ruta al rules.tsv de ZAP (ID<TAB>IGNORE|WARN|FAIL<TAB>nota)
+        type: string
+        default: '.github/zap-rules.tsv'
+      escaneo_completo:
+        description: true = ZAP full-scan (activo); false = baseline (pasivo)
+        type: boolean
+        default: false
+      ruta_salud:
+        description: Path del health check (además de /)
+        type: string
+        default: '/health'
+      exigir_cabeceras:
+        description: Fallar si faltan HSTS o CSP en la respuesta de /
+        type: boolean
+        default: true
+      autenticacion:
+        description: ninguna | google-id-token (servicio privado en Cloud Run, CR-03)
+        type: string
+        default: 'ninguna'
+      audiencia:
+        description: Audiencia del ID token; vacía = url_objetivo
+        type: string
+        default: ''
+    secrets:
+      GCP_WIF_PROVIDER:
+        description: Proveedor de Workload Identity Federation (solo con google-id-token)
+        required: false
+      GCP_SA_DAST:
+        description: SA del DAST con solo roles/run.invoker sobre el servicio (solo con google-id-token)
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # humo: smoke test HTTP. Reintenta hasta 10 veces (CDN/DNS pueden tardar en
+  # propagar tras un deploy). Verifica 200 en / y en ruta_salud, y presencia de
+  # Strict-Transport-Security y Content-Security-Policy.
+  # ---------------------------------------------------------------------------
+  humo:
+    name: Prueba de humo HTTP
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # ID token de Google (solo se usa con autenticacion: google-id-token)
+    steps:
+      - name: Validar la autenticación pedida
+        if: inputs.autenticacion != 'ninguna'
+        env:
+          AUTENTICACION: ${{ inputs.autenticacion }}
+          WIF: ${{ secrets.GCP_WIF_PROVIDER }}
+          SA: ${{ secrets.GCP_SA_DAST }}
+        run: |
+          set -euo pipefail
+          if [[ "$AUTENTICACION" != "google-id-token" ]]; then
+            echo "::error::autenticacion '$AUTENTICACION' no admitida (ninguna | google-id-token)"; exit 1
+          fi
+          if [[ -z "$WIF" || -z "$SA" ]]; then
+            echo "::error::autenticacion google-id-token exige los secretos GCP_WIF_PROVIDER y GCP_SA_DAST (CR-03)"; exit 1
+          fi
+
+      - name: Obtener ID token de Google
+        if: inputs.autenticacion == 'google-id-token'
+        id: gcp
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_DAST }}
+          token_format: id_token
+          id_token_audience: ${{ inputs.audiencia || inputs.url_objetivo }}
+          id_token_include_email: false
+          create_credentials_file: false
+
+      - name: Enmascarar el ID token
+        if: inputs.autenticacion == 'google-id-token'
+        env:
+          TOKEN: ${{ steps.gcp.outputs.id_token }}
+        run: echo "::add-mask::$TOKEN"
+
+      - name: Verificar disponibilidad con reintentos
+        env:
+          URL: ${{ inputs.url_objetivo }}
+          RUTA_SALUD: ${{ inputs.ruta_salud }}
+          TOKEN: ${{ steps.gcp.outputs.id_token }}
+        run: |
+          set -euo pipefail
+          url="${URL%/}"
+          # Con token, la cabecera entra por stdin (-H @-): nunca en argv, donde
+          # la vería `ps` y los registros de depuración.
+          curl_a() {
+            if [[ -n "${TOKEN:-}" ]]; then
+              printf 'Authorization: Bearer %s\n' "$TOKEN" | curl "$@" -H @-
+            else
+              curl "$@"
+            fi
+          }
+          comprobar() {
+            local destino="$1" intento codigo
+            for intento in $(seq 1 10); do
+              codigo=$(curl_a -sS -o /dev/null -w '%{http_code}' --max-time 15 -L "$destino" || echo 000)
+              if [[ "$codigo" == "200" ]]; then
+                echo "OK  $destino -> $codigo (intento $intento)"; return 0
+              fi
+              echo "Esperando $destino -> $codigo (intento $intento/10)"; sleep 15
+            done
+            echo "::error::$destino no respondió 200 tras 10 intentos"; return 1
+          }
+          comprobar "$url/"
+          # DESVÍO LOCAL: la ruta de salud es obligatoria y debe dar 200, con los mismos reintentos
+          # (arranque en frío y conexión a la base tras un despliegue).
+          comprobar "$url$RUTA_SALUD"
+
+      # CR-03: un servicio que debe ser privado tiene que rechazar al anónimo.
+      # Si respondiera 200 (o cualquier otro código), el humo autenticado pasaría
+      # sin probar nada: el servicio estaría abierto.
+      - name: "CR-03: el servicio rechaza peticiones anónimas"
+        if: inputs.autenticacion == 'google-id-token'
+        env:
+          URL: ${{ inputs.url_objetivo }}
+        run: |
+          set -euo pipefail
+          # Reintenta ante 429 y 5xx (arranque en frío, cuota): un 5xx pasajero no
+          # dice si el servicio es privado. Límite: un 401/403 propio de la
+          # aplicación también pasaría; lo atenúa el humo autenticado, que exige 200.
+          for intento in 1 2 3 4; do
+            codigo=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "${URL%/}/" || echo 000)
+            if [[ "$codigo" == "429" || "$codigo" == 5* ]]; then
+              echo "Intento $intento/4: $codigo; se reintenta"; sleep 10
+            else
+              break
+            fi
+          done
+          if [[ "$codigo" != "401" && "$codigo" != "403" ]]; then
+            echo "::error::El servicio respondió $codigo sin credenciales: no es privado (CR-03)."
+            exit 1
+          fi
+          echo "OK  sin credenciales -> $codigo (el servicio es privado)"
+
+      - name: Verificar cabeceras de seguridad (HSTS y CSP)
+        if: inputs.exigir_cabeceras
+        env:
+          URL: ${{ inputs.url_objetivo }}
+          TOKEN: ${{ steps.gcp.outputs.id_token }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${TOKEN:-}" ]]; then
+            cabeceras=$(printf 'Authorization: Bearer %s\n' "$TOKEN" | curl -sSI -L --max-time 15 -H @- "${URL%/}/" | tr -d '\r' | tr '[:upper:]' '[:lower:]')
+          else
+            cabeceras=$(curl -sSI -L --max-time 15 "${URL%/}/" | tr -d '\r' | tr '[:upper:]' '[:lower:]')
+          fi
+          faltan=0
+          for h in strict-transport-security content-security-policy; do
+            if grep -q "^$h:" <<< "$cabeceras"; then
+              echo "OK  $h presente"
+            else
+              echo "::error::Falta la cabecera $h (configúrela en firebase.json / ingress / middleware)"
+              faltan=1
+            fi
+          done
+          # Recomendadas (solo aviso)
+          for h in x-content-type-options referrer-policy permissions-policy; do
+            grep -q "^$h:" <<< "$cabeceras" || echo "::warning::Se recomienda la cabecera $h"
+          done
+          exit $faltan
+
+  # ---------------------------------------------------------------------------
+  # zap: OWASP ZAP.
+  #
+  # CORREGIDO EN ESTE PROYECTO (2026-09-03). El comentario original decía que
+  # «fail_action: true → el job falla si alguna regla marcada FAIL en rules.tsv
+  # dispara», y `zap-rules.tsv` documenta lo mismo: FAIL falla, WARN reporta sin
+  # fallar. La acción no se comporta así: con `fail_action: true` falla ante
+  # CUALQUIER alerta, incluidas las WARN. En la práctica el job daba rojo con
+  # FAIL-NEW: 0 y PASS: 61, solo por nueve avisos informativos —cabeceras de
+  # caché, Sec-Fetch-Dest, `style-src unsafe-inline` que ya está documentado y
+  # aceptado en docs/csp.md—.
+  #
+  # Silenciar los avisos con IGNORE habría hecho pasar el job perdiendo su
+  # visibilidad. En su lugar la acción ya no decide: se evalúa el informe contra
+  # las reglas, que es lo que el estándar dice que debería ocurrir.
+  #
+  # allow_issue_writing: false → no crea issues. El informe HTML/MD se guarda
+  # como artifact (ZAP no emite SARIF de forma nativa).
+  # ---------------------------------------------------------------------------
+  zap:
+    name: OWASP ZAP (${{ inputs.escaneo_completo && 'full-scan' || 'baseline' }})
+    needs: humo
+    if: inputs.autenticacion == 'ninguna'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.escaneo_completo && 90 || 20 }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout (para leer rules.tsv)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolver archivo de reglas
+        id: reglas
+        env:
+          REGLAS: ${{ inputs.reglas }}
+        run: |
+          if [[ -f "$REGLAS" ]]; then
+            echo "archivo=$REGLAS" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No existe $REGLAS; ZAP usará su configuración por defecto (todo WARN)."
+            echo "archivo=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: ZAP baseline (pasivo)
+        if: inputs.escaneo_completo == false
+        uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+        with:
+          target: ${{ inputs.url_objetivo }}
+          rules_file_name: ${{ steps.reglas.outputs.archivo }}
+          # -a: incluye reglas alfa; -j: usa el spider AJAX (SPAs); -m: minutos de spider
+          cmd_options: '-a -j -m 3'
+          fail_action: false
+          allow_issue_writing: false
+          artifact_name: informe-zap-baseline
+
+      - name: ZAP full-scan (activo; solo staging)
+        if: inputs.escaneo_completo
+        uses: zaproxy/action-full-scan@3c58388149901b9a03b7718852c5ba889646c27c # v0.13.0
+        with:
+          target: ${{ inputs.url_objetivo }}
+          rules_file_name: ${{ steps.reglas.outputs.archivo }}
+          cmd_options: '-a -j -m 5'
+          fail_action: false
+          allow_issue_writing: false
+          artifact_name: informe-zap-full
+
+      - name: Evaluar el informe contra zap-rules.tsv
+        if: always()
+        env:
+          REGLAS: ${{ steps.reglas.outputs.archivo }}
+        run: |
+          informe=$(find . -maxdepth 3 -name 'report_json.json' | head -1)
+          if [[ -z "$informe" ]]; then
+            # Falla en CERRADO a propósito. Un control que pasa solo porque no
+            # encontró qué evaluar no es un control: es el mismo agujero que
+            # este paso vino a tapar, con otra forma.
+            echo "::error::ZAP no dejó report_json.json. No se puede evaluar el informe, así que el resultado no vale."
+            exit 1
+          fi
+          python3 .github/scripts/evaluar-zap.py "$informe" "${REGLAS:-}"
+
+      - name: Resumen
+        if: always()
+        env:
+          URL: ${{ inputs.url_objetivo }}
+          COMPLETO: ${{ inputs.escaneo_completo }}
+        run: |
+          {
+            echo "## DAST — $URL"
+            echo "- Modo ZAP: $([[ "$COMPLETO" == "true" ]] && echo full-scan || echo baseline)"
+            echo "- Informe: artifact informe-zap-* (report_html.html / report_md.md)"
+            echo "- Para silenciar una alerta justificada: editar .github/zap-rules.tsv (IGNORE) con nota y fecha."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  zap-autenticado:
+    name: OWASP ZAP autenticado (${{ inputs.escaneo_completo && 'full-scan' || 'baseline' }})
+    needs: humo
+    if: inputs.autenticacion == 'google-id-token'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.escaneo_completo && 90 || 20 }}
+    permissions:
+      contents: read
+      id-token: write # ID token de Google
+    steps:
+      - name: Checkout (para leer rules.tsv)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validar la autenticación pedida
+        if: inputs.autenticacion != 'ninguna'
+        env:
+          AUTENTICACION: ${{ inputs.autenticacion }}
+          WIF: ${{ secrets.GCP_WIF_PROVIDER }}
+          SA: ${{ secrets.GCP_SA_DAST }}
+        run: |
+          set -euo pipefail
+          if [[ "$AUTENTICACION" != "google-id-token" ]]; then
+            echo "::error::autenticacion '$AUTENTICACION' no admitida (ninguna | google-id-token)"; exit 1
+          fi
+          if [[ -z "$WIF" || -z "$SA" ]]; then
+            echo "::error::autenticacion google-id-token exige los secretos GCP_WIF_PROVIDER y GCP_SA_DAST (CR-03)"; exit 1
+          fi
+
+      - name: Obtener ID token de Google
+        if: inputs.autenticacion == 'google-id-token'
+        id: gcp
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_DAST }}
+          token_format: id_token
+          id_token_audience: ${{ inputs.audiencia || inputs.url_objetivo }}
+          id_token_include_email: false
+          create_credentials_file: false
+
+      - name: Enmascarar el ID token y calcular el sitio de ZAP
+        if: inputs.autenticacion == 'google-id-token'
+        id: sitio
+        env:
+          TOKEN: ${{ steps.gcp.outputs.id_token }}
+          URL: ${{ inputs.url_objetivo }}
+          COMPLETO: ${{ inputs.escaneo_completo }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$TOKEN"
+          host="${URL#*://}"; host="${host%%/*}"; host="${host%%:*}" # sin puerto
+          echo "host=$host" >> "$GITHUB_OUTPUT"
+          if [[ "$COMPLETO" == "true" ]]; then
+            echo "::warning::El ID token de Google dura 1 h: un full-scan más largo recibirá 401/403 en la parte final."
+          fi
+
+      - name: Resolver archivo de reglas
+        id: reglas
+        env:
+          REGLAS: ${{ inputs.reglas }}
+        run: |
+          if [[ -f "$REGLAS" ]]; then
+            echo "archivo=$REGLAS" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No existe $REGLAS; ZAP usará su configuración por defecto (todo WARN)."
+            echo "archivo=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: ZAP baseline (pasivo)
+        if: inputs.escaneo_completo == false
+        uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+        env:
+          # ZAP_AUTH_HEADER_* los lee ZAP dentro del contenedor: la acción los
+          # reenvía con `docker run -e` (comprobado en dist/index.js de action-baseline v0.15.0).
+          # ZAP compara el sitio con `contains` (HttpSenderAuthHeaderListener): una URL
+          # ajena que contenga el host también recibiría la cabecera (riesgo conocido;
+          # el spider no debería salir del objetivo, pero no hay garantía).
+          # Riesgo: el token podría quedar en los informes de ZAP subidos como
+          # artifact; revisar en la primera corrida real (buscar «Bearer ey»).
+          ZAP_AUTH_HEADER_VALUE: ${{ inputs.autenticacion == 'google-id-token' && format('Bearer {0}', steps.gcp.outputs.id_token) || '' }}
+          ZAP_AUTH_HEADER_SITE: ${{ steps.sitio.outputs.host }}
+        with:
+          target: ${{ inputs.url_objetivo }}
+          rules_file_name: ${{ steps.reglas.outputs.archivo }}
+          # -a: incluye reglas alfa; -j: usa el spider AJAX (SPAs); -m: minutos de spider
+          cmd_options: '-a -j -m 3'
+          fail_action: false
+          allow_issue_writing: false
+          artifact_name: informe-zap-baseline
+
+      - name: ZAP full-scan (activo; solo staging)
+        if: inputs.escaneo_completo
+        uses: zaproxy/action-full-scan@3c58388149901b9a03b7718852c5ba889646c27c # v0.13.0
+        env:
+          # ZAP_AUTH_HEADER_* los lee ZAP dentro del contenedor: la acción los
+          # reenvía con `docker run -e` (comprobado en dist/index.js de action-full-scan v0.13.0).
+          # ZAP compara el sitio con `contains` (HttpSenderAuthHeaderListener): una URL
+          # ajena que contenga el host también recibiría la cabecera (riesgo conocido;
+          # el spider no debería salir del objetivo, pero no hay garantía).
+          # Riesgo: el token podría quedar en los informes de ZAP subidos como
+          # artifact; revisar en la primera corrida real (buscar «Bearer ey»).
+          ZAP_AUTH_HEADER_VALUE: ${{ inputs.autenticacion == 'google-id-token' && format('Bearer {0}', steps.gcp.outputs.id_token) || '' }}
+          ZAP_AUTH_HEADER_SITE: ${{ steps.sitio.outputs.host }}
+        with:
+          target: ${{ inputs.url_objetivo }}
+          rules_file_name: ${{ steps.reglas.outputs.archivo }}
+          cmd_options: '-a -j -m 5'
+          fail_action: false
+          allow_issue_writing: false
+          artifact_name: informe-zap-full
+
+      - name: Evaluar el informe contra zap-rules.tsv
+        if: always()
+        env:
+          REGLAS: ${{ steps.reglas.outputs.archivo }}
+        run: |
+          informe=$(find . -maxdepth 3 -name 'report_json.json' | head -1)
+          if [[ -z "$informe" ]]; then
+            # Falla en CERRADO a propósito. Un control que pasa solo porque no
+            # encontró qué evaluar no es un control: es el mismo agujero que
+            # este paso vino a tapar, con otra forma.
+            echo "::error::ZAP no dejó report_json.json. No se puede evaluar el informe, así que el resultado no vale."
+            exit 1
+          fi
+          python3 .github/scripts/evaluar-zap.py "$informe" "${REGLAS:-}"
+
+      - name: Resumen
+        if: always()
+        env:
+          URL: ${{ inputs.url_objetivo }}
+          COMPLETO: ${{ inputs.escaneo_completo }}
+        run: |
+          {
+            echo "## DAST — $URL"
+            echo "- Modo ZAP: $([[ "$COMPLETO" == "true" ]] && echo full-scan || echo baseline)"
+            echo "- Autenticación: ID token de Google (servicio privado, CR-03)"
+            echo "- Informe: artifact informe-zap-* (report_html.html / report_md.md)"
+            echo "- Para silenciar una alerta justificada: editar .github/zap-rules.tsv (IGNORE) con nota y fecha."
+          } >> "$GITHUB_STEP_SUMMARY"

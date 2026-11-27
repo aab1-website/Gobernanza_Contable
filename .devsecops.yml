@@ -3,16 +3,31 @@
 version: 1
 proyecto: gobernanza-contable
 modo: B0            # A | B | B0 (ver 00-gobernanza/03-ambientes-modos-y-aprobaciones.md)
-produccion: false        # este repositorio no despliega; en B0 lo hace permanente (sin fecha_modo)
+# DESVÍO DOCUMENTADO DEL ESTÁNDAR (aprobado por Andres el 2026-11-26): un solo proyecto de Google
+# Cloud, `gobernanza-contable`, hace de staging; no hay producción hasta la fase 7 (Cloud SQL y la
+# primera empresa real). El estándar pide proyectos separados por ambiente; un segundo proyecto no
+# sería gratuito (la VM e2-micro gratuita es una por cuenta de facturación). Con `produccion: false`
+# el modo B0 es permanente. Al abrir la producción (fase 7): proyecto propio, ambiente `production`,
+# `produccion: true` y paso al modo B (licencias) o repositorio público, porque B0 se limita a 30 días.
+produccion: false
 cobertura_minima: 70
 componentes:
-  - nombre: gobernanza-contable
+  - nombre: gobernanza-contable   # el nombre ata las excepciones de abajo (seguridad.excepciones[].componente)
     ruta: ./
-    stack: node             # monorepositorio pnpm (fase 1); sin despliegue hasta el bloque 5
-    proveedor: ninguno
-    ambientes: {}               # sin despliegue no hay ambientes (el esquema exige la clave)
+    stack: node             # monorepositorio pnpm; la API vive en apps/api y el Dockerfile está en la raíz
+    proveedor: cloudrun
+    acceso: iam             # servicio privado (CR-03): humo y ZAP se autentican con un ID token
+    ambientes:
+      staging:
+        proyecto: gobernanza-contable
+        region: us-east1
+        servicio: api
+        repositorio: apps
+        # URL determinista de Cloud Run (SERVICIO-NÚMERO_DE_PROYECTO.REGIÓN.run.app). El servicio es
+        # privado: la prueba de humo y ZAP se autentican con un token de identidad (desvío local).
+        url: https://api-1062033118366.us-east1.run.app
 seguridad:
-  dast: false                     # sin despliegue no hay nada contra lo que correr ZAP
+  dast: true                      # humo y ZAP autenticados contra el servicio privado de staging
   bloquear_en: [CRITICAL, HIGH]   # se puede endurecer (añadir MEDIUM), nunca relajar
   # id, herramienta, componente, justificacion, aprobado_por, creado, vence
   excepciones:
@@ -21,21 +36,21 @@ seguridad:
     - id: CKV_GCP_26
       herramienta: checkov
       componente: gobernanza-contable
-      justificacion: "Los registros de flujo de VPC cuestan 0,25 USD por GiB (cloud.google.com/vpc/pricing, consultado el 2026-11-23) y el proyecto solo usa el nivel gratuito. La subred tiene tráfico de salida IPv6 de la VM (actualizaciones, solo puertos 80 y 443); la entrada está negada por gc-denegar-ingreso y gc-denegar-ingreso-v6."
+      justificacion: "Los registros de flujo de VPC cuestan 0,25 USD por GiB (cloud.google.com/vpc/pricing, consultado el 2026-11-23) y el proyecto solo usa el nivel gratuito. La subred tiene tráfico de salida IPv6 de la VM (actualizaciones, solo puertos 80 y 443); la entrada está negada por gc-denegar-ingreso y gc-denegar-ingreso-v6. Cubre también gc-us-east1-run (Direct VPC de Cloud Run), cuya única entrada permitida es tcp/5432 hacia la VM; el control compensatorio son log_connections y log_disconnections de PostgreSQL."
       aprobado_por: Andres Alberdi
       creado: "2026-11-23"
       vence: "2027-02-21"
     - id: GCP-0076
       herramienta: trivy
       componente: gobernanza-contable
-      justificacion: "Mismo control que CKV_GCP_26 (registros de flujo de la subred), detectado por Trivy. Misma justificación de costo; la subred ya tiene tráfico de salida IPv6 de la VM y el motivo de costo se mantiene."
+      justificacion: "Mismo control que CKV_GCP_26 (registros de flujo de la subred), detectado por Trivy. Misma justificación de costo; la subred ya tiene tráfico de salida IPv6 de la VM y el motivo de costo se mantiene. Cubre también gc-us-east1-run (Direct VPC de Cloud Run), cuya única entrada permitida es tcp/5432 hacia la VM; el control compensatorio son log_connections y log_disconnections de PostgreSQL."
       aprobado_por: Andres Alberdi
       creado: "2026-11-23"
       vence: "2027-02-21"
     - id: GCP-0029
       herramienta: trivy
       componente: gobernanza-contable
-      justificacion: "Mismo control que CKV_GCP_26 (registros de flujo de la subred), detectado por Trivy con severidad baja. Misma justificación de costo; la subred ya tiene tráfico de salida IPv6 de la VM y el motivo de costo se mantiene."
+      justificacion: "Mismo control que CKV_GCP_26 (registros de flujo de la subred), detectado por Trivy con severidad baja. Misma justificación de costo; la subred ya tiene tráfico de salida IPv6 de la VM y el motivo de costo se mantiene. Cubre también gc-us-east1-run (Direct VPC de Cloud Run), cuya única entrada permitida es tcp/5432 hacia la VM; el control compensatorio son log_connections y log_disconnections de PostgreSQL."
       aprobado_por: Andres Alberdi
       creado: "2026-11-23"
       vence: "2027-02-21"
@@ -91,3 +106,12 @@ seguridad:
       aprobado_por: Andres Alberdi
       creado: "2026-11-25"
       vence: "2027-02-23"
+    # Repositorio de imágenes sin CMEK (fase 1, bloque 5). Aprobada por Andres el 2026-11-27
+    # por botón.
+    - id: CKV_GCP_84
+      herramienta: checkov
+      componente: gobernanza-contable
+      justificacion: "Cifrar el repositorio de imágenes apps con clave del cliente exige Cloud KMS (0,06 USD por clave al mes, sin nivel gratuito). Google cifra el repositorio en reposo; las imágenes no llevan secretos (.dockerignore en lista blanca), tienen etiquetas inmutables y van firmadas con cosign y verificadas antes del despliegue. Se revisa en la fase 7."
+      aprobado_por: Andres Alberdi
+      creado: "2026-11-27"
+      vence: "2027-02-25"

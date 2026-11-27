@@ -1,0 +1,172 @@
+// Prueba de integración de enTransaccion contra el PostgreSQL real con el esquema aplicado.
+// La prepara db/pruebas/probar_api_transaccion.sh (que crea la base, el rol y los datos) y la
+// corre con `pnpm pruebas:integracion`; no forma parte de `pnpm pruebas` porque exige una base.
+import { afterAll, describe, expect, it } from 'vitest';
+import { crearBaseDatos, type Transaccion } from './base-datos.js';
+import { cargarConfiguracion } from './config.js';
+
+const EMPRESA_1 = '11111111-1111-1111-1111-111111111111';
+const EMPRESA_2 = '22222222-2222-2222-2222-222222222222';
+const ANA = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+const BETO = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+
+const config = cargarConfiguracion({ ...process.env, APP_ENV: 'test', PGSSLMODE: 'disable' });
+const base = crearBaseDatos(config);
+
+/** El cliente que recibió `fn`, para consultar su conexión ya devuelta al pool (pool de 1). */
+function retener() {
+  const retenido: { cliente?: Transaccion } = {};
+  return {
+    guardar: (c: Transaccion) => {
+      retenido.cliente = c;
+    },
+    obtener: (): Transaccion => {
+      if (!retenido.cliente) throw new Error('la función no llegó a ejecutarse');
+      return retenido.cliente;
+    },
+  };
+}
+afterAll(() => base.cerrar());
+
+describe('enTransaccion con el esquema real (RLS)', () => {
+  it('cada empresa ve solo sus flujos', async () => {
+    const e1 = await base.enTransaccion(
+      EMPRESA_1,
+      ANA,
+      async (c) => (await c.query('SELECT nombre FROM flujo')).rows,
+    );
+    const e2 = await base.enTransaccion(
+      EMPRESA_2,
+      BETO,
+      async (c) => (await c.query('SELECT nombre FROM flujo')).rows,
+    );
+    expect(e1).toEqual([{ nombre: 'Compras E1' }]);
+    expect(e2).toEqual([{ nombre: 'Compras E2' }]);
+  });
+
+  it('fija usuario y empresa solo durante la transacción: nada queda en la conexión', async () => {
+    // Pool de 1: toda llamada reutiliza la misma conexión. Se conserva la referencia al cliente
+    // para leer, fuera de la transacción y en esa misma conexión, lo que quedó fijado.
+    const unica = crearBaseDatos(config, { maximoConexiones: 1 });
+    try {
+      const conexion = retener();
+      await unica.enTransaccion(EMPRESA_1, ANA, async (c) => {
+        conexion.guardar(c);
+        const r = await c.query(
+          "SELECT current_setting('app.empresa_id') AS e, current_setting('app.usuario_id') AS u, current_setting('app.rol_plataforma') AS r",
+        );
+        expect(r.rows[0]).toEqual({ e: EMPRESA_1, u: ANA, r: '' });
+      });
+      const fuera = await conexion
+        .obtener()
+        .query(
+          "SELECT nullif(current_setting('app.empresa_id', true), '') AS e, nullif(current_setting('app.usuario_id', true), '') AS u, nullif(current_setting('app.rol_plataforma', true), '') AS r",
+        );
+      expect(fuera.rows[0]).toEqual({ e: null, u: null, r: null });
+      for (let i = 0; i < 4; i++) {
+        const r = await unica.enTransaccion(
+          EMPRESA_2,
+          BETO,
+          async (c) => (await c.query('SELECT count(*)::int AS n FROM flujo')).rows[0],
+        );
+        expect(r).toEqual({ n: 1 });
+      }
+    } finally {
+      await unica.cerrar();
+    }
+  });
+
+  it('un SET de sesión hecho por la función no se hereda: ni el rol de plataforma ni la empresa', async () => {
+    const unica = crearBaseDatos(config, { maximoConexiones: 1 });
+    try {
+      const conexion = retener();
+      await unica.enTransaccion(EMPRESA_1, ANA, async (c) => {
+        conexion.guardar(c);
+        // Nivel de sesión (sin LOCAL): sobreviviría a COMMIT si nadie lo limpiara.
+        await c.query("SET app.rol_plataforma = 'admin'");
+        await c.query(`SET app.empresa_id = '${EMPRESA_2}'`);
+      });
+      const fuera = await conexion
+        .obtener()
+        .query(
+          "SELECT nullif(current_setting('app.empresa_id', true), '') AS e, nullif(current_setting('app.rol_plataforma', true), '') AS r",
+        );
+      expect(fuera.rows[0]).toEqual({ e: null, r: null });
+      // La transacción siguiente, en la misma conexión, no es administradora y ve su empresa.
+      const siguiente = await unica.enTransaccion(EMPRESA_1, ANA, async (c) => ({
+        admin: (await c.query('SELECT es_admin_plataforma() AS a')).rows[0],
+        flujos: (await c.query('SELECT nombre FROM flujo')).rows,
+      }));
+      expect(siguiente).toEqual({ admin: { a: false }, flujos: [{ nombre: 'Compras E1' }] });
+      // Sin ser administradora no puede escribir parámetros globales (policy escritura_plataforma).
+      await expect(
+        unica.enTransaccion(EMPRESA_1, ANA, (c) =>
+          c.query(
+            "INSERT INTO parametro_pais(pais,clave,valor,base_normativa,vigente_desde) VALUES ('BO','iva_alicuota','{\"v\":1}','x','2031-01-01')",
+          ),
+        ),
+      ).rejects.toThrow(/row-level security/);
+    } finally {
+      await unica.cerrar();
+    }
+  });
+
+  it('rechaza escribir en otra empresa y revierte la transacción', async () => {
+    await expect(
+      base.enTransaccion(EMPRESA_1, ANA, async (c) => {
+        await c.query(
+          "INSERT INTO flujo(empresa_id,nombre,familia,tratamiento_fiscal) VALUES ($1,'Propio','costo','iva')",
+          [EMPRESA_1],
+        );
+        await c.query(
+          "INSERT INTO flujo(empresa_id,nombre,familia,tratamiento_fiscal) VALUES ($1,'Intruso','costo','iva')",
+          [EMPRESA_2],
+        );
+      }),
+    ).rejects.toThrow(/row-level security/);
+    // «Propio» se revirtió junto con el error.
+    const nombres = await base.enTransaccion(
+      EMPRESA_1,
+      ANA,
+      async (c) => (await c.query('SELECT nombre FROM flujo')).rows,
+    );
+    expect(nombres).toEqual([{ nombre: 'Compras E1' }]);
+  });
+
+  it('confirma lo escrito cuando la función termina bien', async () => {
+    await base.enTransaccion(EMPRESA_1, ANA, async (c) => {
+      await c.query(
+        "INSERT INTO flujo(empresa_id,nombre,familia,tratamiento_fiscal) VALUES ($1,'Confirmado','costo','iva')",
+        [EMPRESA_1],
+      );
+    });
+    const n = await base.enTransaccion(
+      EMPRESA_1,
+      ANA,
+      async (c) =>
+        (await c.query("SELECT count(*)::int AS n FROM flujo WHERE nombre='Confirmado'")).rows[0],
+    );
+    expect(n).toEqual({ n: 1 });
+  });
+
+  it('el rol de la API no salta la seguridad a nivel de fila', async () => {
+    const r = await base.enTransaccion(
+      EMPRESA_1,
+      ANA,
+      async (c) =>
+        (await c.query('SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user'))
+          .rows[0],
+    );
+    expect(r).toEqual({ rolsuper: false, rolbypassrls: false });
+  });
+
+  it('rechaza identificadores que no son UUID sin tocar la base', async () => {
+    await expect(
+      base.enTransaccion("1'; DROP TABLE flujo; --", ANA, () => Promise.resolve()),
+    ).rejects.toThrow(TypeError);
+  });
+
+  it('la sonda responde con la base viva', async () => {
+    await expect(base.sonda()).resolves.toBeUndefined();
+  });
+});

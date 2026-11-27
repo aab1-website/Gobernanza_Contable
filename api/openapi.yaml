@@ -14,12 +14,69 @@ servers:
 security:
   - oidc: []
 tags:
+  - name: Plataforma
   - name: Empresas y parámetros
   - name: Diseño
   - name: Ejecución
   - name: Tabla unificada
   - name: Integridad
 paths:
+  # Operación de la plataforma, no de negocio: sin autenticación y en la raíz del servicio (no bajo
+  # /v1). La salud y la versión no pertenecen a una versión del contrato de negocio, y Cloud Run
+  # las sondea sin conocerlo. /healthz está reservada por Cloud Run (rutas que terminan en «z»).
+  # Estas tres operaciones no requieren token de la aplicación (`security: []`), pero hasta el
+  # bloque 6 (identidad) el servicio de Cloud Run es privado: la capa de IAM de Cloud Run exige un
+  # token de identidad de Google de una cuenta con roles/run.invoker, y sin él responde 403.
+  /:
+    servers:
+      - url: https://api.example.invalid
+    get:
+      tags: [Plataforma]
+      operationId: obtenerRaiz
+      summary: Responde 200 si el servicio está en marcha
+      description: Sin token de la aplicación; Cloud Run exige IAM (id_token con run.invoker) hasta el bloque 6.
+      security: []
+      responses:
+        '200':
+          description: Servicio activo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Raiz' }
+  /salud:
+    servers:
+      - url: https://api.example.invalid
+    get:
+      tags: [Plataforma]
+      operationId: comprobarSalud
+      summary: Comprueba el proceso y la conexión a la base de datos (SELECT 1, tiempo límite de 2 s)
+      description: Sin token de la aplicación; Cloud Run exige IAM (id_token con run.invoker) hasta el bloque 6.
+      security: []
+      responses:
+        '200':
+          description: El proceso y la base responden
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Salud' }
+        '503':
+          description: La base de datos no responde
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+  /version:
+    servers:
+      - url: https://api.example.invalid
+    get:
+      tags: [Plataforma]
+      operationId: obtenerVersion
+      summary: Versión desplegada, ambiente y commit
+      description: Sin token de la aplicación; Cloud Run exige IAM (id_token con run.invoker) hasta el bloque 6.
+      security: []
+      responses:
+        '200':
+          description: Versión
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VersionServicio' }
   /empresas:
     get:
       tags: [Empresas y parámetros]
@@ -403,6 +460,25 @@ components:
         valorVigente: {}
         baseNormativa: { type: string }
     Familia: { type: string, enum: [costo, ingreso] }
+    Raiz:
+      type: object
+      required: [servicio, estado]
+      properties:
+        servicio: { type: string }
+        estado: { type: string }
+    Salud:
+      type: object
+      required: [estado, baseDatos]
+      properties:
+        estado: { type: string }
+        baseDatos: { type: string }
+    VersionServicio:
+      type: object
+      required: [version, ambiente, commit]
+      properties:
+        version: { type: string }
+        ambiente: { type: string, enum: [local, test, staging, production] }
+        commit: { type: string }
     Problema:
       type: object
       required: [title, status]

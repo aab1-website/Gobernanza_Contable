@@ -14,8 +14,10 @@ set -euo pipefail
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BASE="prueba_migrador_$$"
 TMP="$(mktemp -d)"
+CREO_APP=0
 limpiar() {
   psql -X -q -d postgres -c "DROP DATABASE IF EXISTS $BASE" >/dev/null 2>&1 || true
+  [[ "$CREO_APP" == "0" ]] || psql -X -q -d postgres -c "DROP ROLE IF EXISTS app" >/dev/null 2>&1 || true
   rm -rf "$TMP"
 }
 trap limpiar EXIT
@@ -23,8 +25,15 @@ trap limpiar EXIT
 fallo() { echo "FALLA $*" >&2; exit 1; }
 total="$(find "$RAIZ/db/migrations" -maxdepth 1 -name '[0-9][0-9][0-9][0-9]_*.sql' | wc -l)"
 
+# El rol «app» (el de la API) existe antes de migrar, con privilegios por defecto sobre las tablas
+# nuevas, como en la VM (infra/vm/arranque.sh). Si ya existe en el servidor no se toca ni se borra.
+if [[ "$(psql -X -At -d postgres -c "SELECT count(*) FROM pg_roles WHERE rolname = 'app'")" == "0" ]]; then
+  psql -X -q -v ON_ERROR_STOP=1 -d postgres -c "CREATE ROLE app NOLOGIN"
+  CREO_APP=1
+fi
 psql -X -q -v ON_ERROR_STOP=1 -d postgres -c "CREATE DATABASE $BASE"
 export PGDATABASE="$BASE"
+psql -X -q -v ON_ERROR_STOP=1 -c "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app"
 registradas() { psql -X -At -c 'SELECT count(*) FROM public.esquema_migraciones'; }
 
 # Una copia fresca de las migraciones reales en $TMP/m.
@@ -46,6 +55,15 @@ echo "$salida"
 [[ "$salida" == *"$total migraciones aplicadas"* ]] || fallo "la primera corrida no aplicó las $total migraciones"
 [[ "$(registradas)" == "$total" ]] || fallo "se registraron menos migraciones de las esperadas ($total)"
 echo "OK    primera corrida: $total aplicadas y registradas"
+# La tabla de huellas no es accesible para «app» pese a los privilegios por defecto.
+for privilegio in SELECT INSERT UPDATE DELETE; do
+  [[ "$(psql -X -At -c "SELECT has_table_privilege('app', 'public.esquema_migraciones', '$privilegio')")" == "f" ]] \
+    || fallo "el rol app tiene $privilegio sobre esquema_migraciones"
+done
+# Y los privilegios por defecto sí alcanzan a las tablas de la aplicación.
+[[ "$(psql -X -At -c "SELECT has_table_privilege('app', 'public.flujo', 'INSERT')")" == "t" ]] \
+  || fallo "el rol app no recibió los privilegios por defecto sobre las tablas de la aplicación"
+echo "OK    esquema_migraciones inaccesible para app (SELECT, INSERT, UPDATE y DELETE)"
 salida="$(bash "$RAIZ/db/aplicar_migraciones.sh")"
 [[ "$salida" == Sin\ migraciones\ pendientes* ]] || fallo "la segunda corrida aplicó algo"
 echo "OK    segunda corrida: no aplicó nada"

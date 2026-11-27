@@ -6,9 +6,9 @@ Cada empresa diseña sus flujos de costos e ingresos con pasos manuales, automá
 
 ## Estado
 
-Fase 1, cimientos, en curso (aprobada por Andrés el 2026-11-20, bloque por bloque). Hay documentación, esquema con migración y prueba RLS en CI, contrato de API con tipos generados, el esqueleto del monorepositorio y un prototipo de pantallas. En Google Cloud hay red propia, subred privada, cortafuegos e identidad federada sin roles (bloque 3); ningún recurso facturable.
+Fase 1, cimientos, en curso (aprobada por Andrés el 2026-11-20, bloque por bloque). Hay documentación, esquema con migración y prueba RLS en CI, contrato de API con tipos generados, el monorepositorio con la API de infraestructura (`/`, `/salud`, `/version`), la imagen de contenedor, el pipeline de despliegue a `staging` y un prototipo de pantallas. En Google Cloud hay red propia con subredes privadas y cortafuegos, la VM de PostgreSQL con su respaldo cifrado, el depósito de respaldos, el repositorio de imágenes y las cuentas de despliegue con identidad federada; el servicio privado de Cloud Run lo crea el despliegue desde `main`. Los recursos facturables son mínimos (centavos al mes) y el resto cae en el nivel gratuito.
 
-- Repositorio: https://github.com/aab1-website/Gobernanza_Contable.git (privado, organización `aab1-website`; estándar DevSecOps `solo-ci`, modo B0).
+- Repositorio: https://github.com/aab1-website/Gobernanza_Contable.git (privado, organización `aab1-website`; estándar DevSecOps `ci-multicloud`, modo B0).
 - Nube: Google Cloud, región `us-east1`, solo nivel gratuito mientras alcance.
 - Proyecto de Google Cloud: **creado** el 2026-11-20. Identificador `gobernanza-contable`, número `1062033118366`, facturación «My Billing Account 2», presupuesto de alerta de 1 USD. API habilitadas; la red `default` se borró en el bloque 3.
 
@@ -28,15 +28,19 @@ Fase 1, cimientos, en curso (aprobada por Andrés el 2026-11-20, bloque por bloq
 | `api/openapi.yaml` | Contrato OpenAPI 3.1 |
 | `package.json`, `pnpm-workspace.yaml` | Monorepositorio pnpm con las políticas de cadena de suministro (antigüedad mínima de 7 días, sin scripts de instalación) |
 | `packages/contrato/` | Tipos generados desde `api/openapi.yaml`; su prueba falla si divergen del contrato |
-| `packages/motor/`, `packages/paquete-bo/`, `apps/api/`, `apps/web/` | Esqueleto: el contenido llega en el bloque o la fase que indica cada `package.json` |
+| `apps/api/` | API en Fastify para Cloud Run: `/`, `/salud`, `/version`, cabeceras de seguridad, errores `problem+json`, `pg.Pool` y `enTransaccion` (fija `app.empresa_id` y `app.usuario_id`). Variables en `apps/api/.env.example` |
+| `Dockerfile`, `.dockerignore` | Imagen multi-stage de la API (Node 24 fijado por digest, usuario no root con UID 10001, `pnpm deploy`); el contexto es la raíz |
+| `db/pruebas/probar_api_transaccion.sh` | Prueba de integración de `enTransaccion` contra el esquema real con el rol de la API (RLS); la corre el job `prueba-rls` |
+| `packages/motor/`, `packages/paquete-bo/`, `apps/web/` | Esqueleto: el contenido llega en el bloque o la fase que indica cada `package.json` |
 | `prototipo/index.html` | Prototipo autocontenido de las ocho pantallas; referencia funcional del motor |
 | `infra/gcp/crear-proyecto.sh` | Crea el proyecto de Google Cloud sin recursos facturables |
 | `infra/gcp/crear-estado-terraform.sh` | Crea el depósito del estado de Terraform (fuera de Terraform, para que un `destroy` no lo borre) |
 | `infra/gcp/borrar-red-default.sh` | Borra la red `default` si no está en uso |
-| `infra/terraform/base/` | Red propia (doble pila, entrada negada, salida IPv6 solo web, IAP), VM de PostgreSQL con su cuenta de servicio, depósito de respaldos, secreto de la clave de cifrado, registros de auditoría de datos e identidad federada de GitHub con un único rol de lectura. Terraform 1.17 y proveedor `google` fijado; lo aplica Claude con el botón de Andrés, nunca el CI |
-| `infra/vm/` | `arranque.sh` (configura la VM en cada arranque), `gc-respaldo.sh` y `gc-restauracion.sh` (respaldo cifrado diario y prueba de restauración); Terraform los entrega por metadatos |
+| `infra/terraform/base/` | Red propia (doble pila, entrada negada, salida IPv6 solo web, IAP), VM de PostgreSQL con su cuenta de servicio, depósito de respaldos, secreto de la clave de cifrado, registros de auditoría de datos, identidad federada de GitHub (lectura de la vigilancia y despliegue de la API), y en `api.tf` el repositorio de imágenes `apps`, la subred y la regla de cortafuegos de Cloud Run, las cuentas `api-runtime` y `deploy-staging` y el secreto de la contraseña del rol `api`. El servicio de Cloud Run no está en Terraform: lo crea el despliegue. Terraform 1.17 y proveedor `google` fijado; lo aplica Claude con el botón de Andrés, nunca el CI |
+| `infra/vm/` | `arranque.sh` (configura la VM en cada arranque: PostgreSQL en la IP interna, `pg_hba`, rol `api` con su contraseña en Secret Manager y permisos de `app`), `gc-respaldo.sh` y `gc-restauracion.sh` (respaldo cifrado diario y prueba de restauración); Terraform los entrega por metadatos |
 | `db/aplicar_migraciones.sh` | Migrador propio con psql: aplica `db/migrations/` en orden, registra la huella SHA-256 de cada una y rechaza una ya aplicada que cambie |
 | `db/pruebas/probar_migrador.sh` | Prueba del migrador (idempotencia y rechazo de migraciones alteradas); la corre el job `prueba-rls` |
+| `.github/workflows/ci-multicloud.yml` | Pipeline del estándar dirigido por `.devsecops.yml`: calidad, seguridad, imagen firmada, despliegue a `staging` y humo y ZAP autenticados. Sus desvíos locales están marcados «DESVÍO LOCAL» |
 | `.github/workflows/vigilancia-respaldos.yml` | Vigilancia diaria de `estado/` del depósito de respaldos, con aviso en un issue |
 | `Referencia/` | Investigación normativa y por país, en PDF y Markdown |
 
@@ -79,11 +83,11 @@ Sobre un PostgreSQL 16 vacío y desechable (el script crea y borra el rol `app` 
 
 ## Estándar DevSecOps (SeguridadGeneral)
 
-Estándar DevSecOps v2.0 (2026-08-24), aplicado con `bootstrap-repo.sh` v2.5. Stack: `solo-ci` · Proveedor: `ninguno` · Modo: `B0` con `produccion: false` · Estándar local: `/home/andres-alberdi/SeguridadGeneral`
+Estándar DevSecOps v2.0 (2026-08-24), aplicado con `bootstrap-repo.sh` v2.5. Stack: `node` · Proveedor: `cloudrun` (pipeline `ci-multicloud.yml`) · Modo: `B0` con `produccion: false` (un solo proyecto de Google Cloud hace de staging; desvío aprobado, ver `.devsecops.yml`) · Estándar local: `/home/andres-alberdi/SeguridadGeneral`
 
 Esta sección es la política ejecutable del repositorio: lo que está aquí no admite interpretación. Cuando necesite detalle, lea el documento del estándar indicado en «Documentos de referencia» antes de actuar.
 
-Flujo: trabajo en ramas `feat/*`, `fix/*`, `chore/*`, `hotfix/*` → PR hacia `main` (squash) → check `compuerta-pr` (calidad + seguridad estática). Hoy el repositorio **no despliega nada**: no hay staging, producción, tags de release ni identidad federada. El manifiesto `.devsecops.yml` lo declara; cuando la fase 1 agregue componentes desplegables, se vuelve a aplicar el estándar con el stack que corresponda.
+Flujo: trabajo en ramas `feat/*`, `fix/*`, `chore/*`, `hotfix/*` → PR hacia `main` (squash) → check `compuerta-pr` (calidad + seguridad estática). Cada push a `main` construye, firma (cosign sin clave) y publica la imagen y la despliega por digest al servicio privado `api` de `staging`; luego corren la prueba de humo y ZAP con un token de identidad. Los PR no se autentican ni publican nada. No hay producción ni tags de release (`produccion: false`). El manifiesto `.devsecops.yml` declara el componente y el ambiente.
 
 ### Comandos
 
@@ -94,13 +98,15 @@ Flujo: trabajo en ramas `feat/*`, `fix/*`, `chore/*`, `hotfix/*` → PR hacia `m
 | Regenerar tipos del contrato | `pnpm contrato:generar` tras cambiar `api/openapi.yaml`, y confirmar el resultado |
 | Prueba del esquema | `PGHOST=… PGUSER=postgres db/pruebas/verificar_aislamiento.sh` (ver «Cómo ejecutar la prueba del esquema») |
 | Aplicar migraciones | `PGHOST=… PGUSER=… PGDATABASE=gobernanza db/aplicar_migraciones.sh` (idempotente; la prueba es `db/pruebas/probar_migrador.sh`) |
+| Probar la API (unitarias) | `pnpm pruebas` (incluidas con `pnpm verificar`); las de integración con la base: `PGHOST=… PGUSER=postgres db/pruebas/probar_api_transaccion.sh` sobre un PostgreSQL 16 desechable |
+| Construir y probar la imagen | `docker build -t gc-api:prueba .` y `docker run --rm -p 8080:8080 -e APP_ENV=local -e PGSSLMODE=disable -e PGHOST=… -e PGDATABASE=… -e PGUSER=… -e PGPASSWORD=… gc-api:prueba`; luego `curl localhost:8080/`, `/version` y `/salud` |
 | Revisar guiones | `bash -n infra/gcp/crear-proyecto.sh && shellcheck -S warning infra/gcp/crear-proyecto.sh security-local.sh infra/vm/*.sh db/*.sh db/pruebas/*.sh` |
 | Terraform (validar) | `terraform -chdir=infra/terraform/base init -backend=false -lockfile=readonly && terraform -chdir=infra/terraform/base validate` |
 | Terraform (plan y apply) | `terraform -chdir=infra/terraform/base init -backend-config=bucket=gobernanza-contable-tfstate`, luego `plan`; el `apply` solo con autorización de Andrés por botón. Credencial: `GOOGLE_OAUTH_ACCESS_TOKEN` tomado de la sesión de gcloud, sin cambiar su configuración |
 | Seguridad estática local | `./security-local.sh` (informe en `.security-reports/ultimo/resumen.md`) |
 | Validar workflows | `actionlint .github/workflows/*.yml` |
 
-TypeScript queda fijado en 5.9 porque typescript-eslint y openapi-typescript todavía no admiten la versión 7. El stack del estándar sigue en `solo-ci` hasta el primer despliegue (bloque 5 de la fase 1); mientras tanto, los jobs propios `calidad-node`, `prueba-rls` y `calidad-terraform` de `ci-solo-ci.yml` cubren Node, la base y Terraform, y `compuerta-pr` los exige.
+TypeScript queda fijado en 5.9 porque typescript-eslint y openapi-typescript todavía no admiten la versión 7. Desvíos locales del pipeline, marcados «DESVÍO LOCAL» en `ci-multicloud.yml`: la calidad de Node agrega formato y tipos a lo de la plantilla; la imagen se escanea antes de publicarse; el despliegue lleva las opciones de Direct VPC y verifica que el servicio no sea público; no hay producción; Gitleaks va como binario por SHA-256; y los jobs propios `calidad-guiones`, `calidad-terraform` y `prueba-rls` cubren los guiones, Terraform y la base. `compuerta-pr` exige todos, incluido `construir`.
 
 ### Reglas obligatorias antes de dar por terminada cualquier tarea
 

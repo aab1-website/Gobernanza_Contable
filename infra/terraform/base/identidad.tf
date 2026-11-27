@@ -1,10 +1,9 @@
 # Identidad federada de GitHub Actions (estándar SeguridadGeneral,
 # 01-seguridad/02-identidad-federada-oidc.md §1.2). Sin credenciales estáticas.
 #
-# El pool y el proveedor se crearon en el bloque 3 sin roles. El único rol concedido hasta ahora
-# es de lectura sobre estado/ del depósito de respaldos (base_datos.tf, bloque 4), para la
-# vigilancia diaria. Los permisos de despliegue se otorgan en el bloque 5, cuando haya qué
-# desplegar. IAM y STS no tienen costo.
+# El pool y el proveedor se crearon en el bloque 3 sin roles. Roles concedidos: lectura de estado/
+# del depósito de respaldos para la vigilancia diaria (base_datos.tf, bloque 4) y la cuenta
+# deploy-staging para desplegar la API (api.tf, bloque 5). IAM y STS no tienen costo.
 
 resource "google_project_service" "sts" {
   service            = "sts.googleapis.com"
@@ -36,11 +35,13 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   }
 
   # Regla de oro del estándar (02-identidad-federada-oidc.md §0.3): dueño, repositorio y
-  # contexto. Dueño y repositorio por sus IDs numéricos; contexto, solo la rama main (el bloque 5
-  # la amplía si su despliegue lo necesita). El `sub` se acepta en sus dos formatos (§0.2): el
-  # clásico va primero porque es el que reconoce Checkov (CKV_GCP_125); este repositorio, creado
-  # el 2026-11-20, emite el inmutable (dueño@ID/repositorio@ID).
-  attribute_condition = "assertion.repository_owner_id == '${var.github_organizacion_id}' && assertion.repository_id == '${var.github_repositorio_id}' && (assertion.sub == 'repo:${var.github_organizacion}/${var.github_repositorio}:${var.github_contexto}' || assertion.sub == 'repo:${var.github_organizacion}@${var.github_organizacion_id}/${var.github_repositorio}@${var.github_repositorio_id}:${var.github_contexto}')"
+  # contexto. Dueño y repositorio por sus IDs numéricos; contexto, solo la rama main y el
+  # Environment staging (el bloque 5 agregó este último para el job de despliegue; en GitHub el
+  # Environment solo admite despliegues desde main). El `sub` se acepta en sus dos formatos
+  # (§0.2): el clásico va primero porque es el que reconoce Checkov (CKV_GCP_125); este
+  # repositorio, creado el 2026-11-20, emite el inmutable (dueño@ID/repositorio@ID). Son 4 `sub`
+  # exactos, sin comodines, y además `assertion.ref` debe ser la rama main: un pull request (`refs/pull/...`) o cualquier otra rama no entra, ni siquiera con un Environment que admitiera su rama.
+  attribute_condition = "assertion.repository_owner_id == '${var.github_organizacion_id}' && assertion.repository_id == '${var.github_repositorio_id}' && assertion.ref == 'refs/heads/main' && (assertion.sub == 'repo:${var.github_organizacion}/${var.github_repositorio}:${var.github_contexto}' || assertion.sub == 'repo:${var.github_organizacion}/${var.github_repositorio}:${var.github_contexto_staging}' || assertion.sub == 'repo:${var.github_organizacion}@${var.github_organizacion_id}/${var.github_repositorio}@${var.github_repositorio_id}:${var.github_contexto}' || assertion.sub == 'repo:${var.github_organizacion}@${var.github_organizacion_id}/${var.github_repositorio}@${var.github_repositorio_id}:${var.github_contexto_staging}')"
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"

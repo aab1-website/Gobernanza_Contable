@@ -81,6 +81,23 @@ updates:
       terraform-minor-patch:
         update-types: [minor, patch]
 
+  # ---- Docker (imagen base del Dockerfile; bloque 5) ----------------------------
+  # Propone los nuevos digests de node:24-bookworm-slim, copiado de
+  # SeguridadGeneral/02-pipelines/config/dependabot.yml.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/La_Paz
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    labels: [dependencias, docker, seguridad]
+    commit-message:
+      prefix: "chore(docker)"
+
   # npm (pnpm): agregado al crear el monorepositorio (fase 1, bloque 1), copiado de
   # SeguridadGeneral/02-pipelines/config/dependabot.yml.
   - package-ecosystem: npm
