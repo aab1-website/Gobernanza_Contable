@@ -75,6 +75,16 @@ CREATE TABLE IF NOT EXISTS public.esquema_migraciones (
   aplicada_en timestamptz NOT NULL DEFAULT now()
 );
 REVOKE ALL ON public.esquema_migraciones FROM PUBLIC;
+-- La tabla de huellas no es de la aplicación: el rol «app» (el de la API) no puede leerla ni
+-- alterarla, aunque ALTER DEFAULT PRIVILEGES le conceda las tablas nuevas del esquema. Se revoca en
+-- la misma transacción que la crea, sin ventana en la que «app» tenga acceso.
+DO \$\$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app') THEN
+    REVOKE ALL ON public.esquema_migraciones FROM app;
+  END IF;
+END
+\$\$;
 SQL
 
 # --- Primera pasada: nada aplicado puede haber cambiado ni faltar ---------------------------------

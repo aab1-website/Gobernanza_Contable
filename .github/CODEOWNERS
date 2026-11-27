@@ -23,6 +23,10 @@
 /.pre-commit-config.yaml            @AndresAlberdi @segurolotengopy
 /.devsecops.yml                     @AndresAlberdi @segurolotengopy
 
+# Infraestructura como código y contenedores (bloque 5)
+/Dockerfile                         @AndresAlberdi @segurolotengopy
+/infra/                             @AndresAlberdi @segurolotengopy
+
 # Dependencias (revisar cambios de lockfile en PRs no generados por Dependabot)
 /package.json                       @AndresAlberdi @segurolotengopy
 /package-lock.json                  @AndresAlberdi @segurolotengopy

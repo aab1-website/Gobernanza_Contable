@@ -174,6 +174,11 @@ resource "google_project_iam_audit_config" "secretos" {
   audit_log_config {
     log_type = "DATA_READ"
   }
+
+  # Quién agrega versiones: la VM (versión 1 de cada secreto) y nadie más (GCP-0079).
+  audit_log_config {
+    log_type = "DATA_WRITE"
+  }
 }
 
 # --- Clave de cifrado de los respaldos ---------------------------------------------------------
@@ -215,6 +220,17 @@ resource "google_secret_manager_secret_iam_member" "postgres_versiones" {
 
 # --- VM ----------------------------------------------------------------------------------------
 
+# Reserva la IP interna que la VM ya tiene (10.10.0.3), sin recrearla: la dirección pasa de
+# efímera a reservada y `network_ip` de la VM no cambia, así que no hay reemplazo.
+resource "google_compute_address" "postgres_interna" {
+  name         = "gc-postgres-1-interna"
+  description  = "IP interna de la VM de PostgreSQL (PGHOST de la API)"
+  region       = var.region
+  address_type = "INTERNAL"
+  subnetwork   = google_compute_subnetwork.privada.id
+  address      = var.ip_postgres
+}
+
 resource "google_compute_instance" "postgres" {
   name                = "gc-postgres-1"
   description         = "PostgreSQL 16 de Gobernanza Contable (sin IPv4 pública; IPv6 solo de salida)"
@@ -234,6 +250,10 @@ resource "google_compute_instance" "postgres" {
   network_interface {
     subnetwork = google_compute_subnetwork.privada.id
     stack_type = "IPV4_IPV6"
+
+    # IP interna reservada (la que ya tiene la VM): Cloud Run y el workflow la usan como PGHOST y
+    # no debe cambiar si la VM se detiene o se recrea.
+    network_ip = google_compute_address.postgres_interna.address
 
     # Sin access_config: la VM no tiene IPv4 pública.
     ipv6_access_config {
@@ -262,6 +282,8 @@ resource "google_compute_instance" "postgres" {
     gc-deposito            = google_storage_bucket.respaldos.name
     gc-secreto             = google_secret_manager_secret.clave_respaldo.secret_id
     gc-proyecto            = var.proyecto
+    gc-secreto-api         = google_secret_manager_secret.clave_api.secret_id
+    gc-rango-run           = var.rango_subred_run
   }
 
   # La familia de imágenes avanza sola: sin esto cada imagen nueva reemplazaría la VM. Las
@@ -279,5 +301,7 @@ resource "google_compute_instance" "postgres" {
     google_compute_firewall.permitir_salida_v6_web,
     google_secret_manager_secret_iam_member.postgres_acceso,
     google_secret_manager_secret_iam_member.postgres_versiones,
+    google_secret_manager_secret_iam_member.postgres_acceso_api,
+    google_secret_manager_secret_iam_member.postgres_versiones_api,
   ]
 }

@@ -1,0 +1,121 @@
+import pg from 'pg';
+import type { Configuracion } from './config.js';
+
+// Máximo de conexiones por instancia: con 2 instancias de Cloud Run como máximo son 8 por revisión
+// y, con 2 revisiones a la vez durante un despliegue, 16; el rol `api` tiene CONNECTION LIMIT 20 en
+// la VM (infra/vm/arranque.sh) y PostgreSQL max_connections = 30.
+const MAXIMO_CONEXIONES = 4;
+const LIMITE_SONDA_MS = 2000;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type Transaccion = pg.PoolClient;
+
+export interface BaseDatos {
+  /** `SELECT 1` con tiempo límite de 2 s; rechaza si la base no contesta. */
+  sonda(): Promise<void>;
+  /**
+   * Ejecuta `fn` en una transacción con `app.empresa_id` y `app.usuario_id` fijados solo para
+   * esa transacción (`set_config(..., true)`), de modo que la seguridad a nivel de fila
+   * (db/schema.sql) aísle los datos de la empresa. Confirma si `fn` termina y revierte si falla.
+   */
+  enTransaccion<T>(
+    empresaId: string,
+    usuarioId: string,
+    fn: (cliente: Transaccion) => Promise<T>,
+  ): Promise<T>;
+  cerrar(): Promise<void>;
+}
+
+export interface OpcionesBaseDatos {
+  /** Recibe los errores de conexiones inactivas; sin él, pg terminaría el proceso. */
+  alError?: (error: Error) => void;
+  /** Tope de conexiones del pool; por defecto 4 (las pruebas usan 1 para reutilizar siempre la misma). */
+  maximoConexiones?: number;
+}
+
+export function crearBaseDatos(config: Configuracion, opciones: OpcionesBaseDatos = {}): BaseDatos {
+  const bd = config.baseDatos;
+  const pool = new pg.Pool({
+    host: bd.host,
+    port: bd.puerto,
+    database: bd.base,
+    user: bd.usuario,
+    password: bd.contrasena,
+    max: opciones.maximoConexiones ?? MAXIMO_CONEXIONES,
+    connectionTimeoutMillis: LIMITE_SONDA_MS,
+    idleTimeoutMillis: 30_000,
+    // Tope en el servidor para que una consulta colgada no retenga una conexión del pool.
+    statement_timeout: 10_000,
+    // sslmode=require: cifra el canal pero no verifica el certificado (la VM usa el
+    // autofirmado «snakeoil»). Decisión vigente hasta la fase 7, cuando Cloud SQL permita
+    // verificación completa con CA propia (docs/05-gcp-nivel-gratuito.md).
+    ssl: bd.tls ? { rejectUnauthorized: false } : false,
+    // SCRAM-SHA-256-PLUS: ata la autenticación al canal TLS cuando el servidor lo ofrece (la
+    // VM, con PostgreSQL 16 y TLS). No sustituye a la verificación del certificado (fase 7),
+    // pero impide reenviar la autenticación a otro servidor que intermedie el canal.
+    enableChannelBinding: bd.tls,
+  });
+  pool.on('error', (error) => opciones.alError?.(error));
+
+  return {
+    async sonda() {
+      let temporizador: NodeJS.Timeout | undefined;
+      const limite = new Promise<never>((_, rechazar) => {
+        temporizador = setTimeout(
+          () => rechazar(new Error('la sonda superó el tiempo límite')),
+          LIMITE_SONDA_MS,
+        );
+      });
+      try {
+        await Promise.race([pool.query('SELECT 1'), limite]);
+      } finally {
+        clearTimeout(temporizador);
+      }
+    },
+
+    async enTransaccion(empresaId, usuarioId, fn) {
+      if (!UUID.test(empresaId) || !UUID.test(usuarioId)) {
+        throw new TypeError('empresaId y usuarioId deben ser UUID');
+      }
+      const cliente = await pool.connect();
+      let descartar = false;
+      try {
+        await cliente.query('BEGIN');
+        // `app.rol_plataforma` se fija vacío en cada transacción: una conexión del pool nunca
+        // hereda el rol de administración de la plataforma (db/schema.sql: es_admin_plataforma)
+        // de un SET de sesión hecho por una llamada anterior.
+        await cliente.query(
+          "SELECT set_config('app.empresa_id', $1, true), set_config('app.usuario_id', $2, true), set_config('app.rol_plataforma', '', true)",
+          [empresaId, usuarioId],
+        );
+        const resultado = await fn(cliente);
+        await cliente.query('COMMIT');
+        return resultado;
+      } catch (error) {
+        try {
+          await cliente.query('ROLLBACK');
+        } catch {
+          // La conexión quedó inservible: se descarta del pool en vez de reutilizarla.
+          descartar = true;
+        }
+        throw error;
+      } finally {
+        if (!descartar) {
+          try {
+            // Borra todo parámetro de sesión que `fn` haya fijado (SET sin LOCAL, SET ROLE...)
+            // antes de devolver la conexión al pool.
+            await cliente.query('RESET ALL');
+          } catch {
+            descartar = true;
+          }
+        }
+        cliente.release(descartar ? true : undefined);
+      }
+    },
+
+    async cerrar() {
+      await pool.end();
+    },
+  };
+}

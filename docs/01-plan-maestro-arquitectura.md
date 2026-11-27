@@ -126,10 +126,10 @@ Estas reglas ya están probadas. `db/pruebas/aislamiento_y_parametros.sql` ejecu
 
 Google Cloud, región `us-east1`, solo con nivel gratuito mientras alcance. El detalle de servicios, límites y sustituciones está en `05-gcp-nivel-gratuito.md`.
 
-- **API:** una imagen Docker en Cloud Run, con escala a cero.
+- **API:** una imagen Docker en Cloud Run, con escala a cero. Desde el bloque 5 de la fase 1 corre como servicio privado `api` (Node 24, Fastify), con una imagen por digest firmada con cosign, salida directa a la VPC hacia la VM y un despliegue automático a `staging` en cada push a `main`; un solo proyecto de Google Cloud hace de staging hasta la fase 7 (docs/05).
 - **Base de datos:** PostgreSQL 16 en una VM e2-micro. Cloud SQL no tiene nivel gratuito permanente; es lo primero que se pagará cuando haya datos reales de una empresa.
 - **Cliente y evidencias:** Cloud Storage en la misma región.
-- **Canalización:** compilar → pruebas unitarias y de contrato → prueba de aislamiento RLS → análisis de seguridad → imagen a Artifact Registry → migraciones → despliegue de una revisión nueva en Cloud Run → verificación de salud → traslado del tráfico.
+- **Canalización (push a `main`):** compilar → pruebas con cobertura mínima y de contrato → prueba de aislamiento RLS → análisis de seguridad → imagen compilada, escaneada (Trivy) y con SBOM → publicación en Artifact Registry y firma con cosign → verificación de la firma → despliegue de una revisión nueva en Cloud Run (toma el 100 % del tráfico, sin traslado gradual) → prueba de humo y ZAP con token de identidad, que incluye la verificación de salud. Las migraciones son manuales por IAP, con autorización, y no forman parte del pipeline; la revisión anterior queda disponible para volver atrás.
 - **Sin tiempo de inactividad en la API:** revisiones de Cloud Run y migraciones en dos pasos (expandir, luego contraer). La base en una sola VM sí tiene ventanas de mantenimiento.
 - **Entornos:** un solo proyecto de Google Cloud al inicio. Desarrollo y pruebas corren en local con contenedores; separar entornos en la nube duplicaría recursos fuera del nivel gratuito.
 - **Infraestructura como código:** Terraform, con el estado en un depósito de Cloud Storage.

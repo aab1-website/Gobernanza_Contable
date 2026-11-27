@@ -68,7 +68,7 @@ Fuentes, consultadas el 2026-11-23: cloud.google.com/iam/pricing, cloud.google.c
 | PostgreSQL gestionado (Cloud SQL) | Sin nivel gratuito permanente; solo prueba de 30 días | PostgreSQL en la VM e2-micro | Respaldos, parches y disponibilidad quedan a cargo propio |
 | Redis gestionado (Memorystore) | No figura en el nivel gratuito | Caché en memoria del proceso y límites de tasa en una tabla de PostgreSQL | Suficiente con una sola instancia de la API |
 | Balanceador y Cloud Armor | De pago | Dominio y TLS propios de Cloud Run; límites de tasa en la aplicación | Sin WAF gestionado |
-| Conector de VPC sin servidor | De pago | Salida directa de Cloud Run a la VPC | Por confirmar que no genera cargo |
+| Conector de VPC sin servidor | De pago | Salida directa de Cloud Run a la VPC (Direct VPC egress, sin conector) | Resuelta (2026-11-26): el tráfico a recursos de la misma región no se cobra; solo se cobran los conectores, que no se usan |
 | IP externa de la VM | La página del nivel gratuito no la menciona | Resuelta (2026-11-25): sin IPv4 pública; IPv6 externa solo de salida, sin cargo (cloud.google.com/vpc/network-pricing) | Las actualizaciones de seguridad se instalan por IPv6; las reglas niegan toda entrada y la administración va por el túnel de IAP |
 
 ## Recursos de la fase 1, bloque 4
@@ -97,6 +97,55 @@ Seguridad y operación de la VM (bloque 4):
 - **Riesgo aceptado:** si la vigilancia de GitHub deja de correr, la única señal es que falte su comentario semanal de los lunes en el issue `vigilancia-respaldos`.
 
 Alternativas descartadas por costo: Cloud NAT ≈ 4,7 USD (1,02 de pasarela, 3,65 de IP y 0,045 por GiB), Cloud KMS 0,06 USD por clave y Cloud Scheduler (su gratuito de 3 trabajos ya está usado en la cuenta; por eso los respaldos usan temporizadores de la VM).
+
+## Recursos de la fase 1, bloque 5
+
+API en Cloud Run con despliegue automático. Plan aprobado por Andrés el 2026-11-26. Fuentes consultadas el 2026-11-26 (cloud.google.com/run/pricing, cloud.google.com/artifact-registry/pricing, cloud.google.com/secret-manager/pricing).
+
+**Un solo proyecto hace de staging.** `gobernanza-contable` es el ambiente `staging` (`produccion: false`, modo B0 permanente) hasta la fase 7. Es un desvío del estándar, que pide un proyecto por ambiente: un segundo proyecto no sería gratuito porque la VM e2-micro gratuita es una por cuenta de facturación. Al abrir la producción real (Cloud SQL y la primera empresa) habrá un proyecto propio y el paso al modo B (licencias) o a repositorio público, porque B0 se limita a 30 días.
+
+| Pieza | Costo mensual | Fuente |
+| --- | --- | --- |
+| Cloud Run (solicitudes, CPU y memoria) | ≈ 0 USD. Gratuito: 2 millones de solicitudes y 180.000 vCPU-s, **sumados por cuenta de facturación** (novutienda-stg ya tiene 14 servicios en la misma cuenta). Escala a cero | cloud.google.com/run/pricing |
+| Salida a la VPC hacia la VM (Direct VPC egress) | 0 USD: el tráfico a recursos de la misma región no se cobra; solo se cobran los conectores, que no se usan | cloud.google.com/run/pricing |
+| Artifact Registry, 6 versiones (3 publicaciones: la imagen y su firma; unos 0,15 GB por imagen) | ≈ 0,05 USD (0,10 USD por GB al mes; el gratuito de la cuenta, 0,5 GB, ya está agotado) | cloud.google.com/artifact-registry/pricing |
+| Secret Manager, contraseña del rol `api` | ≈ 0,06 USD (el gratuito de la cuenta ya está agotado) | cloud.google.com/secret-manager/pricing |
+| GitHub Environments y Actions | 0 USD (plan Team, repositorio privado) | docs.github.com/billing |
+| **Total esperado** | **≈ 0,11 USD** | El presupuesto de 1 USD sigue avisando |
+
+No se habilita `containerscanning.googleapis.com`: el escaneo de Artifact Analysis es de pago; la imagen se escanea con Trivy en el CI.
+
+Lo que crea `infra/terraform/base/api.tf`: el repositorio de imágenes `apps` (etiquetas inmutables; conserva las 6 versiones más recientes, y cada publicación crea 2: la imagen y su firma), la subred `gc-us-east1-run` (`10.10.1.0/26`, IPv4, acceso privado a las API de Google), la regla `gc-permitir-run-postgres` (tcp 5432 desde esa subred hacia la VM), las cuentas `api-runtime`, `deploy-staging` y `dast-staging`, el secreto `gc-clave-api` (sin versión: la crea la VM) y la identidad federada de las cuentas de despliegue y del DAST. En `base_datos.tf`, la IP interna de la VM (`10.10.0.3`) pasa a ser una dirección reservada (`gc-postgres-1-interna`) para que `PGHOST` no cambie; la VM no se recrea. El servicio de Cloud Run lo crea el despliegue, no Terraform.
+
+Seguridad del bloque:
+
+- **Servicio privado.** Sin invocación pública hasta el bloque 6 (identidad): el despliegue no usa `--no-allow-unauthenticated` (sobre un servicio existente gcloud pide `setIamPolicy`, que `run.developer` no tiene; un servicio nuevo nace privado) y un paso lee la política IAM y falla si incluye `allUsers` o `allAuthenticatedUsers`. La prueba de humo comprueba además que una petición sin token recibe 401 o 403, y obtiene su id_token de `dast-staging`, que tiene `run.invoker` solo sobre el servicio `api` (condición sobre el nombre del recurso) y ningún otro permiso.
+- **`deploy-staging`:** `run.developer` (no `run.admin`: el despliegue no toca IAM; incluye `run.services.getIamPolicy`, solo lectura), `artifactregistry.writer` solo sobre `apps` y `iam.serviceAccountUser` solo sobre `api-runtime`. Direct VPC egress en el mismo proyecto no exige más: la documentación de Cloud Run (consultada el 2026-11-27) pide a quien despliega solo `run.developer` e `iam.serviceAccountUser`, y el agente de servicio de Cloud Run ya trae `roles/run.serviceAgent` con los permisos de red.
+- **Identidad federada:** la condición del proveedor exige `assertion.ref == 'refs/heads/main'` y admite exactamente 4 `sub`: `main` y `environment:staging`, cada uno en formato clásico e inmutable. El Environment `staging` de GitHub solo admite despliegues desde `main` y se crea antes de aplicar la ampliación. Un pull request no se autentica. `deploy-staging` solo la asumen esos 4 `sub`; `dast-staging`, solo los 2 de `main`.
+- **Riesgo aceptado:** las variantes `ref:refs/heads/main` de `deploy-staging` sirven a cualquier workflow futuro en `main` con `id-token: write`, no solo a los jobs de construcción. Lo mitiga la protección de `main` (todo cambio pasa por un PR con `compuerta-pr`) y se revisa cada vez que se agregue un workflow.
+- **Base de datos:** PostgreSQL escucha también en la IP interna (arranca después de `network-online.target` y el guion comprueba con `ss` que escucha en `<IP>:5432`, y reinicia si no); `pg_hba` solo admite `hostssl gobernanza api 10.10.1.0/26`, TLS 1.2 como mínimo y registro de cada conexión y desconexión. El rol `api` no es superusuario, no salta la seguridad a nivel de fila, es miembro de `app` y tiene tope de 20 conexiones (2 revisiones a la vez × 2 instancias × 4 conexiones = 16; `max_connections` es 30). Su contraseña la genera la VM y es la versión 1 de `gc-clave-api`; nunca pasa por Terraform ni por argumentos. El pool usa SCRAM con vinculación de canal y cada transacción de la API fija `app.empresa_id`, `app.usuario_id` y `app.rol_plataforma` (vacío) y ejecuta `RESET ALL` antes de devolver la conexión.
+- **Imagen y construcción:** se compila con `load`, se escanea con Trivy y se le saca el SBOM antes de publicarla; se publica esa misma imagen con la etiqueta `SHA-INTENTO` (así repetir la ejecución no choca con las etiquetas inmutables) y se despliega por digest tras `cosign verify` con la identidad exacta del workflow en `main`. Un PR compila y escanea sin autenticarse ni publicar, y `compuerta-pr` exige `construir`. La calidad de Node exige cobertura mínima de 70 % con vitest.
+- **TLS hacia la base: `sslmode=require`.** Cifra, pero no verifica el certificado autofirmado de la VM. Decisión vigente hasta la fase 7, cuando Cloud SQL permita verificación completa con CA propia.
+- **Firma de la imagen:** cosign sin clave (Rekor, el registro público de transparencia, mostrará el nombre del repositorio, el workflow y el commit; ni el código ni la imagen se publican).
+- **Diferidos:** PgBouncer (el pool en proceso y el tope de instancias bastan), Binary Authorization (exige KMS) y el trabajo de Cloud Run para las migraciones, que siguen manuales por IAP.
+- **Reglas de nombres:** `/healthz` no se usa porque Cloud Run reserva en `*.run.app` las rutas que terminan en «z»; la salud es `/salud`.
+
+Variables y secretos de GitHub (valores en el archivo de preparación del bloque; nada con valores reales en el repositorio):
+
+| Nombre | Tipo | Valor |
+| --- | --- | --- |
+| `GCP_WIF_PROVIDER` | Secreto | Salida `wif_provider` de Terraform |
+| `GCP_SA_DEPLOY_STAGING` | Secreto | Salida `cuenta_servicio_deploy_staging` |
+| `GCP_SA_DAST_STAGING` | Secreto | Salida `cuenta_servicio_dast_staging` |
+| `GCP_REGION` | Variable | `us-east1` |
+| `ARTIFACT_REGISTRY_REPO` | Variable | `apps` |
+| `CLOUD_RUN_SA_STAGING` | Variable | Salida `cuenta_servicio_api_runtime` |
+| `CLOUD_RUN_SECRETS` | Variable | `PGPASSWORD=gc-clave-api:1` |
+| `CLOUD_RUN_MAX_INSTANCES` | Variable | `2` |
+| `PGHOST_STAGING` | Variable | Salida `ip_interna_postgres` |
+| `HEALTH_PATH` | Variable | `/salud` |
+| `NODE_VERSION` | Variable | `24` |
+| Environment `staging` | Entorno | Solo despliegues desde `main` |
 
 ## Límites prácticos de la base en e2-micro
 

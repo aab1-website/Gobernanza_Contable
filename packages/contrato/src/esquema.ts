@@ -4,6 +4,66 @@
  */
 
 export interface paths {
+    "/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Responde 200 si el servicio está en marcha
+         * @description Sin token de la aplicación; Cloud Run exige IAM (id_token con run.invoker) hasta el bloque 6.
+         */
+        get: operations["obtenerRaiz"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/salud": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Comprueba el proceso y la conexión a la base de datos (SELECT 1, tiempo límite de 2 s)
+         * @description Sin token de la aplicación; Cloud Run exige IAM (id_token con run.invoker) hasta el bloque 6.
+         */
+        get: operations["comprobarSalud"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Versión desplegada, ambiente y commit
+         * @description Sin token de la aplicación; Cloud Run exige IAM (id_token con run.invoker) hasta el bloque 6.
+         */
+        get: operations["obtenerVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/empresas": {
         parameters: {
             query?: never;
@@ -288,6 +348,20 @@ export interface components {
         };
         /** @enum {string} */
         Familia: "costo" | "ingreso";
+        Raiz: {
+            servicio: string;
+            estado: string;
+        };
+        Salud: {
+            estado: string;
+            baseDatos: string;
+        };
+        VersionServicio: {
+            version: string;
+            /** @enum {string} */
+            ambiente: "local" | "test" | "staging" | "production";
+            commit: string;
+        };
         Problema: {
             type?: string;
             title: string;
@@ -445,6 +519,75 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    obtenerRaiz: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Servicio activo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Raiz"];
+                };
+            };
+        };
+    };
+    comprobarSalud: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El proceso y la base responden */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Salud"];
+                };
+            };
+            /** @description La base de datos no responde */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    obtenerVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Versión */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionServicio"];
+                };
+            };
+        };
+    };
     listarMisEmpresas: {
         parameters: {
             query?: never;

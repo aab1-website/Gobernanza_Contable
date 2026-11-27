@@ -46,6 +46,7 @@
           "ruta": { "type": "string", "description": "Directorio relativo del componente (./ para la raíz)." },
           "stack": { "type": "string", "enum": ["node", "python", "docker", "terraform", "static"] },
           "proveedor": { "type": "string", "enum": ["firebase", "cloudrun", "ecs", "oci", "ninguno"] },
+          "acceso": { "type": "string", "enum": ["publico", "iam"], "default": "publico", "description": "iam = Cloud Run con --no-allow-unauthenticated (CR-03); humo, ZAP y canary usan un ID token de Google." },
           "ambientes": {
             "type": "object",
             "additionalProperties": false,
@@ -91,6 +92,54 @@
           }
         }
       }
+    },
+    "monitoreo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revisado", "monitores"],
+      "description": "Inventario de monitoreo externo (anexo 16, MO-10). Opcional; sin claves ni secretos.",
+      "properties": {
+        "revisado": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Fecha de la última revisión de los límites gratuitos (trimestral)." },
+        "ambientes_terceros": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["staging"] },
+          "description": "Ambientes no productivos que usan terceros: rigen las condiciones de producción (MO-06)."
+        },
+        "monitores": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["nombre", "proveedor", "tipo", "ambiente", "intervalo_min"],
+            "properties": {
+              "nombre": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,60}$", "description": "<proyecto>-<ambiente>-salud (MO-04)." },
+              "proveedor": { "type": "string", "enum": ["uptimerobot", "betterstack", "healthchecks", "github-actions"] },
+              "tipo": { "type": "string", "enum": ["disponibilidad", "latido", "sonda-seguridad"] },
+              "componente": { "type": "string", "description": "Debe nombrar un componentes[].nombre declarado." },
+              "ambiente": { "type": "string", "enum": ["staging", "production"] },
+              "ruta": { "type": "string", "pattern": "^/[A-Za-z0-9._~/-]*$", "description": "Ruta pública de salud, sin parámetros ni credenciales (MO-03)." },
+              "intervalo_min": { "type": "integer", "minimum": 1, "maximum": 1440 },
+              "gracia_min": { "type": "integer", "minimum": 1, "maximum": 2880, "description": "Gracia del latido, para registrar la configuración real." }
+            },
+            "allOf": [
+              {
+                "if": { "properties": { "tipo": { "const": "disponibilidad" } }, "required": ["tipo"] },
+                "then": { "required": ["ruta"], "properties": { "proveedor": { "enum": ["uptimerobot", "betterstack"] } } }
+              },
+              {
+                "if": { "properties": { "tipo": { "const": "latido" } }, "required": ["tipo"] },
+                "then": { "properties": { "proveedor": { "enum": ["healthchecks", "betterstack"] } } }
+              },
+              {
+                "if": { "properties": { "tipo": { "const": "sonda-seguridad" } }, "required": ["tipo"] },
+                "then": { "required": ["ruta"], "properties": { "proveedor": { "const": "github-actions" } } }
+              }
+            ]
+          }
+        }
+      }
     }
   },
   "$defs": {
@@ -101,6 +150,7 @@
       "properties": {
         "proyecto": { "type": "string", "description": "GCP project ID, alias de cuenta AWS o nombre del compartment OCI." },
         "url": { "type": "string", "pattern": "^https://", "description": "URL pública del ambiente; la usan el health check y el DAST." },
+        "audiencia": { "type": "string", "minLength": 1, "description": "Audiencia del ID token con acceso: iam cuando la URL es un dominio propio (por defecto, la URL). Debe ser la URL run.app o una audiencia personalizada del servicio (--add-custom-audiences)." },
         "servicio": { "type": "string", "description": "Nombre del servicio Cloud Run o ECS." },
         "region": { "type": "string" },
         "repositorio": { "type": "string", "description": "Repositorio de imágenes (Artifact Registry o ECR)." },
