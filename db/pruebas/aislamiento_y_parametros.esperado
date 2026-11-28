@@ -16,3 +16,16 @@ T15 empresa 2 ve parametros propios de empresa 1 (esperado 0): 0
 L49: ERROR:  La bitácora de acciones es de solo inserción
 L51: ERROR:  La bitácora de acciones es de solo inserción
 T18 acciones intactas (esperado 1, ok): 1 ok
+T19 app resuelve un sub activo sin contexto (esperado aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa): aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+T20 un sub inactivo no se resuelve (esperado NULL): NULL
+T21 un sub inexistente no se resuelve (esperado NULL): NULL
+T22 sin contexto app no ve ninguna fila de usuario (esperado 0): 0
+T23 PUBLIC puede ejecutar usuario_por_sub (esperado false): false
+L67: ERROR:  permission denied for function usuario_por_sub
+T25 sin empresa activa app ve solo sus membresias (esperado 2): 2
+DELETE 0
+L81: ERROR:  new row violates row-level security policy for table "membresia"
+T29 las membresias propias siguen intactas (esperado 2): 2
+T30 con la empresa 2 activa se ven sus membresias y las propias (esperado 3): 3
+UPDATE 1
+L90: ERROR:  new row violates row-level security policy for table "membresia"

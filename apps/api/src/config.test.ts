@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cargarConfiguracion } from './config.js';
 
 const base = {
+  IDP_PROYECTO: 'gobernanza-contable',
   PGHOST: 'localhost',
   PGDATABASE: 'gobernanza',
   PGUSER: 'api',
@@ -31,10 +32,23 @@ describe('cargarConfiguracion', () => {
     expect(mensaje).not.toContain('no-numero');
   });
 
-  it('falta la contraseña: error sin valores', () => {
-    expect(() => cargarConfiguracion({ PGHOST: 'x', PGDATABASE: 'y', PGUSER: 'z' })).toThrow(
-      /PGPASSWORD/,
+  it('exige IDP_PROYECTO con formato de proyecto de Google Cloud y lo expone', () => {
+    expect(cargarConfiguracion(base).idpProyecto).toBe('gobernanza-contable');
+    expect(() => cargarConfiguracion({ ...base, IDP_PROYECTO: undefined })).toThrow(/IDP_PROYECTO/);
+    expect(() => cargarConfiguracion({ ...base, IDP_PROYECTO: 'Mal Proyecto/..' })).toThrow(
+      /IDP_PROYECTO/,
     );
+  });
+
+  it('falta la contraseña: error sin valores', () => {
+    expect(() =>
+      cargarConfiguracion({
+        IDP_PROYECTO: 'gobernanza-contable',
+        PGHOST: 'x',
+        PGDATABASE: 'y',
+        PGUSER: 'z',
+      }),
+    ).toThrow(/PGPASSWORD/);
   });
 
   it('permite desactivar TLS solo en local y en pruebas', () => {

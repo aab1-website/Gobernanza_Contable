@@ -1,6 +1,7 @@
 import { construirApp } from './app.js';
 import { crearBaseDatos } from './base-datos.js';
 import { cargarConfiguracion } from './config.js';
+import { crearVerificador } from './identidad.js';
 
 // Punto de entrada del contenedor: node dist/servidor.js
 
@@ -19,7 +20,11 @@ const registro: { error: (obj: unknown, mensaje: string) => void } = { error: ()
 const baseDatos = crearBaseDatos(config, {
   alError: (error) => registro.error({ err: error }, 'error en una conexión inactiva de la base'),
 });
-const app = construirApp({ config, baseDatos });
+const app = construirApp({
+  config,
+  baseDatos,
+  verificador: crearVerificador({ proyecto: config.idpProyecto }),
+});
 registro.error = (obj, mensaje) => app.log.error(obj, mensaje);
 
 let cerrando = false;

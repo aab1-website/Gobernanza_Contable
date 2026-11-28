@@ -137,7 +137,7 @@ Google Cloud, región `us-east1`, solo con nivel gratuito mientras alcance. El d
 ### 4.6 Alta seguridad
 
 - **Modelo de confianza cero:** toda petición se autentica y autoriza; ninguna red interna se considera confiable.
-- **Identidad:** OIDC con un proveedor externo; tokens de acceso de vida corta y rotación de tokens de refresco. Autenticación reforzada para aprobar.
+- **Identidad:** Identity Platform; tokens de ID de una hora verificados en la API (RS256, emisor y audiencia exactos, proveedores permitidos) y la persona activa resuelta en la base en cada petición, de modo que desactivarla corta el acceso sin esperar al vencimiento del token. Alta solo por invitación. Autenticación reforzada para aprobar: TOTP habilitado desde el bloque 6 y exigido cuando existan las aprobaciones (fases 2 y 3).
 - **Autorización en tres capas:** rol exigido por el paso, segregación de funciones (quien solicita no aprueba) y RLS como última barrera.
 - **Cifrado:** TLS 1.3 en tránsito; cifrado en reposo en base de datos y almacén de evidencias; secretos en un gestor de secretos.
 - **OWASP Top 10:** consultas parametrizadas, validación de esquema en toda entrada, cabeceras de seguridad y política de contenido estricta, registro de eventos de seguridad, análisis de dependencias.
@@ -235,7 +235,7 @@ Las entradas marcadas «al aprobar» no existen todavía.
 | Gestor de paquetes | pnpm con monorepositorio | — |
 | Canalización | GitHub Actions con Cloud Build | — |
 | Infraestructura | Terraform | — |
-| Identidad | Identity Platform o Firebase Authentication | — |
+| Identidad | Identity Platform (decidido el 2026-11-27): correo y contraseña e inicio con Google, alta por invitación, TOTP | Más de 50.000 personas activas al mes |
 
 ## 8. Qué requiere su aprobación
 
@@ -243,7 +243,7 @@ Nube y región ya están definidas: Google Cloud, `us-east1`. Quedan cuatro punt
 
 1. **Crear el proyecto de Google Cloud.** Requiere sus credenciales; el guion está listo en `infra/gcp/crear-proyecto.sh`.
 2. **Aprobación del plan** o los cambios que quiera.
-3. **Proveedor de identidad:** Identity Platform o Firebase Authentication, previa confirmación de su precio.
+3. **Proveedor de identidad:** resuelto el 2026-11-27, Identity Platform (precio confirmado: 0 USD hasta 50.000 personas activas al mes; ver docs/05).
 4. **Sistema contable de destino**, para fijar el formato exacto de exportación. En un esquema multiempresa puede ser distinto por empresa.
 
 Con eso, el siguiente paso es crear el repositorio con su estándar DevSecOps y la primera migración.

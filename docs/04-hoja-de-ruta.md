@@ -29,7 +29,7 @@ Cuatro puntos, todos de la fase 0:
 
 1. Crear el proyecto de Google Cloud, que requiere sus credenciales.
 2. Aprobar o corregir el plan maestro.
-3. Elegir proveedor de identidad.
+3. Elegir proveedor de identidad (resuelto el 2026-11-27: Identity Platform).
 4. Indicar el sistema contable de destino.
 
 Todo lo demás lo puedo preparar y verificar por mi cuenta.

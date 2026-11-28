@@ -6,7 +6,7 @@ Cada empresa diseña sus flujos de costos e ingresos con pasos manuales, automá
 
 ## Estado
 
-Fase 1, cimientos, en curso (aprobada por Andrés el 2026-11-20, bloque por bloque). Hay documentación, esquema con migración y prueba RLS en CI, contrato de API con tipos generados, el monorepositorio con la API de infraestructura (`/`, `/salud`, `/version`), la imagen de contenedor, el pipeline de despliegue a `staging` y un prototipo de pantallas. En Google Cloud hay red propia con subredes privadas y cortafuegos, la VM de PostgreSQL con su respaldo cifrado, el depósito de respaldos, el repositorio de imágenes y las cuentas de despliegue con identidad federada; el servicio privado de Cloud Run lo crea el despliegue desde `main`. Los recursos facturables son mínimos (centavos al mes) y el resto cae en el nivel gratuito.
+Fase 1, cimientos, en curso (aprobada por Andrés el 2026-11-20, bloque por bloque). Hay documentación, esquema con migración y prueba RLS en CI, contrato de API con tipos generados, el monorepositorio con la API (`/`, `/salud`, `/version` y, con identidad de personas, `/v1/empresas`), la imagen de contenedor, el pipeline de despliegue a `staging` y un prototipo de pantallas. En Google Cloud hay red propia con subredes privadas y cortafuegos, la VM de PostgreSQL con su respaldo cifrado, el depósito de respaldos, el repositorio de imágenes, las cuentas de despliegue con identidad federada e Identity Platform (correo y contraseña, y Google; alta solo por invitación); el servicio privado de Cloud Run lo crea el despliegue desde `main`. Los recursos facturables son mínimos (centavos al mes) y el resto cae en el nivel gratuito.
 
 - Repositorio: https://github.com/aab1-website/Gobernanza_Contable.git (privado, organización `aab1-website`; estándar DevSecOps `ci-multicloud`, modo B0).
 - Nube: Google Cloud, región `us-east1`, solo nivel gratuito mientras alcance.
@@ -21,14 +21,14 @@ Fase 1, cimientos, en curso (aprobada por Andrés el 2026-11-20, bloque por bloq
 | `docs/03-catalogo-de-flujos-bolivia.md` | Siete flujos estándar con pasos, controles y normas |
 | `docs/04-hoja-de-ruta.md` | Fases y criterios de salida |
 | `docs/05-gcp-nivel-gratuito.md` | Servicios, límites del nivel gratuito y cuándo salir de él |
-| `db/schema.sql` | Esquema PostgreSQL 16 con seguridad a nivel de fila |
-| `db/migrations/` | Migraciones numeradas, solo hacia adelante. `0001_esquema_inicial.sql` es idéntica a `db/schema.sql` mientras haya una sola |
-| `db/pruebas/aislamiento_y_parametros.sql` | 18 comprobaciones de aislamiento y de jerarquía de parámetros |
+| `db/schema.sql` | Esquema PostgreSQL 16 con seguridad a nivel de fila: la concatenación exacta de `db/migrations/` en orden (`cat db/migrations/[0-9]*.sql > db/schema.sql`); la prueba del esquema lo exige |
+| `db/migrations/` | Migraciones numeradas, solo hacia adelante; nunca se edita una ya aplicada. `0002` agrega `usuario_por_sub` y separa la lectura y la escritura de `membresia` |
+| `db/pruebas/aislamiento_y_parametros.sql` | 31 comprobaciones de aislamiento, de jerarquía de parámetros, de `usuario_por_sub` y de escritura de membresías |
 | `db/pruebas/verificar_aislamiento.sh` | Aplica las migraciones en una base vacía y exige los resultados de `aislamiento_y_parametros.esperado`; lo corre el job `prueba-rls` del CI |
 | `api/openapi.yaml` | Contrato OpenAPI 3.1 |
 | `package.json`, `pnpm-workspace.yaml` | Monorepositorio pnpm con las políticas de cadena de suministro (antigüedad mínima de 7 días, sin scripts de instalación) |
 | `packages/contrato/` | Tipos generados desde `api/openapi.yaml`; su prueba falla si divergen del contrato |
-| `apps/api/` | API en Fastify para Cloud Run: `/`, `/salud`, `/version`, cabeceras de seguridad, errores `problem+json`, `pg.Pool` y `enTransaccion` (fija `app.empresa_id` y `app.usuario_id`). Variables en `apps/api/.env.example` |
+| `apps/api/` | API en Fastify para Cloud Run: `/`, `/salud`, `/version`, cabeceras de seguridad, errores `problem+json`, `pg.Pool` y `enTransaccion` (fija `app.empresa_id` y `app.usuario_id`; `DISCARD ALL` al devolver la conexión). Identidad: `identidad.ts` verifica el token de Identity Platform con `jose` (RS256, emisor y audiencia exactos, solo proveedores `password` y `google.com`, sin tenants) y deniega por defecto salvo `/`, `/salud` y `/version`; `empresa-activa.ts` valida `X-Empresa-Id`. Las rutas de negocio van bajo `/v1`. El token IAM de Cloud Run viaja en `X-Serverless-Authorization` y el de la persona en `Authorization`. Variables en `apps/api/.env.example` |
 | `Dockerfile`, `.dockerignore` | Imagen multi-stage de la API (Node 24 fijado por digest, usuario no root con UID 10001, `pnpm deploy`); el contexto es la raíz |
 | `db/pruebas/probar_api_transaccion.sh` | Prueba de integración de `enTransaccion` contra el esquema real con el rol de la API (RLS); la corre el job `prueba-rls` |
 | `packages/motor/`, `packages/paquete-bo/`, `apps/web/` | Esqueleto: el contenido llega en el bloque o la fase que indica cada `package.json` |
@@ -36,7 +36,9 @@ Fase 1, cimientos, en curso (aprobada por Andrés el 2026-11-20, bloque por bloq
 | `infra/gcp/crear-proyecto.sh` | Crea el proyecto de Google Cloud sin recursos facturables |
 | `infra/gcp/crear-estado-terraform.sh` | Crea el depósito del estado de Terraform (fuera de Terraform, para que un `destroy` no lo borre) |
 | `infra/gcp/borrar-red-default.sh` | Borra la red `default` si no está en uso |
-| `infra/terraform/base/` | Red propia (doble pila, entrada negada, salida IPv6 solo web, IAP), VM de PostgreSQL con su cuenta de servicio, depósito de respaldos, secreto de la clave de cifrado, registros de auditoría de datos, identidad federada de GitHub (lectura de la vigilancia y despliegue de la API), y en `api.tf` el repositorio de imágenes `apps`, la subred y la regla de cortafuegos de Cloud Run, las cuentas `api-runtime` y `deploy-staging` y el secreto de la contraseña del rol `api`. El servicio de Cloud Run no está en Terraform: lo crea el despliegue. Terraform 1.17 y proveedor `google` fijado; lo aplica Claude con el botón de Andrés, nunca el CI |
+| `infra/gcp/configurar-identidad.sh` | Política de contraseñas y protección contra la enumeración de correos de Identity Platform; con `--google JSON` carga el cliente OAuth de Google sin mostrar el secreto y borra el JSON |
+| `infra/gcp/crear-usuario-prueba.sh` | Persona de prueba en Identity Platform, «Empresa de prueba» y membresía en staging, y el secreto `PRUEBA_IDENTIDAD_CLAVE_STAGING` y las variables `PRUEBA_IDENTIDAD_CORREO` e `IDP_API_KEY` en GitHub |
+| `infra/terraform/base/` | Red propia (doble pila, entrada negada, salida IPv6 solo web, IAP), VM de PostgreSQL con su cuenta de servicio, depósito de respaldos, secreto de la clave de cifrado, registros de auditoría de datos, identidad federada de GitHub (lectura de la vigilancia y despliegue de la API), y en `api.tf` el repositorio de imágenes `apps`, la subred y la regla de cortafuegos de Cloud Run, las cuentas `api-runtime` y `deploy-staging` y el secreto de la contraseña del rol `api`; en `identidad_personas.tf`, Identity Platform, la clave de API `gc-identidad-web` (restringida a `identitytoolkit` y `securetoken`) y el retiro de `roles/editor` de la cuenta por defecto de Compute. El servicio de Cloud Run no está en Terraform: lo crea el despliegue. Terraform 1.17 y proveedor `google` fijado; lo aplica Claude con el botón de Andrés, nunca el CI |
 | `infra/vm/` | `arranque.sh` (configura la VM en cada arranque: PostgreSQL en la IP interna, `pg_hba`, rol `api` con su contraseña en Secret Manager y permisos de `app`), `gc-respaldo.sh` y `gc-restauracion.sh` (respaldo cifrado diario y prueba de restauración); Terraform los entrega por metadatos |
 | `db/aplicar_migraciones.sh` | Migrador propio con psql: aplica `db/migrations/` en orden, registra la huella SHA-256 de cada una y rechaza una ya aplicada que cambie |
 | `db/pruebas/probar_migrador.sh` | Prueba del migrador (idempotencia y rechazo de migraciones alteradas); la corre el job `prueba-rls` |
@@ -54,7 +56,8 @@ Fase 1, cimientos, en curso (aprobada por Andrés el 2026-11-20, bloque por bloq
 6. **Las instancias conservan la versión del flujo con la que nacieron.**
 7. **Reglas y parámetros con fecha de vigencia.** La Ley 1733 de Bolivia cambia el cálculo del IVA en una fecha aún no fijada.
 8. **Google Cloud con nivel gratuito:** Cloud Run para la API, PostgreSQL en una VM e2-micro, Cloud Storage para evidencias. Sin Redis ni balanceador. Cloud SQL se paga antes de cargar datos reales de la primera empresa.
-9. **Pila prevista:** monorepositorio con pnpm; API en Node.js, TypeScript y Fastify; cliente en React, Vite, TanStack Query y React Flow; Terraform; GitHub Actions.
+9. **Identidad de personas: Identity Platform** (decisión de Andrés, 2026-11-27): correo y contraseña e inicio con Google, alta solo por invitación, verificación en dos pasos por TOTP (sin SMS). La API sigue privada hasta la fase 3.
+10. **Pila prevista:** monorepositorio con pnpm; API en Node.js, TypeScript y Fastify; cliente en React, Vite, TanStack Query y React Flow; Terraform; GitHub Actions.
 
 ## Reglas de trabajo
 
@@ -77,7 +80,6 @@ Sobre un PostgreSQL 16 vacío y desechable (el script crea y borra el rol `app` 
 ## Pendientes que decide Andrés
 
 - Aprobación del plan maestro.
-- Proveedor de identidad: Identity Platform o Firebase Authentication, previa confirmación de su precio.
 - Sistema contable de destino, que puede variar por empresa.
 - Validación profesional de los parámetros tributarios de Bolivia.
 
@@ -99,14 +101,14 @@ Flujo: trabajo en ramas `feat/*`, `fix/*`, `chore/*`, `hotfix/*` → PR hacia `m
 | Prueba del esquema | `PGHOST=… PGUSER=postgres db/pruebas/verificar_aislamiento.sh` (ver «Cómo ejecutar la prueba del esquema») |
 | Aplicar migraciones | `PGHOST=… PGUSER=… PGDATABASE=gobernanza db/aplicar_migraciones.sh` (idempotente; la prueba es `db/pruebas/probar_migrador.sh`) |
 | Probar la API (unitarias) | `pnpm pruebas` (incluidas con `pnpm verificar`); las de integración con la base: `PGHOST=… PGUSER=postgres db/pruebas/probar_api_transaccion.sh` sobre un PostgreSQL 16 desechable |
-| Construir y probar la imagen | `docker build -t gc-api:prueba .` y `docker run --rm -p 8080:8080 -e APP_ENV=local -e PGSSLMODE=disable -e PGHOST=… -e PGDATABASE=… -e PGUSER=… -e PGPASSWORD=… gc-api:prueba`; luego `curl localhost:8080/`, `/version` y `/salud` |
+| Construir y probar la imagen | `docker build -t gc-api:prueba .` y `docker run --rm -p 8080:8080 -e APP_ENV=local -e IDP_PROYECTO=gobernanza-contable -e PGSSLMODE=disable -e PGHOST=… -e PGDATABASE=… -e PGUSER=… -e PGPASSWORD=… gc-api:prueba`; luego `curl localhost:8080/`, `/version` y `/salud` |
 | Revisar guiones | `bash -n infra/gcp/crear-proyecto.sh && shellcheck -S warning infra/gcp/crear-proyecto.sh security-local.sh infra/vm/*.sh db/*.sh db/pruebas/*.sh` |
 | Terraform (validar) | `terraform -chdir=infra/terraform/base init -backend=false -lockfile=readonly && terraform -chdir=infra/terraform/base validate` |
-| Terraform (plan y apply) | `terraform -chdir=infra/terraform/base init -backend-config=bucket=gobernanza-contable-tfstate`, luego `plan`; el `apply` solo con autorización de Andrés por botón. Credencial: `GOOGLE_OAUTH_ACCESS_TOKEN` tomado de la sesión de gcloud, sin cambiar su configuración |
+| Terraform (plan y apply) | `terraform -chdir=infra/terraform/base init -backend-config=bucket=gobernanza-contable-tfstate`, luego `plan`; el `apply` solo con autorización de Andrés por botón. Credencial: `GOOGLE_OAUTH_ACCESS_TOKEN` tomado de la sesión de gcloud, sin cambiar su configuración, con `USER_PROJECT_OVERRIDE=true GOOGLE_BILLING_PROJECT=gobernanza-contable` (Identity Platform exige proyecto de cuota) |
 | Seguridad estática local | `./security-local.sh` (informe en `.security-reports/ultimo/resumen.md`) |
 | Validar workflows | `actionlint .github/workflows/*.yml` |
 
-TypeScript queda fijado en 5.9 porque typescript-eslint y openapi-typescript todavía no admiten la versión 7. Desvíos locales del pipeline, marcados «DESVÍO LOCAL» en `ci-multicloud.yml`: la calidad de Node agrega formato y tipos a lo de la plantilla; la imagen se escanea antes de publicarse; el despliegue lleva las opciones de Direct VPC y verifica que el servicio no sea público; no hay producción; Gitleaks va como binario por SHA-256; y los jobs propios `calidad-guiones`, `calidad-terraform` y `prueba-rls` cubren los guiones, Terraform y la base. `compuerta-pr` exige todos, incluido `construir`.
+TypeScript queda fijado en 5.9 porque typescript-eslint y openapi-typescript todavía no admiten la versión 7. Desvíos locales del pipeline, marcados «DESVÍO LOCAL» en `ci-multicloud.yml`: la calidad de Node agrega formato y tipos a lo de la plantilla; la imagen se escanea antes de publicarse; el despliegue lleva las opciones de Direct VPC y verifica que el servicio no sea público; no hay producción; Gitleaks va como binario por SHA-256; y los jobs propios `calidad-guiones`, `calidad-terraform` y `prueba-rls` cubren los guiones, Terraform y la base. El job propio `prueba-identidad` (solo en `main`, tras el despliegue) inicia sesión con la persona de prueba y exige 200 en `/v1/empresas` con los dos tokens y 401 sin token de persona, con un token alterado y con uno de firma ajena. `compuerta-pr` exige todos, incluido `construir`.
 
 ### Reglas obligatorias antes de dar por terminada cualquier tarea
 

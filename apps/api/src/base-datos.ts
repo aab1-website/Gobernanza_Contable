@@ -18,12 +18,21 @@ export interface BaseDatos {
    * Ejecuta `fn` en una transacción con `app.empresa_id` y `app.usuario_id` fijados solo para
    * esa transacción (`set_config(..., true)`), de modo que la seguridad a nivel de fila
    * (db/schema.sql) aísle los datos de la empresa. Confirma si `fn` termina y revierte si falla.
+   * Con `empresaId` nulo no hay empresa activa: solo se ven los datos propios de la persona
+   * (sus membresías y las empresas donde la tiene), que es lo que necesitan `GET /empresas` y la
+   * validación de `X-Empresa-Id`.
    */
   enTransaccion<T>(
-    empresaId: string,
+    empresaId: string | null,
     usuarioId: string,
     fn: (cliente: Transaccion) => Promise<T>,
   ): Promise<T>;
+  /**
+   * `usuario.id` de la persona ACTIVA con ese `sub` del proveedor de identidad, o `null` si no
+   * existe o está inactiva (función `usuario_por_sub`, migración 0002). Se ejecuta antes de saber
+   * quién es la persona, por eso no pasa por `enTransaccion`.
+   */
+  usuarioPorSub(sub: string): Promise<string | null>;
   cerrar(): Promise<void>;
 }
 
@@ -75,7 +84,7 @@ export function crearBaseDatos(config: Configuracion, opciones: OpcionesBaseDato
     },
 
     async enTransaccion(empresaId, usuarioId, fn) {
-      if (!UUID.test(empresaId) || !UUID.test(usuarioId)) {
+      if ((empresaId !== null && !UUID.test(empresaId)) || !UUID.test(usuarioId)) {
         throw new TypeError('empresaId y usuarioId deben ser UUID');
       }
       const cliente = await pool.connect();
@@ -87,7 +96,7 @@ export function crearBaseDatos(config: Configuracion, opciones: OpcionesBaseDato
         // de un SET de sesión hecho por una llamada anterior.
         await cliente.query(
           "SELECT set_config('app.empresa_id', $1, true), set_config('app.usuario_id', $2, true), set_config('app.rol_plataforma', '', true)",
-          [empresaId, usuarioId],
+          [empresaId ?? '', usuarioId],
         );
         const resultado = await fn(cliente);
         await cliente.query('COMMIT');
@@ -103,15 +112,27 @@ export function crearBaseDatos(config: Configuracion, opciones: OpcionesBaseDato
       } finally {
         if (!descartar) {
           try {
-            // Borra todo parámetro de sesión que `fn` haya fijado (SET sin LOCAL, SET ROLE...)
-            // antes de devolver la conexión al pool.
-            await cliente.query('RESET ALL');
+            // Deja la sesión como nueva antes de devolver la conexión al pool. Se usa DISCARD ALL
+            // y no RESET ALL: RESET ALL NO restablece `role` ni `session_authorization` (tienen la
+            // marca GUC_NO_RESET_ALL), de modo que un `SET ROLE` de `fn` sobreviviría. DISCARD ALL
+            // incluye RESET SESSION AUTHORIZATION (y con él el rol), RESET ALL, y descarta
+            // sentencias preparadas, tablas temporales, secuencias, LISTEN y candados consultivos.
+            // Es seguro con pg: esta API no usa sentencias con nombre ni LISTEN, y DISCARD ALL va
+            // fuera de transacción (aquí ya se confirmó o revirtió).
+            await cliente.query('DISCARD ALL');
           } catch {
             descartar = true;
           }
         }
         cliente.release(descartar ? true : undefined);
       }
+    },
+
+    async usuarioPorSub(sub) {
+      const r = await pool.query<{ id: string | null }>('SELECT usuario_por_sub($1::text) AS id', [
+        sub,
+      ]);
+      return r.rows[0]?.id ?? null;
     },
 
     async cerrar() {

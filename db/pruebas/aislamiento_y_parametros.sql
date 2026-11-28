@@ -1,10 +1,10 @@
 -- Prueba de aislamiento entre empresas y de la jerarquía de parámetros.
--- Se ejecuta como superusuario sobre una base recién creada con db/schema.sql.
+-- Se ejecuta como superusuario sobre una base con las migraciones aplicadas (el rol app ya existe).
 -- Cada línea Tn indica el resultado esperado; los errores marcados como esperados son el control funcionando.
 \set ON_ERROR_STOP off
 \pset format unaligned
 \pset tuples_only on
-CREATE ROLE app LOGIN NOSUPERUSER NOBYPASSRLS;
+ALTER ROLE app LOGIN NOSUPERUSER NOBYPASSRLS; -- el rol lo crea verificar_aislamiento.sh antes de migrar
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO app;
 INSERT INTO empresa(id,razon_social,nit) VALUES ('11111111-1111-1111-1111-111111111111','Empresa Uno','1'),('22222222-2222-2222-2222-222222222222','Empresa Dos','2');
@@ -50,3 +50,42 @@ UPDATE accion SET resultado='alterado';
 \echo T17 borrar de la bitacora (esperado: error solo insercion)
 DELETE FROM accion;
 SELECT 'T18 acciones intactas (esperado 1, ok): '||count(*)||' '||min(resultado) FROM accion;
+-- usuario_por_sub (migración 0002)
+RESET ROLE;
+INSERT INTO usuario(id,sub_idp,nombre,activo) VALUES ('cccccccc-cccc-cccc-cccc-cccccccccccc','sub-inactivo','Carla',false);
+SET ROLE app;
+SET app.usuario_id=''; SET app.empresa_id='';
+SELECT 'T19 app resuelve un sub activo sin contexto (esperado aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa): '||coalesce(usuario_por_sub('sub-a')::text,'NULL');
+SELECT 'T20 un sub inactivo no se resuelve (esperado NULL): '||coalesce(usuario_por_sub('sub-inactivo')::text,'NULL');
+SELECT 'T21 un sub inexistente no se resuelve (esperado NULL): '||coalesce(usuario_por_sub('sub-nadie')::text,'NULL');
+SELECT 'T22 sin contexto app no ve ninguna fila de usuario (esperado 0): '||count(*) FROM usuario;
+RESET ROLE;
+CREATE ROLE sin_permiso NOLOGIN;
+SELECT 'T23 PUBLIC puede ejecutar usuario_por_sub (esperado false): '||has_function_privilege('public','usuario_por_sub(text)','EXECUTE');
+SET ROLE sin_permiso;
+\echo T24 un rol sin permiso ejecuta usuario_por_sub (esperado: error de permiso)
+SELECT usuario_por_sub('sub-a');
+RESET ROLE;
+DROP ROLE sin_permiso;
+-- membresia: la escritura exige la empresa activa (migración 0002)
+SET ROLE app;
+SET app.usuario_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'; SET app.empresa_id='';
+SELECT 'T25 sin empresa activa app ve solo sus membresias (esperado 2): '||count(*) FROM membresia;
+\echo T26 sin empresa activa borrar la propia membresia (esperado: DELETE 0)
+\pset tuples_only off
+DELETE FROM membresia WHERE usuario_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+\echo T27 sin empresa activa actualizar la propia membresia (esperado: UPDATE 0)
+UPDATE membresia SET activa=false WHERE usuario_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+\pset tuples_only on
+\echo T28 sin empresa activa insertar una membresia (esperado: error RLS)
+INSERT INTO membresia(empresa_id,usuario_id) VALUES ('11111111-1111-1111-1111-111111111111','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+SELECT 'T29 las membresias propias siguen intactas (esperado 2): '||count(*) FROM membresia;
+SET app.empresa_id='22222222-2222-2222-2222-222222222222';
+SELECT 'T30 con la empresa 2 activa se ven sus membresias y las propias (esperado 3): '||count(*) FROM membresia;
+\echo T31 con la empresa 2 activa actualizar una membresia de la empresa 2 (esperado: UPDATE 1)
+\pset tuples_only off
+UPDATE membresia SET activa=activa WHERE usuario_id='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+\pset tuples_only on
+\echo T32 con la empresa 2 activa insertar una membresia de la empresa 1 (esperado: error RLS)
+INSERT INTO membresia(empresa_id,usuario_id) VALUES ('11111111-1111-1111-1111-111111111111','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+RESET ROLE;

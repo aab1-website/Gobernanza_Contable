@@ -6,7 +6,8 @@
 # 2. Crea el rol «app» con los permisos de db/pruebas/aislamiento_y_parametros.sql y un rol de
 #    login «api_prueba» que es miembro de «app» con NOBYPASSRLS, igual que el rol «api» de la VM
 #    (infra/vm/arranque.sh).
-# 3. Corre `pnpm pruebas:integracion` con la conexión de ese rol y lo borra todo al terminar.
+# 3. Corre `pnpm pruebas:integracion` (enTransaccion y la identidad de punta a punta: token firmado
+#    con una clave de prueba, usuario_por_sub, GET /empresas y X-Empresa-Id) con la conexión de ese rol y lo borra todo al terminar.
 #
 # Uso: PGHOST=… PGUSER=postgres [PGPASSWORD=…] db/pruebas/probar_api_transaccion.sh
 # SOLO sobre un servidor desechable (el contenedor del CI o uno local): crea y borra los roles
@@ -54,16 +55,25 @@ GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO app;
 INSERT INTO empresa(id,razon_social,nit) VALUES
   ('11111111-1111-1111-1111-111111111111','Empresa Uno','1'),
   ('22222222-2222-2222-2222-222222222222','Empresa Dos','2');
-INSERT INTO usuario(id,sub_idp,nombre) VALUES
-  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','sub-a','Ana'),
-  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','sub-b','Beto');
-INSERT INTO membresia(empresa_id,usuario_id) VALUES
-  ('11111111-1111-1111-1111-111111111111','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
-  ('22222222-2222-2222-2222-222222222222','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+-- Ana: activa, con membresía en las dos empresas. Beto: activo, solo en la 2. Carla: inactiva con
+-- membresía en la 1. Dani: activo pero con la membresía de la 1 desactivada. Eva: activa, sin
+-- membresías.
+INSERT INTO usuario(id,sub_idp,nombre,activo) VALUES
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','sub-a','Ana',true),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','sub-b','Beto',true),
+  ('cccccccc-cccc-cccc-cccc-cccccccccccc','sub-c','Carla',false),
+  ('dddddddd-dddd-dddd-dddd-dddddddddddd','sub-d','Dani',true),
+  ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee','sub-e','Eva',true);
+INSERT INTO membresia(empresa_id,usuario_id,activa) VALUES
+  ('11111111-1111-1111-1111-111111111111','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',true),
+  ('22222222-2222-2222-2222-222222222222','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',true),
+  ('22222222-2222-2222-2222-222222222222','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',true),
+  ('11111111-1111-1111-1111-111111111111','cccccccc-cccc-cccc-cccc-cccccccccccc',true),
+  ('11111111-1111-1111-1111-111111111111','dddddddd-dddd-dddd-dddd-dddddddddddd',false);
 INSERT INTO flujo(empresa_id,nombre,familia,tratamiento_fiscal) VALUES
   ('11111111-1111-1111-1111-111111111111','Compras E1','costo','iva'),
   ('22222222-2222-2222-2222-222222222222','Compras E2','costo','iva');
 SQL
 
 cd "$RAIZ"
-PGDATABASE="$BASE" PGUSER=api_prueba PGPASSWORD="$CLAVE_PRUEBA" pnpm pruebas:integracion
+IDP_PROYECTO="${IDP_PROYECTO:-proyecto-de-prueba}" PGDATABASE="$BASE" PGUSER=api_prueba PGPASSWORD="$CLAVE_PRUEBA" pnpm pruebas:integracion
