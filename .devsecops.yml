@@ -26,6 +26,12 @@ componentes:
         # URL determinista de Cloud Run (SERVICIO-NÚMERO_DE_PROYECTO.REGIÓN.run.app). El servicio es
         # privado: la prueba de humo y ZAP se autentican con un token de identidad (desvío local).
         url: https://api-1062033118366.us-east1.run.app
+        # Salida directa a VPC (CR-10) hacia la VM de PostgreSQL; la red y la subred las crea
+        # infra/terraform/base (red.tf y api.tf); la subred lleva la región: si cambia la región,
+        # cambiar aquí también.
+        red: gc-red
+        subred: gc-us-east1-run
+        salida_vpc: private-ranges-only
 seguridad:
   dast: true                      # humo y ZAP autenticados contra el servicio privado de staging
   bloquear_en: [CRITICAL, HIGH]   # se puede endurecer (añadir MEDIUM), nunca relajar
