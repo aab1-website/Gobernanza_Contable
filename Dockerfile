@@ -21,7 +21,7 @@ RUN pnpm --filter @gobernanza/api build
 RUN pnpm --filter @gobernanza/api deploy --prod --legacy /prod/api
 
 # --- Etapa 2: ejecución --------------------------------------------------------------------------
-FROM node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
+FROM node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS ejecucion
 ENV NODE_ENV=production
 WORKDIR /app
 # La imagen en ejecución no necesita npm, npx ni Corepack. Se quitan porque npm trae sus propias
@@ -32,6 +32,9 @@ WORKDIR /app
 # ir detrás de un parche ya publicado (p. ej. CVE-2025-6020 en libpam, corregido en deb12u3) y el
 # job construir corre Trivy sobre la imagen antes de publicarla. Dependabot sigue actualizando el
 # digest; este paso cubre el intervalo entre el parche de Debian y la nueva imagen de Node.
+# El CI compila esta etapa sin caché (`no-cache-filters: ejecucion`): si la capa se reutilizara,
+# quedaría con los paquetes del día en que se compiló por primera vez (pasó el 2026-11-29 con
+# CVE-2026-124851 de zstd y CVE-2026-85091 de zlib, ya corregidos en deb12u1).
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
   && apt-get update \
