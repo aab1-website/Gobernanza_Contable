@@ -1,11 +1,11 @@
 # =============================================================================
 # ci-multicloud.yml — Pipeline dirigido por el manifiesto .devsecops.yml
-# Versión: 2.10 | Fecha: 2026-11-26
+# Versión: 2.11 | Fecha: 2026-11-27
 #
 # DESVÍOS LOCALES DEL ESTÁNDAR (Gobernanza Contable, fase 1 bloque 5, aprobados por Andres el
 # 2026-11-26). Cada uno está marcado «DESVÍO LOCAL» en su sitio; al actualizar el estándar hay que
 # conservarlos hasta que SeguridadGeneral los absorba:
-#   1. calidad (node): la plantilla 2.10 ya trae pnpm (detecta el lockfile); solo se agrega el paso
+#   1. calidad (node): la plantilla ya trae pnpm desde la 2.9 (detecta el lockfile); solo se agrega el paso
 #      de formato y tipos (`pnpm formato` y `pnpm tipos`, que `npm run lint` y `npm test` no cubren)
 #      y Node 24 por defecto. Cobertura mínima como la plantilla (COVERAGE_MIN, 70) con vitest.
 #   2. construir: la imagen se compila con load, se escanea (Trivy) y se le saca el SBOM ANTES de
@@ -14,18 +14,20 @@
 #      compuerta-pr exige `construir` (en los PR compila y escanea, sin autenticarse ni publicar).
 #      La etapa final del Dockerfile (`ejecucion`) se compila sin caché (no-cache-filters) para que
 #      apt-get upgrade traiga siempre los parches de Debian del día.
-#   3. desplegar-staging: Cloud Run con Direct VPC egress (--network, --subnet, --vpc-egress),
-#      tope de instancias, secreto de la contraseña de la base y variables de PostgreSQL. SIN
+#   3. desplegar-staging: tope de instancias, --ingress=all explícito, secreto de la contraseña de la
+#      base, variables de PostgreSQL y COMMIT_SHA. La salida directa a VPC ya no es desvío: sale de
+#      red, subred y salida_vpc del manifiesto (CR-10 de la plantilla 2.11). SIN
 #      --no-allow-unauthenticated (sobre un servicio existente gcloud pide setIamPolicy, que
 #      run.developer no tiene; un servicio nuevo nace privado): en su lugar un paso lee la política
 #      IAM y falla si incluye allUsers o allAuthenticatedUsers. cosign verify con la identidad
-#      exacta de este workflow en main.
+#      exacta de este workflow en main (la plantilla acepta cualquier workflow del repositorio).
 #   4. Sin producción (`produccion: false`): no hay disparador `workflow_dispatch` ni por tags, ni los
 #      jobs desplegar-produccion y post-despliegue. Evita CKV_GHA_7 de Checkov y cualquier ruta
 #      accidental hacia producción. Se restauran desde la plantilla al abrir la producción (fase 7).
 #   5. Jobs propios exigidos por compuerta-pr: calidad-guiones (shell y actionlint),
 #      calidad-terraform y prueba-rls (esquema, migrador e integración de la API con RLS).
-#   6. persist-credentials: false en todos los checkouts.
+#   6. persist-credentials: false en todos los checkouts de este archivo y de _reusable-dast.yml
+#      (_reusable-security.yml queda como la plantilla).
 #   7. Gitleaks como binario 8.30.1 por SHA-256 y la ruta de salud obligatoria con 200 en el DAST
 #      (en _reusable-security.yml y _reusable-dast.yml).
 #   8. Bloque 6 (identidad de las personas): desplegar-staging pasa IDP_PROYECTO a la API, y el job
@@ -66,6 +68,7 @@
 # Identificadores por componente/ambiente (proyecto, servicio, región, url,
 #   cluster, repositorio, compartimento, site) viven en el manifiesto, no en
 #   vars (con respaldo en vars.ARTIFACT_REGISTRY_REPO / vars.ECR_REPOSITORY).
+#   Solo cloudrun: red, subred y salida_vpc (salida directa a VPC, CR-10).
 # =============================================================================
 name: CI/CD Multicloud (.devsecops.yml)
 
@@ -660,6 +663,40 @@ jobs:
             --certificate-identity "${REPO}/.github/workflows/ci-multicloud.yml@refs/heads/main" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             "$REF"
+      # Direct VPC egress (CR-10): solo si el ambiente declara red y subred en el manifiesto.
+      # Se valida aquí porque el valor entra a argv de gcloud vía `flags`.
+      - name: Salida directa a VPC (flags de red)
+        id: red_vpc
+        if: matrix.componente.proveedor == 'cloudrun'
+        env:
+          COMPONENTE: ${{ matrix.componente.nombre }}
+          RED: ${{ matrix.componente.staging.red }}
+          SUBRED: ${{ matrix.componente.staging.subred }}
+          SALIDA: ${{ matrix.componente.staging.salida_vpc }}
+        run: |
+          set -euo pipefail
+          flags=""
+          if [[ -n "${RED}${SUBRED}${SALIDA}" ]]; then
+            if [[ -z "$RED" || -z "$SUBRED" ]]; then
+              echo "::error::componente '$COMPONENTE' ($AMBIENTE): red y subred se declaran juntas (salida directa a VPC)"
+              exit 1
+            fi
+            patron='^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$'
+            for valor in "$RED" "$SUBRED"; do
+              if [[ ! "$valor" =~ $patron ]]; then
+                echo "::error::componente '$COMPONENTE' ($AMBIENTE): nombre de red o subred no válido: '${valor//[$'\n\r']/ }' (minúsculas, dígitos y guiones; solo VPC del mismo proyecto)"
+                exit 1
+              fi
+            done
+            salida="${SALIDA:-private-ranges-only}"
+            case "$salida" in
+              private-ranges-only|all-traffic) ;;
+              *) echo "::error::componente '$COMPONENTE' ($AMBIENTE): salida_vpc '${salida//[$'\n\r']/ }' no admitida (private-ranges-only | all-traffic)"; exit 1 ;;
+            esac
+            flags="--network=$RED --subnet=$SUBRED --vpc-egress=$salida"
+            echo "Salida directa a VPC: red $RED, subred $SUBRED, $salida"
+          fi
+          echo "flags=$flags" >> "$GITHUB_OUTPUT"
       - name: Cloud Run
         if: matrix.componente.proveedor == 'cloudrun'
         uses: google-github-actions/deploy-cloudrun@2028e2d7d30a78c6910e0632e48dd561b064884d # v3
@@ -680,19 +717,17 @@ jobs:
             PGDATABASE=gobernanza
             PGUSER=api
             IDP_PROYECTO=${{ env.PROYECTO }}
-          # DESVÍO LOCAL: Direct VPC egress (sin conector) por la subred dedicada, solo hacia rangos
-          # privados; hasta 2 instancias (pool de 4 conexiones: 8 por revisión, bajo el tope de 20 del
-          # rol api). La red y la subred las crea infra/terraform/base. SIN --no-allow-unauthenticated:
-          # sobre un servicio existente gcloud intentaría quitar el acceso público con setIamPolicy
-          # (run.admin), que run.developer no tiene. Un servicio nuevo nace privado, y el paso
-          # siguiente falla si alguien lo hizo público.
+          # DESVÍO LOCAL: hasta 2 instancias (pool de 4 conexiones: 8 por revisión, bajo el tope de 20
+          # del rol api) e ingreso explícito. La salida directa a VPC (CR-10) llega del paso red_vpc,
+          # con la red y la subred del manifiesto (las crea infra/terraform/base). SIN
+          # --no-allow-unauthenticated: sobre un servicio existente gcloud intentaría quitar el acceso
+          # público con setIamPolicy (run.admin), que run.developer no tiene. Un servicio nuevo nace
+          # privado, y el paso siguiente falla si alguien lo hizo público.
           flags: >-
             --service-account=${{ vars.CLOUD_RUN_SA_STAGING }}
-            --network=gc-red
-            --subnet=gc-${{ env.REGION }}-run
-            --vpc-egress=private-ranges-only
             --ingress=all
             --max-instances=${{ vars.CLOUD_RUN_MAX_INSTANCES || '2' }}
+            ${{ steps.red_vpc.outputs.flags }}
       # DESVÍO LOCAL: la política IAM del servicio no puede incluir a todo el mundo. run.developer
       # incluye run.services.getIamPolicy (solo lectura).
       - name: Verificar que el servicio no es público (IAM)

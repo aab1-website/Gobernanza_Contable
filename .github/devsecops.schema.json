@@ -157,8 +157,12 @@
         "cluster": { "type": "string", "description": "Clúster ECS." },
         "stack_id": { "type": "string", "pattern": "^ocid1\\.ormstack\\.", "description": "OCID del stack de OCI Resource Manager." },
         "compartimento": { "type": "string", "pattern": "^ocid1\\.compartment\\.", "description": "OCID del compartment OCI." },
-        "site": { "type": "string", "description": "Sitio de Firebase Hosting (solo multi-sitio)." }
-      }
+        "site": { "type": "string", "description": "Sitio de Firebase Hosting (solo multi-sitio)." },
+        "red": { "type": "string", "pattern": "^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$", "description": "Solo cloudrun. Red VPC del mismo proyecto para la salida directa a VPC (Direct VPC egress, --network). Va con subred." },
+        "subred": { "type": "string", "pattern": "^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$", "description": "Solo cloudrun. Subred (/26 o mayor, dedicada) de la que Cloud Run toma las IP (--subnet). Va con red." },
+        "salida_vpc": { "type": "string", "enum": ["private-ranges-only", "all-traffic"], "default": "private-ranges-only", "description": "Solo con red y subred (--vpc-egress). all-traffic envía también la salida a internet por la VPC (requiere Cloud NAT, con costo)." }
+      },
+      "dependentRequired": { "red": ["subred"], "subred": ["red"], "salida_vpc": ["red", "subred"] }
     }
   }
 }

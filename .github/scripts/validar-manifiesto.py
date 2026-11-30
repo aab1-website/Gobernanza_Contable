@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Versión: 1.3 | Fecha: 2026-11-26
+# Versión: 1.4 | Fecha: 2026-11-27
 """Valida .devsecops.yml contra su esquema y contra lo que el esquema no puede decir.
 
 Por qué existe: hasta el 2026-09-07 nada validaba el manifiesto. Un manifiesto
@@ -21,6 +21,9 @@ Además del esquema comprueba dos cosas que un JSON Schema no puede expresar:
 - La vigencia (`vence` - `creado`) contra los límites de la política: 90 días
   para CRITICAL/HIGH y 180 para MEDIUM. La entrada no declara severidad, así
   que solo bloquea lo que supera el techo absoluto y avisa entre 90 y 180.
+
+- `red`, `subred` y `salida_vpc` de un ambiente (CR-10, salida directa a VPC) solo
+  aplican a proveedor cloudrun; en otro se ignorarían sin aviso.
 
 - `monitoreo` (opcional, anexo 16): un `componente` debe estar declarado (error) y
   la regla de dos vigilantes en producción y ambientes de terceros (MO-06), el
@@ -261,6 +264,17 @@ def main() -> int:
                 error(
                     f"componente '{c.get('nombre')}' ({amb}): "
                     "audiencia solo aplica con acceso: iam"
+                )
+                fallos_propios += 1
+            # CR-10: la salida directa a VPC solo existe para Cloud Run.
+            if (
+                isinstance(datos, dict)
+                and any(k in datos for k in ("red", "subred", "salida_vpc"))
+                and c.get("proveedor") != "cloudrun"
+            ):
+                error(
+                    f"componente '{c.get('nombre')}' ({amb}): "
+                    "red, subred y salida_vpc solo aplican a proveedor cloudrun"
                 )
                 fallos_propios += 1
 
