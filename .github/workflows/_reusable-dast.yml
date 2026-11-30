@@ -1,6 +1,6 @@
 # =============================================================================
 # _reusable-dast.yml — Fase 5 "dast-y-humo" (workflow reutilizable)
-# Versión: 2.4 | Fecha: 2026-11-29
+# Versión: 2.5 | Fecha: 2026-11-30
 #
 # DESVÍO LOCAL (Gobernanza Contable): `persist-credentials: false` en los dos checkouts (el token no
 # queda en .git). La salud obligatoria ya no es desvío: la pide `salud_obligatoria: true` del manifiesto.
@@ -159,6 +159,23 @@ jobs:
               curl "$@"
             fi
           }
+          # Una sola petición con reintentos, solo para `ruta_salud`: solo 000 (sin respuesta) y 5xx son transitorios
+          # (5 intentos, 10 s entre intentos). La raíz `/` conserva su bucle propio (10 intentos, 15 s). 200, 3xx final, 401, 403 y 404 se devuelven
+          # al primer intento. Los avisos van a stderr: stdout lleva solo el código.
+          pedir() {
+            local destino="$1" intento codigo
+            for intento in $(seq 1 5); do
+              codigo=$(curl_a -sS -o /dev/null -w '%{http_code}' --max-time 15 -L "$destino" || echo 000)
+              if [[ ! "$codigo" =~ ^(000|5) ]]; then
+                break
+              fi
+              if [[ "$intento" -lt 5 ]]; then
+                echo "Esperando $destino -> $codigo (intento $intento/5)" >&2
+                sleep 10
+              fi
+            done
+            printf '%s' "$codigo"
+          }
           comprobar() {
             local destino="$1" intento codigo
             for intento in $(seq 1 10); do
@@ -174,7 +191,7 @@ jobs:
           # El health check es opcional para SPAs estáticas: si devuelve 404 se
           # avisa pero no se bloquea; cualquier 5xx sí bloquea. Con
           # salud_obligatoria: true, cualquier código distinto de 200 bloquea.
-          codigo=$(curl_a -sS -o /dev/null -w '%{http_code}' --max-time 15 -L "$url$RUTA_SALUD" || echo 000)
+          codigo=$(pedir "$url$RUTA_SALUD")
           case "$codigo" in
             200) echo "OK  $url$RUTA_SALUD -> 200" ;;
             404)

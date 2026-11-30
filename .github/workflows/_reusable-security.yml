@@ -1,6 +1,6 @@
 # =============================================================================
 # _reusable-security.yml — Fase 2 "seguridad-estatica" (workflow reutilizable)
-# Versión: 2.13 | Fecha: 2026-11-29
+# Versión: 2.14 | Fecha: 2026-11-30
 # -----------------------------------------------------------------------------
 # Propósito: concentrar en un solo lugar todas las comprobaciones de seguridad
 # estática que corren en TODOS los modos (A público, B privado con licencias,
@@ -73,7 +73,7 @@ permissions:
   contents: read
 
 env:
-  REF: ${{ inputs.ref || github.ref }}
+  REF: ${{ inputs.ref || github.sha }}
 
 jobs:
   # ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 # =============================================================================
 # ci-multicloud.yml — Pipeline dirigido por el manifiesto .devsecops.yml
-# Versión: 2.17 | Fecha: 2026-11-29 (copia podada de Gobernanza Contable)
+# Versión: 2.19 | Fecha: 2026-11-30 (copia podada de Gobernanza Contable)
 #
 # DESVÍOS LOCALES DEL ESTÁNDAR (aprobados por Andres; cada uno marcado «DESVÍO LOCAL» en su sitio).
 #   1. Poda sin producción (`produccion: false`, receta de Prompts/actualizar-repo-al-estandar.md):
@@ -11,14 +11,12 @@
 #      traer los parches de Debian.
 #   4. desplegar-staging: secreto PGPASSWORD, variables de PostgreSQL, IDP_PROYECTO y COMMIT_SHA,
 #      tope de instancias e --ingress=all.
-#   5. preparar: corrección de salud_obligatoria (la plantilla 2.17 no la copia a comps y siempre
-#      quedaba en false; informado a SeguridadGeneral).
-#   6. persist-credentials: false en todos los checkouts (también en _reusable-dast.yml).
-#   7. Jobs propios calidad-guiones, calidad-terraform y prueba-rls, exigidos por compuerta-pr junto
+#   5. persist-credentials: false en todos los checkouts (también en _reusable-dast.yml).
+#   6. Jobs propios calidad-guiones, calidad-terraform y prueba-rls, exigidos por compuerta-pr junto
 #      con construir; prueba-identidad solo en push a main.
 # Absorbidos por la plantilla y que ya no son desvío: escanear antes de publicar, etiqueta
 # SHA-RUN_ID-INTENTO, cosign con identidad exacta, CR-03 (--no-allow-unauthenticated y verificación
-# de que el servicio no es público), CR-10 y Gitleaks como binario.
+# de que el servicio no es público), CR-10, Gitleaks como binario y salud_obligatoria (2.18).
 #
 # Los PR no se autentican ni publican nada; en push a main los jobs sin Environment dan el `sub`
 # `ref:refs/heads/main` y el de despliegue (Environment staging) da `environment:staging`: los dos,
@@ -150,7 +148,6 @@ jobs:
                   "stack": c.get("stack", "node"),
                   "proveedor": c.get("proveedor", "ninguno"),
                   "acceso": c.get("acceso", "publico"),
-                  # DESVÍO LOCAL (corrección de la plantilla 2.17): sin esta clave, urls() leía siempre False.
                   "salud_obligatoria": bool(c.get("salud_obligatoria", False)),
                   "staging": amb.get("staging", {}) or {},
                   "production": amb.get("production", {}) or {},
@@ -185,7 +182,7 @@ jobs:
           def urls(amb):
               return [{"nombre": c["nombre"], "url": c[amb]["url"], "acceso": c["acceso"],
                        "audiencia": c[amb].get("audiencia", ""),
-                       "salud_obligatoria": bool(c.get("salud_obligatoria", False))}
+                       "salud_obligatoria": c["salud_obligatoria"]}
                       for c in comps if c[amb].get("url")]
           salida = {
               "componentes": json.dumps(comps),
@@ -373,9 +370,8 @@ jobs:
       contents: read
       # security-events: write solo lo usa el reusable cuando subir_sarif = true.
       # Sin pull-requests: write (los escáneres no comentan en el PR).
-      # pull-requests: read ya no lo pide el reusable desde 2.13 (Gitleaks corre como binario);
-      # se conserva por compatibilidad con copias anteriores del reusable y puede retirarse.
-      pull-requests: read
+      # Sin pull-requests: el reusable desde 2.13 (Gitleaks como binario) no lo pide; requiere
+      # copiar este caller junto con _reusable-security.yml >= 2.13.
       security-events: write
       actions: read
     uses: ./.github/workflows/_reusable-security.yml
@@ -579,8 +575,12 @@ jobs:
           if [[ "$destino" != "$IMG" ]]; then docker tag "$IMG" "$destino"; fi
           docker push "$destino"
           # El digest que asigna el registro a la imagen que se escaneó y se publicó.
-          # Se elige la entrada por prefijo: RepoDigests puede traer más de un repositorio.
-          ref="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$destino" | grep -m1 "^${destino_repo}@sha256:" || true)"
+          # Se elige la entrada por prefijo literal (sin regex): RepoDigests puede traer más de un repositorio.
+          lista="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$destino")"
+          ref=""
+          while IFS= read -r linea; do
+            if [[ "$linea" == "${destino_repo}@sha256:"* ]]; then ref="$linea"; break; fi
+          done <<< "$lista"
           [[ -n "$ref" ]] || { echo "::error::No se obtuvo el digest de $destino"; exit 1; }
           cosign sign --yes "$ref"
           mkdir -p salida && printf '%s' "$ref" > salida/imagen.txt
@@ -773,10 +773,11 @@ jobs:
             echo "::error::La política IAM de $SERVICIO concede acceso a allUsers o allAuthenticatedUsers en el rol: $publicos. Con acceso: iam el servicio debe ser privado (CR-03)."
             exit 1
           fi
+          # El valor se normaliza a minúsculas: gcloud o la API pueden devolver "True", "TRUE" o el booleano true.
           # --no-invoker-iam-check apaga la verificación de IAM (anotación del servicio, confirmada
           # en googlecloudsdk/api_lib/run/container_resource.py: DISABLE_IAM_ANNOTATION).
           descripcion="$(gcloud run services describe "$SERVICIO" --region "$REGION" --project "$PROYECTO" --format=json)"
-          apagado="$(printf '%s' "$descripcion" | jq -r '.metadata.annotations["run.googleapis.com/invoker-iam-disabled"] // "false"')"
+          apagado="$(printf '%s' "$descripcion" | jq -r '.metadata.annotations["run.googleapis.com/invoker-iam-disabled"] // "false" | tostring | ascii_downcase')"
           if [[ "$apagado" == "true" ]]; then
             echo "::error::$SERVICIO tiene la verificación de IAM del invocador desactivada (run.googleapis.com/invoker-iam-disabled=true): es público (CR-03)."
             exit 1
