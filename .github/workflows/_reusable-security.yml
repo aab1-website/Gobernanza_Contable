@@ -1,6 +1,6 @@
 # =============================================================================
 # _reusable-security.yml — Fase 2 "seguridad-estatica" (workflow reutilizable)
-# Versión: 2.12 | Fecha: 2026-11-26
+# Versión: 2.13 | Fecha: 2026-11-29
 # -----------------------------------------------------------------------------
 # Propósito: concentrar en un solo lugar todas las comprobaciones de seguridad
 # estática que corren en TODOS los modos (A público, B privado con licencias,
@@ -13,7 +13,6 @@
 #     uses: ./.github/workflows/_reusable-security.yml
 #     with: { ruta: ., stack: auto, subir_sarif: <bool>, ref: <tag o vacío> }
 #     secrets:
-#       GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
 #       SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
 #
 # No use `secrets: inherit`: pasaría al reusable todos los secretos del caller,
@@ -61,7 +60,7 @@ on:
         default: ''
     secrets:
       GITLEAKS_LICENSE:
-        description: Licencia gratuita de Gitleaks (solo repos de organización)
+        description: Obsoleto desde 2.13; ya no se usa (Gitleaks corre como binario MIT verificado)
         required: false
       SNYK_TOKEN:
         description: Token de Snyk (opcional; activa el job snyk)
@@ -381,9 +380,11 @@ jobs:
   # secretos: Gitleaks sobre TODO el historial (fetch-depth: 0). Es el
   # equivalente OSS de "secret scanning" de GitHub y corre en todos los modos.
   # Config: .github/gitleaks.toml (misma que pre-commit y security-local.sh).
-  # Sin `pull-requests: write`: los comentarios en PR están desactivados
-  # (GITLEAKS_ENABLE_COMMENTS=false); el resultado va al Step Summary y artifact.
-  # Con `pull-requests: read`: la acción lo necesita para listar los commits del PR.
+  # Corre como BINARIO oficial (licencia MIT) con SHA-256 verificado antes de
+  # extraerlo. Se retiró gitleaks/gitleaks-action: su licencia es comercial y en
+  # repositorios de organización exige GITLEAKS_LICENSE. Sin esa acción tampoco
+  # hace falta `pull-requests: read` (la acción listaba los commits del PR).
+  # El resultado va al Step Summary (solo cantidad, sin valores) y al artifact.
   # ---------------------------------------------------------------------------
   secretos:
     name: Secretos (Gitleaks)
@@ -392,10 +393,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      # gitleaks-action lista los commits del PR (GET pulls/{n}/commits). En un repositorio
-      # privado, sin este permiso la API responde 403 «Resource not accessible by integration»
-      # y Gitleaks falla. Es solo lectura; los comentarios en el PR siguen desactivados.
-      pull-requests: read
     steps:
       - name: Checkout con historial completo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -412,41 +409,41 @@ jobs:
       - name: Aplicar .gitleaksignore generado
         run: cp excepciones-generadas/gitleaksignore .gitleaksignore
 
-      # DESVÍO LOCAL DEL ESTÁNDAR (decisión de Andres, 2026-11-20): gitleaks-action exige
-      # GITLEAKS_LICENSE en repositorios de organización y aab1-website no la tiene. Se
-      # corre el binario libre (MIT) fijado por versión y SHA-256 (comprobado contra
-      # gitleaks_8.30.1_checksums.txt de la release oficial), sobre TODO el historial,
-      # con la misma configuración y el mismo .gitleaksignore. Mismo control, sin licencia.
-      # Al actualizar el estándar, conservar este paso. Precedente: AAB1empresaAI.
-      - name: Gitleaks (binario 8.30.1, historial completo)
+      - name: Gitleaks (binario verificado)
         env:
+          # Mismo valor que GITLEAKS_VERSION de 03-scripts/security-local.sh (lo comprueba
+          # pruebas-workflows/gitleaks_docs.py). La 8.24.3 ignoraba la sección global
+          # [[allowlists]] de gitleaks.toml; los tres motores tienen que ser el mismo.
           GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_URL: https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          # Oficial: gitleaks_8.30.1_checksums.txt de la release v8.30.1 (2026-11-29).
           GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
         run: |
           set -euo pipefail
-          curl -sSfL -o "${RUNNER_TEMP}/gitleaks.tgz" \
-            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          echo "${GITLEAKS_SHA256}  ${RUNNER_TEMP}/gitleaks.tgz" | sha256sum -c -
-          tar -xzf "${RUNNER_TEMP}/gitleaks.tgz" -C "${RUNNER_TEMP}" gitleaks
-          mkdir -p informes-gitleaks
-          estado=0
-          "${RUNNER_TEMP}/gitleaks" git --no-banner --redact --exit-code 1 \
-            --config .github/gitleaks.toml --gitleaks-ignore-path .gitleaksignore \
-            --report-format sarif --report-path informes-gitleaks/gitleaks.sarif . || estado=$?
-          if [ "$estado" -eq 0 ]; then
-            echo "### Gitleaks: sin secretos en el historial" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "### Gitleaks: se detectaron secretos (ver artifact gitleaks-sarif)" >> "$GITHUB_STEP_SUMMARY"
-          fi
-          exit "$estado"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/gitleaks.tar.gz" "$GITLEAKS_URL"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/gitleaks-bin"
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP/gitleaks-bin" gitleaks
+          # .gitleaksignore se lee de la raíz del repositorio (--gitleaks-ignore-path por defecto «.»).
+          rc=0
+          "$RUNNER_TEMP/gitleaks-bin/gitleaks" git --config .github/gitleaks.toml --redact \
+            --exit-code 1 --report-format sarif --report-path gitleaks.sarif \
+            --log-opts="--all" --no-banner || rc=$?
+          n="$(python3 -c 'import json,sys; d=json.load(open("gitleaks.sarif")); print(sum(len(r.get("results") or []) for r in d.get("runs", [])))' 2>/dev/null || echo "?")"
+          {
+            echo "### Secretos (Gitleaks ${GITLEAKS_VERSION})"
+            echo "Hallazgos: ${n} (valores ocultos con --redact; detalle en el artifact gitleaks-sarif)."
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
 
-      - name: Subir informe de Gitleaks
+      - name: Subir resultado de Gitleaks
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gitleaks-sarif-${{ github.run_id }}-${{ github.run_attempt }}-${{ needs.preparar.outputs.slug }}
-          path: informes-gitleaks/
+          path: gitleaks.sarif
           if-no-files-found: ignore
+          retention-days: 14
 
   # ---------------------------------------------------------------------------
   # sast: Semgrep CE dentro del contenedor oficial (returntocorp/semgrep-action
