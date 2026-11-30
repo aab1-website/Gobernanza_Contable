@@ -205,8 +205,9 @@ resource "google_service_account" "dast_staging" {
 # El permiso va sobre el propio servicio api, sin condición. Un permiso de proyecto condicionado a
 # resource.name no se aplica: Cloud Run evalúa run.routes.invoke sobre un recurso cuyo nombre no
 # coincide, y el primer despliegue respondió 403 a dast-staging (2026-11-27). El servicio lo crea el
-# despliegue y no Terraform; aquí solo se administra su permiso de invocación (el despliegue no toca
-# IAM: deploy-staging tiene run.developer, sin setIamPolicy).
+# despliegue y no Terraform; aquí solo se administra su permiso de invocación. deploy-staging tiene
+# run.developer, sin setIamPolicy: con --no-allow-unauthenticated gcloud intenta cambiar la política,
+# solo avisa y no la modifica; el paso CR-03 del despliegue falla si el servicio quedara público.
 resource "google_cloud_run_v2_service_iam_member" "dast_staging_invoca" {
   project  = var.proyecto
   location = var.region

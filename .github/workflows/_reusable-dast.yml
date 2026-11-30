@@ -1,13 +1,9 @@
 # =============================================================================
 # _reusable-dast.yml — Fase 5 "dast-y-humo" (workflow reutilizable)
-# Versión: 2.3 | Fecha: 2026-11-26
+# Versión: 2.4 | Fecha: 2026-11-29
 #
-# DESVÍOS LOCALES DEL ESTÁNDAR (Gobernanza Contable, fase 1 bloque 5, aprobados por Andres):
-#   1. La ruta de salud (`ruta_salud`) se comprueba con la misma función con reintentos que `/` y
-#      debe dar 200: un 404 o un 503 hacen fallar la prueba. En el estándar un 404 solo avisa
-#      (pensado para SPA estáticas); aquí la API siempre tiene /salud y un 404 sería un error.
-#   2. `persist-credentials: false` en los checkouts (el token no tiene por qué quedar en .git).
-# Al actualizar el estándar, conservar estos dos cambios o pedir que pasen al estándar.
+# DESVÍO LOCAL (Gobernanza Contable): `persist-credentials: false` en los dos checkouts (el token no
+# queda en .git). La salud obligatoria ya no es desvío: la pide `salud_obligatoria: true` del manifiesto.
 # -----------------------------------------------------------------------------
 # Propósito: verificar la aplicación YA DESPLEGADA (normalmente staging):
 #   1. humo: la URL responde 200 con reintentos y expone cabeceras de seguridad
@@ -71,6 +67,10 @@ on:
         description: Path del health check (además de /)
         type: string
         default: '/health'
+      salud_obligatoria:
+        description: true = la ruta de salud debe responder 200 (un 404 también falla); false = un 404 solo avisa
+        type: boolean
+        default: false
       exigir_cabeceras:
         description: Fallar si faltan HSTS o CSP en la respuesta de /
         type: boolean
@@ -145,6 +145,7 @@ jobs:
         env:
           URL: ${{ inputs.url_objetivo }}
           RUTA_SALUD: ${{ inputs.ruta_salud }}
+          SALUD_OBLIGATORIA: ${{ inputs.salud_obligatoria }}
           TOKEN: ${{ steps.gcp.outputs.id_token }}
         run: |
           set -euo pipefail
@@ -170,9 +171,28 @@ jobs:
             echo "::error::$destino no respondió 200 tras 10 intentos"; return 1
           }
           comprobar "$url/"
-          # DESVÍO LOCAL: la ruta de salud es obligatoria y debe dar 200, con los mismos reintentos
-          # (arranque en frío y conexión a la base tras un despliegue).
-          comprobar "$url$RUTA_SALUD"
+          # El health check es opcional para SPAs estáticas: si devuelve 404 se
+          # avisa pero no se bloquea; cualquier 5xx sí bloquea. Con
+          # salud_obligatoria: true, cualquier código distinto de 200 bloquea.
+          codigo=$(curl_a -sS -o /dev/null -w '%{http_code}' --max-time 15 -L "$url$RUTA_SALUD" || echo 000)
+          case "$codigo" in
+            200) echo "OK  $url$RUTA_SALUD -> 200" ;;
+            404)
+              if [[ "$RUTA_SALUD" == *z && "$url" == *.run.app* ]]; then
+                # Cloud Run reserva en *.run.app las rutas que terminan en «z»: Google
+                # responde por su cuenta y la petición no llega al contenedor.
+                mensaje="$url$RUTA_SALUD devolvió 404: Cloud Run reserva en *.run.app las rutas que terminan en «z» y Google responde sin llegar al contenedor. Use /health (variable HEALTH_PATH)."
+              else
+                mensaje="$url$RUTA_SALUD devolvió 404 (defina un health check o cambie ruta_salud)"
+              fi
+              if [[ "$SALUD_OBLIGATORIA" == "true" ]]; then
+                echo "::error::$mensaje (salud_obligatoria)"; exit 1
+              fi
+              echo "::warning::$mensaje" ;;
+            *)
+              sufijo=""; [[ "$SALUD_OBLIGATORIA" == "true" ]] && sufijo=" (salud_obligatoria)"
+              echo "::error::$url$RUTA_SALUD devolvió $codigo$sufijo"; exit 1 ;;
+          esac
 
       # CR-03: un servicio que debe ser privado tiene que rechazar al anónimo.
       # Si respondiera 200 (o cualquier otro código), el humo autenticado pasaría

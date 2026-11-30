@@ -2,7 +2,7 @@
 # ==============================================================================
 # security-local.sh — Equivalente local de _reusable-security.yml
 # ==============================================================================
-# Versión: 2.5 | Fecha: 2026-09-20
+# Versión: 2.8 | Fecha: 2026-11-29
 # Documentos relacionados: 00-gobernanza/01-politica-cicd-devsecops.md (secciones 3.1, 6 y 8),
 #   02-pipelines/workflows/_reusable-security.yml, 02-pipelines/config/{gitleaks.toml,semgrep.yml,trivy.yaml}
 #
@@ -57,7 +57,7 @@
 # ==============================================================================
 set -Eeuo pipefail
 
-readonly SCRIPT_VERSION="2.5"
+readonly SCRIPT_VERSION="2.8"
 readonly MANIFIESTO=".devsecops.yml"
 # Validador del manifiesto: el MISMO archivo que ejecuta el job `preparar` de
 # _reusable-security.yml. bootstrap-repo.sh lo copia desde
@@ -69,9 +69,21 @@ readonly INFORMES_BASE_DEFECTO=".security-reports"
 readonly GITLEAKS_VERSION="8.30.1"
 readonly TRIVY_VERSION="0.70.0"
 readonly OSV_SCANNER_VERSION="2.5.1"
-readonly SEMGREP_VERSION="1.174.0"
-readonly CHECKOV_VERSION="3.3.15"    # la de la imagen de checkov-action que fija el workflow
-readonly PIP_AUDIT_VERSION="2.10.1"   # la misma que instala _reusable-security.yml
+# Semgrep, Checkov y pip-audit se instalan con hashes desde los .txt que copia
+# bootstrap-repo.sh (generados en 02-pipelines/config/herramientas-python/).
+# Checkov es el de checkov-iac.txt (3.3.15, el de la imagen de checkov-action).
+# Los .txt se buscan desde la raíz del repositorio de git (con respaldo al
+# directorio actual): la ayuda y --instalar no dependen de en qué subcarpeta se
+# invoque el script. HERRAMIENTAS_PY_REL es el nombre para los mensajes.
+readonly HERRAMIENTAS_PY_REL=".github/herramientas-python"
+HERRAMIENTAS_PY_DIR="$(git rev-parse --show-toplevel 2>/dev/null || pwd)/${HERRAMIENTAS_PY_REL}"
+readonly HERRAMIENTAS_PY_DIR
+# XDG_DATA_HOME solo vale si es una ruta absoluta (lo exige la especificación XDG).
+if [[ "${XDG_DATA_HOME:-}" == /* ]]; then
+  readonly VENV_DIR="${XDG_DATA_HOME}/security-local"
+else
+  readonly VENV_DIR="${HOME}/.local/share/security-local"
+fi
 # Manifiestos de dependencias que se entregan a osv-scanner con -L.
 readonly LOCKFILES=(package-lock.json pnpm-lock.yaml yarn.lock uv.lock poetry.lock Pipfile.lock pdm.lock requirements.txt)
 readonly BIN_DIR="${HOME}/.local/bin"
@@ -85,6 +97,7 @@ INFORMES_BASE="$INFORMES_BASE_DEFECTO"
 INFORME_DIR=""
 declare -a FALTANTES=()
 declare -a EJECUTADAS=()
+GUARDA_FALLO=0   # 1 si una guarda (pyproject de pip-audit) impidió analizar: el script termina con 3
 HAY_IAC=0   # hay archivos que activan el job iac de CI (checkov)
 # Directorios analizados (raíz + componentes del manifiesto) y, entre ellos,
 # los que tienen dependencias de cada ecosistema.
@@ -125,8 +138,10 @@ Opciones:
                               La política no permite relajar por debajo de HIGH; CRITICAL se rechaza.
                               Si el manifiesto declara bloquear_en con MEDIUM, ese umbral prevalece.
   --instalar                  Instala las herramientas faltantes con VERSIONES FIJADAS
-                              (gitleaks v${GITLEAKS_VERSION}, trivy v${TRIVY_VERSION}, osv-scanner v${OSV_SCANNER_VERSION},
-                              semgrep ${SEMGREP_VERSION}, checkov ${CHECKOV_VERSION}); binarios en ${BIN_DIR}.
+                              (gitleaks v${GITLEAKS_VERSION}, trivy v${TRIVY_VERSION}, osv-scanner v${OSV_SCANNER_VERSION}),
+                              semgrep $(version_fijada semgrep.txt semgrep), checkov $(version_fijada checkov-iac.txt checkov) y pip-audit
+                              $(version_fijada pip-audit.txt pip-audit) con hashes desde ${HERRAMIENTAS_PY_REL}/ en entornos
+                              propios bajo ${VENV_DIR}; enlaces en ${BIN_DIR}.
                               Sin esta opción solo se informa el comando de instalación.
   --ruta <DIR>                Directorio a analizar (por defecto el actual).
   --solo <lista>              Ejecuta solo estas herramientas, separadas por coma:
@@ -410,9 +425,9 @@ comando_instalacion() {
     gitleaks)    echo "./security-local.sh --instalar  (binario v${GITLEAKS_VERSION} de github.com/gitleaks/gitleaks/releases)" ;;
     trivy)       echo "./security-local.sh --instalar  (binario v${TRIVY_VERSION} de github.com/aquasecurity/trivy/releases)" ;;
     osv-scanner) echo "./security-local.sh --instalar  (binario v${OSV_SCANNER_VERSION} de github.com/google/osv-scanner/releases)" ;;
-    semgrep)     echo "python3 -m pip install --user 'semgrep==${SEMGREP_VERSION}'" ;;
-    checkov)     echo "python3 -m pip install --user 'checkov==${CHECKOV_VERSION}'" ;;
-    pip-audit)   echo "uv tool install 'pip-audit==${PIP_AUDIT_VERSION}'  (o python3 -m pip install --user 'pip-audit==${PIP_AUDIT_VERSION}')" ;;
+    semgrep)     echo "./security-local.sh --instalar  (semgrep $(version_fijada semgrep.txt semgrep) con hashes desde ${HERRAMIENTAS_PY_REL}/semgrep.txt, en un entorno propio en ${VENV_DIR})" ;;
+    checkov)     echo "./security-local.sh --instalar  (checkov $(version_fijada checkov-iac.txt checkov) con hashes desde ${HERRAMIENTAS_PY_REL}/checkov-iac.txt, en un entorno propio en ${VENV_DIR})" ;;
+    pip-audit)   echo "./security-local.sh --instalar  (pip-audit $(version_fijada pip-audit.txt pip-audit) con hashes desde ${HERRAMIENTAS_PY_REL}/pip-audit.txt, en un entorno propio en ${VENV_DIR})" ;;
     npm)         echo "instale Node.js 22 LTS (incluye npm): https://nodejs.org" ;;
     pnpm)        echo "corepack enable pnpm  (Node.js 22 LTS incluye Corepack)" ;;
     uv)          echo "instale uv: https://docs.astral.sh/uv/getting-started/installation/" ;;
@@ -434,17 +449,127 @@ descargar_binario() {
   case ":$PATH:" in *":${BIN_DIR}:"*) ;; *) export PATH="${BIN_DIR}:${PATH}" ;; esac
 }
 
+# sha256_de <archivo>: SHA-256 en hexadecimal (sha256sum en Linux, shasum en macOS).
+sha256_de() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | cut -d' ' -f1
+  else
+    shasum -a 256 "$1" | cut -d' ' -f1
+  fi
+}
+
+# descargar_binario_verificado <url> <nombre> <miembro> <sha256>: como descargar_binario
+# para un .tar.gz, pero baja primero a un archivo temporal y comprueba su SHA-256 ANTES
+# de extraer. Si no coincide no extrae nada.
+descargar_binario_verificado() {
+  local url="$1" nombre="$2" miembro="$3" esperado="$4" tmp real
+  mkdir -p "$BIN_DIR"
+  tmp="$(mktemp)" || return 1
+  if ! curl -fsSL --retry 3 -o "$tmp" "$url"; then rm -f "$tmp"; return 1; fi
+  real="$(sha256_de "$tmp")"
+  if [[ "$real" != "$esperado" ]]; then
+    log_warn "SHA-256 de $nombre no coincide (esperado $esperado, obtenido $real): no se instala."
+    rm -f "$tmp"
+    return 1
+  fi
+  tar -xzf "$tmp" -C "$BIN_DIR" "$miembro" || { rm -f "$tmp"; return 1; }
+  rm -f "$tmp"
+  chmod +x "${BIN_DIR}/${nombre}"
+  case ":$PATH:" in *":${BIN_DIR}:"*) ;; *) export PATH="${BIN_DIR}:${PATH}" ;; esac
+}
+
+# sha256_gitleaks <so> <arquitectura>: hash oficial de gitleaks_${GITLEAKS_VERSION}_<so>_<arq>.tar.gz
+# (gitleaks_8.30.1_checksums.txt de la release, 2026-11-29). Si se sube GITLEAKS_VERSION hay que
+# reemplazar esta tabla con los del checksums.txt de la nueva versión; vacío = combinación sin hash.
+sha256_gitleaks() {
+  case "$1_$2" in
+    linux_x64)    echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb" ;;
+    linux_arm64)  echo "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080" ;;
+    darwin_x64)   echo "dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709" ;;
+    darwin_arm64) echo "b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5" ;;
+    *) echo "" ;;
+  esac
+}
+
+# version_fijada <archivo> <paquete>: versión fijada en
+# ${HERRAMIENTAS_PY_DIR}/<archivo>, o «?» si el archivo no existe.
+version_fijada() {
+  local f="${HERRAMIENTAS_PY_DIR}/$1" v
+  [[ -f "$f" ]] || { echo "?"; return 0; }
+  v="$(sed -n "s/^${2}==\([^ ;\\]*\).*/\1/p" "$f" | head -n 1)"
+  echo "${v:-?}"
+}
+
+# instalar_python_con_hashes <herramienta> <archivo>: crea un entorno propio en
+# ${VENV_DIR}/<herramienta> e instala el .txt con --require-hashes y
+# --only-binary :all:; enlaza el ejecutable en ${BIN_DIR}. Sin el .txt no instala
+# nada (nunca recurre a una versión sin hashes).
+instalar_python_con_hashes() {
+  local h="$1" req="${HERRAMIENTAS_PY_DIR}/$2" venv anterior="" destino
+  venv="${VENV_DIR}/$1"
+  if [[ ! -f "$req" ]]; then
+    log_warn "Falta ${HERRAMIENTAS_PY_REL}/$2. Ejecute bootstrap-repo.sh para copiarlo."
+    return 1
+  fi
+  mkdir -p "$VENV_DIR" "$BIN_DIR" || return 1
+  # La herramienta anterior no se borra hasta que la nueva quede instalada: se
+  # aparta y se restaura si algo falla. (No se instala en un directorio
+  # temporal para renombrarlo después: los ejecutables de un venv llevan su ruta
+  # absoluta en el shebang y dejarían de funcionar al moverlos.)
+  rm -rf "${venv}.anterior"
+  if [[ -e "$venv" ]]; then
+    anterior="${venv}.anterior"
+    mv "$venv" "$anterior" || return 1
+  fi
+  if ! crear_venv_con_hashes "$venv" "$req"; then
+    rm -rf "$venv"
+    [[ -z "$anterior" ]] || mv "$anterior" "$venv"
+    return 1
+  fi
+  [[ -z "$anterior" ]] || rm -rf "$anterior"
+  destino="${BIN_DIR}/${h}"
+  if [[ -e "$destino" || -L "$destino" ]] && [[ "$(readlink "$destino" 2>/dev/null)" != "${VENV_DIR}/"* ]]; then
+    log_warn "${destino} ya existía y no apuntaba a ${VENV_DIR}: se reemplaza por el enlace al entorno propio."
+  fi
+  ln -sfn "$venv/bin/${h}" "$destino" || return 1
+  case ":$PATH:" in *":${BIN_DIR}:"*) ;; *) export PATH="${BIN_DIR}:${PATH}" ;; esac
+}
+
+# crear_venv_con_hashes <venv> <req>: crea el entorno e instala <req> exigiendo
+# hashes y solo binarios. Con uv usa Python 3.12; si uv no lo encuentra en el
+# sistema, avisa de que lo descargará (sin ocultar esa descarga).
+crear_venv_con_hashes() {
+  local venv="$1" req="$2"
+  if command -v uv >/dev/null 2>&1; then
+    if uv python find 3.12 >/dev/null 2>&1; then
+      uv venv --quiet --python 3.12 "$venv" || return 1
+    else
+      log_info "uv no encontró Python 3.12 en el sistema: descargará su propio Python gestionado (requiere red)."
+      uv venv --python 3.12 "$venv" || return 1
+    fi
+    uv pip install --quiet --python "$venv/bin/python" --require-hashes --only-binary :all: -r "$req" || return 1
+  else
+    command -v python3 >/dev/null 2>&1 || { log_warn "python3 no disponible"; return 1; }
+    python3 -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 12) else 1)' \
+      || log_info "python3 no es 3.12: los hashes de ${req} pueden no cubrir esta versión"
+    python3 -m venv "$venv" || return 1
+    "$venv/bin/python" -m pip install --quiet --require-hashes --only-binary :all: -r "$req" || return 1
+  fi
+}
+
 instalar_herramienta() {
   # Instalación con versión fijada (paridad con CI). Binarios oficiales de las
-  # releases de GitHub para gitleaks/trivy/osv-scanner; pip con == para el resto.
-  local herramienta="$1" so arch a so_trivy rc=0
+  # releases de GitHub para gitleaks/trivy/osv-scanner; pip con hashes para el resto.
+  local herramienta="$1" so arch a so_trivy sha_esperado rc=0
   so="$(uname -s | tr '[:upper:]' '[:lower:]')"   # linux | darwin
   arch="$(uname -m)"                              # x86_64 | aarch64 | arm64
   log_info "Instalando $herramienta (versión fijada)..."
   case "$herramienta" in
     gitleaks)
       case "$arch" in x86_64|amd64) a="x64" ;; aarch64|arm64) a="arm64" ;; *) log_warn "Arquitectura no soportada: $arch"; return 1 ;; esac
-      descargar_binario "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_${so}_${a}.tar.gz" gitleaks gitleaks || rc=1 ;;
+      sha_esperado="$(sha256_gitleaks "$so" "$a")"
+      [[ -n "$sha_esperado" ]] || { log_warn "Sin SHA-256 oficial de gitleaks para ${so}/${a}: no se instala."; return 1; }
+      descargar_binario_verificado "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_${so}_${a}.tar.gz" gitleaks gitleaks "$sha_esperado" || rc=1 ;;
     trivy)
       case "$so" in linux) so_trivy="Linux" ;; darwin) so_trivy="macOS" ;; *) log_warn "Sistema no soportado: $so"; return 1 ;; esac
       case "$arch" in x86_64|amd64) a="64bit" ;; aarch64|arm64) a="ARM64" ;; *) log_warn "Arquitectura no soportada: $arch"; return 1 ;; esac
@@ -452,17 +577,9 @@ instalar_herramienta() {
     osv-scanner)
       case "$arch" in x86_64|amd64) a="amd64" ;; aarch64|arm64) a="arm64" ;; *) log_warn "Arquitectura no soportada: $arch"; return 1 ;; esac
       descargar_binario "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_${so}_${a}" osv-scanner || rc=1 ;;
-    semgrep)   python3 -m pip install --quiet --user "semgrep==${SEMGREP_VERSION}" || rc=1 ;;
-    checkov)   python3 -m pip install --quiet --user "checkov==${CHECKOV_VERSION}" || rc=1 ;;
-    pip-audit)
-      # Con uv se instala aislado en ${BIN_DIR}; pip --user falla en los
-      # sistemas con Python gestionado por el SO (PEP 668).
-      if command -v uv >/dev/null 2>&1; then
-        uv tool install --quiet "pip-audit==${PIP_AUDIT_VERSION}" || rc=1
-      else
-        python3 -m pip install --quiet --user "pip-audit==${PIP_AUDIT_VERSION}" || rc=1
-      fi
-      case ":$PATH:" in *":${BIN_DIR}:"*) ;; *) export PATH="${BIN_DIR}:${PATH}" ;; esac ;;
+    semgrep)   instalar_python_con_hashes semgrep semgrep.txt || rc=1 ;;
+    checkov)   instalar_python_con_hashes checkov checkov-iac.txt || rc=1 ;;
+    pip-audit) instalar_python_con_hashes pip-audit pip-audit.txt || rc=1 ;;
     *)
       log_warn "No hay instalación automática para $herramienta: $(comando_instalacion "$herramienta")"
       return 1 ;;
@@ -665,10 +782,46 @@ correr_npm_audit() {
   done
 }
 
+# guarda_pyproject <dir>: misma guarda que el paso pip-audit de
+# _reusable-security.yml. Con solo pyproject.toml, pip-audit resuelve las
+# [project].dependencies; sin ellas (o dinámicas) no hay nada que auditar y
+# aprobar ocultaría que el control no corrió. Usa el Python del entorno de
+# pip-audit si existe (tomllib desde 3.11; si no, tomli) y, si no, python3.
+guarda_pyproject() {
+  local py="${VENV_DIR}/pip-audit/bin/python"
+  [[ -x "$py" ]] || py="$(command -v python3 || true)"
+  [[ -n "$py" ]] || { echo "No hay Python para leer $1/pyproject.toml."; return 1; }
+  "$py" - "$1/pyproject.toml" <<'PY'
+import sys
+try:
+    import tomllib
+except ImportError:
+    try:
+        import tomli as tomllib
+    except ImportError:
+        print("No se puede leer pyproject.toml: el Python no trae tomllib ni tomli.")
+        sys.exit(1)
+try:
+    with open(sys.argv[1], "rb") as f:
+        proyecto = tomllib.load(f).get("project")
+except Exception as e:
+    print(f"No se puede leer {sys.argv[1]}: {e}")
+    sys.exit(1)
+if proyecto is None:
+    print("pyproject.toml no tiene [project]: pip-audit no puede resolver dependencias. Use requirements.txt o uv.lock.")
+    sys.exit(1)
+if "dependencies" in (proyecto.get("dynamic") or []) or "dependencies" not in proyecto:
+    print("[project].dependencies falta o es dinámica en pyproject.toml: pip-audit no puede resolverla. Declárela o use requirements.txt o uv.lock.")
+    sys.exit(1)
+PY
+}
+
 # pip-audit por componente. Con uv.lock se exporta el árbol fijado (con hashes,
 # sin volver a resolver) y pip-audit lo audita sin invocar pip; con
-# requirements.txt se audita ese archivo; con solo pyproject.toml, el proyecto
-# (pip-audit resuelve sus dependencias, como el `pip install .` del pipeline).
+# requirements.txt se audita ese archivo; con solo pyproject.toml, tras la
+# guarda, pip-audit resuelve las [project].dependencies del proyecto. Si la
+# guarda falla, el análisis queda incompleto (GUARDA_FALLO) y el script termina
+# con 3 aunque no haya hallazgos.
 correr_pip_audit() {
   herramienta_activa pip-audit || return 0
   [[ ${#DIRS_PYTHON[@]} -gt 0 ]] || return 0
@@ -697,6 +850,12 @@ correr_pip_audit() {
       args+=(-r "$d/requirements.txt")
     else
       fuente="$d/pyproject.toml"
+      if ! guarda_pyproject "$d" >"$log" 2>&1; then
+        log_error "$(tr '\n' ' ' < "$log")"
+        GUARDA_FALLO=1
+        no_ejecutada pip-audit "$d" "pyproject.toml sin [project].dependencies estáticas; use requirements.txt o uv.lock"
+        continue
+      fi
       args+=("$d")
     fi
     pip-audit "${args[@]}" >>"$log" 2>&1 || true
@@ -1221,6 +1380,22 @@ asegurar_gitignore() {
   log_info "Se añadió '$entrada' a .gitignore"
 }
 
+# El gancho de pre-commit instalado con un Python sin el módulo `pre_commit`
+# (p. ej. /usr/bin/python3) falla en cada commit o se omite con --no-verify: el
+# control de secretos local queda apagado sin que se note. Solo avisa; no altera
+# el código de salida. Arreglo: `pre-commit install -f` con el pre-commit de pipx.
+verificar_gancho_precommit() {
+  local gancho py
+  git rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
+  gancho="$(git rev-parse --path-format=absolute --git-path hooks/pre-commit 2>/dev/null)" || return 0
+  [[ -f "$gancho" ]] || return 0
+  grep -qi 'generated by pre-commit' "$gancho" 2>/dev/null || return 0
+  py="$(sed -n 's/^INSTALL_PYTHON=//p' "$gancho" | head -n 1 | tr -d "'\"")"
+  if [[ -z "$py" || ! -x "$py" ]] || ! "$py" -c 'import pre_commit' >/dev/null 2>&1; then
+    log_warn "El gancho pre-commit usa un intérprete sin el módulo pre_commit (${py:-desconocido}): fallará en cada commit. Reinstálelo con el pre-commit de pipx: 'pre-commit install -f'."
+  fi
+}
+
 main() {
   analizar_argumentos "$@"
   cd "$RUTA"
@@ -1232,6 +1407,7 @@ main() {
   : > "$FUENTES_TSV"; : > "$NO_EJECUTADAS_TSV"
   [[ "$INFORMES_BASE" == "$INFORMES_BASE_DEFECTO" ]] && asegurar_gitignore "${INFORMES_BASE_DEFECTO}/"
 
+  verificar_gancho_precommit
   detectar_stack
   validar_manifiesto
   generar_excepciones
@@ -1272,7 +1448,11 @@ main() {
   local rc=0
   consolidar || rc=$?
   log_info "Informe: ${INFORME_DIR}/resumen.md (enlace: ${INFORMES_BASE}/ultimo)"
-  if [[ $rc -eq 0 ]]; then
+  if [[ $rc -eq 0 && "$GUARDA_FALLO" -eq 1 ]]; then
+    # Un hallazgo bloqueante (rc 1) prevalece; sin él, un análisis incompleto no aprueba.
+    log_error "Análisis incompleto: una guarda impidió auditar dependencias (ver arriba). No es una aprobación."
+    exit 3
+  elif [[ $rc -eq 0 ]]; then
     log_ok "Sin hallazgos por encima del umbral $UMBRAL"
     if [[ ${#FALTANTES[@]} -gt 0 || -s "$NO_EJECUTADAS_TSV" ]]; then
       log_warn "Cobertura PARCIAL: lo que no se ejecutó no está aprobado (ver arriba y resumen.md)."

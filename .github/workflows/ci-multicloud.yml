@@ -1,47 +1,34 @@
 # =============================================================================
 # ci-multicloud.yml — Pipeline dirigido por el manifiesto .devsecops.yml
-# Versión: 2.11 | Fecha: 2026-11-27
+# Versión: 2.17 | Fecha: 2026-11-29 (copia podada de Gobernanza Contable)
 #
-# DESVÍOS LOCALES DEL ESTÁNDAR (Gobernanza Contable, fase 1 bloque 5, aprobados por Andres el
-# 2026-11-26). Cada uno está marcado «DESVÍO LOCAL» en su sitio; al actualizar el estándar hay que
-# conservarlos hasta que SeguridadGeneral los absorba:
-#   1. calidad (node): la plantilla ya trae pnpm desde la 2.9 (detecta el lockfile); solo se agrega el paso
-#      de formato y tipos (`pnpm formato` y `pnpm tipos`, que `npm run lint` y `npm test` no cubren)
-#      y Node 24 por defecto. Cobertura mínima como la plantilla (COVERAGE_MIN, 70) con vitest.
-#   2. construir: la imagen se compila con load, se escanea (Trivy) y se le saca el SBOM ANTES de
-#      publicarla; se publica la misma imagen escaneada (docker push), con la etiqueta
-#      SHA-INTENTO para que repetir la ejecución no choque con las etiquetas inmutables.
-#      compuerta-pr exige `construir` (en los PR compila y escanea, sin autenticarse ni publicar).
-#      La etapa final del Dockerfile (`ejecucion`) se compila sin caché (no-cache-filters) para que
-#      apt-get upgrade traiga siempre los parches de Debian del día.
-#   3. desplegar-staging: tope de instancias, --ingress=all explícito, secreto de la contraseña de la
-#      base, variables de PostgreSQL y COMMIT_SHA. La salida directa a VPC ya no es desvío: sale de
-#      red, subred y salida_vpc del manifiesto (CR-10 de la plantilla 2.11). SIN
-#      --no-allow-unauthenticated (sobre un servicio existente gcloud pide setIamPolicy, que
-#      run.developer no tiene; un servicio nuevo nace privado): en su lugar un paso lee la política
-#      IAM y falla si incluye allUsers o allAuthenticatedUsers. cosign verify con la identidad
-#      exacta de este workflow en main (la plantilla acepta cualquier workflow del repositorio).
-#   4. Sin producción (`produccion: false`): no hay disparador `workflow_dispatch` ni por tags, ni los
-#      jobs desplegar-produccion y post-despliegue. Evita CKV_GHA_7 de Checkov y cualquier ruta
-#      accidental hacia producción. Se restauran desde la plantilla al abrir la producción (fase 7).
-#   5. Jobs propios exigidos por compuerta-pr: calidad-guiones (shell y actionlint),
-#      calidad-terraform y prueba-rls (esquema, migrador e integración de la API con RLS).
-#   6. persist-credentials: false en todos los checkouts de este archivo y de _reusable-dast.yml
-#      (_reusable-security.yml queda como la plantilla).
-#   7. Gitleaks como binario 8.30.1 por SHA-256 y la ruta de salud obligatoria con 200 en el DAST
-#      (en _reusable-security.yml y _reusable-dast.yml).
-#   8. Bloque 6 (identidad de las personas): desplegar-staging pasa IDP_PROYECTO a la API, y el job
-#      propio prueba-identidad (solo en push a main, tras el despliegue y el humo) comprueba de
-#      punta a punta que la API acepta el token de una persona de prueba y rechaza los tokens
-#      ajenos. No lo exige compuerta-pr (en un PR no corre).
+# DESVÍOS LOCALES DEL ESTÁNDAR (aprobados por Andres; cada uno marcado «DESVÍO LOCAL» en su sitio).
+#   1. Poda sin producción (`produccion: false`, receta de Prompts/actualizar-repo-al-estandar.md):
+#      sin workflow_dispatch, sin push.tags y sin los jobs desplegar-produccion y post-despliegue;
+#      ES_PROD vale 'false'; los checkouts van sin `ref` (el SHA del evento).
+#   2. calidad (node): Node 24 por defecto y el paso de formato y tipos.
+#   3. construir: la etapa `ejecucion` del Dockerfile se compila sin caché (no-cache-filters) para
+#      traer los parches de Debian.
+#   4. desplegar-staging: secreto PGPASSWORD, variables de PostgreSQL, IDP_PROYECTO y COMMIT_SHA,
+#      tope de instancias e --ingress=all.
+#   5. preparar: corrección de salud_obligatoria (la plantilla 2.17 no la copia a comps y siempre
+#      quedaba en false; informado a SeguridadGeneral).
+#   6. persist-credentials: false en todos los checkouts (también en _reusable-dast.yml).
+#   7. Jobs propios calidad-guiones, calidad-terraform y prueba-rls, exigidos por compuerta-pr junto
+#      con construir; prueba-identidad solo en push a main.
+# Absorbidos por la plantilla y que ya no son desvío: escanear antes de publicar, etiqueta
+# SHA-RUN_ID-INTENTO, cosign con identidad exacta, CR-03 (--no-allow-unauthenticated y verificación
+# de que el servicio no es público), CR-10 y Gitleaks como binario.
+#
 # Los PR no se autentican ni publican nada; en push a main los jobs sin Environment dan el `sub`
 # `ref:refs/heads/main` y el de despliegue (Environment staging) da `environment:staging`: los dos,
 # en formato clásico e inmutable, y solo desde main (`assertion.ref`), son los únicos que acepta el
 # proveedor de identidad (infra/terraform/base/identidad.tf).
 #
 # Variables de GitHub: GCP_REGION, ARTIFACT_REGISTRY_REPO, CLOUD_RUN_SA_STAGING, CLOUD_RUN_SECRETS,
-#   CLOUD_RUN_MAX_INSTANCES, PGHOST_STAGING, HEALTH_PATH, NODE_VERSION. Secretos: GCP_WIF_PROVIDER,
-#   GCP_SA_DEPLOY_STAGING, GCP_SA_DAST_STAGING. Lista exacta: docs/05-gcp-nivel-gratuito.md.
+#   CLOUD_RUN_MAX_INSTANCES, PGHOST_STAGING, HEALTH_PATH, NODE_VERSION, IDP_API_KEY y
+#   PRUEBA_IDENTIDAD_CORREO. Secretos: GCP_WIF_PROVIDER, GCP_SA_DEPLOY_STAGING, GCP_SA_DAST_STAGING y
+#   PRUEBA_IDENTIDAD_CLAVE_STAGING. Lista exacta: docs/05-gcp-nivel-gratuito.md.
 # -----------------------------------------------------------------------------
 # Para monorepos o proyectos con varios componentes en distintas nubes
 # (p. ej. web en Firebase + api en Cloud Run + infra en OCI). Lee el manifiesto
@@ -132,6 +119,9 @@ jobs:
 
       - name: Generar y validar matrices desde el manifiesto
         id: m
+        env:
+          # DESVÍO LOCAL: copia podada (produccion: false); no hay ejecución de producción posible.
+          ES_PROD: 'false'
         run: |
           python3 - <<'PY'
           import datetime as dt, json, os, sys, yaml
@@ -160,6 +150,8 @@ jobs:
                   "stack": c.get("stack", "node"),
                   "proveedor": c.get("proveedor", "ninguno"),
                   "acceso": c.get("acceso", "publico"),
+                  # DESVÍO LOCAL (corrección de la plantilla 2.17): sin esta clave, urls() leía siempre False.
+                  "salud_obligatoria": bool(c.get("salud_obligatoria", False)),
                   "staging": amb.get("staging", {}) or {},
                   "production": amb.get("production", {}) or {},
               })
@@ -181,12 +173,19 @@ jobs:
               for e in errores:
                   print(f"::error::{e}")
               sys.exit(1)
-          es_prod = False  # DESVÍO LOCAL: sin producción (produccion: false); ver el encabezado
+          es_prod = os.environ["ES_PROD"].strip() == "true"
+          # Un proyecto con `produccion: false` poda su copia (sin workflow_dispatch, push.tags ni
+          # jobs de producción). Si esta copia SIN podar corre como producción, falla antes de
+          # que algún job despliegue (la receta de poda está en Prompts/actualizar-repo-al-estandar.md).
+          if m.get("produccion", True) is False and es_prod:
+              print("::error::El manifiesto declara produccion: false y esta ejecución es de producción (tag v* o workflow_dispatch): pode esta copia de ci-multicloud.yml o ponga produccion: true")
+              sys.exit(1)
           ambiente = "production" if es_prod else "staging"
           desplegables = [c for c in comps if c["proveedor"] != "ninguno"]
           def urls(amb):
               return [{"nombre": c["nombre"], "url": c[amb]["url"], "acceso": c["acceso"],
-                       "audiencia": c[amb].get("audiencia", "")}
+                       "audiencia": c[amb].get("audiencia", ""),
+                       "salud_obligatoria": bool(c.get("salud_obligatoria", False))}
                       for c in comps if c[amb].get("url")]
           salida = {
               "componentes": json.dumps(comps),
@@ -260,7 +259,7 @@ jobs:
         if: matrix.componente.stack == 'node'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          # DESVÍO LOCAL: Node 24 por defecto (engines del monorepositorio >=24.15.0).
+          # DESVÍO LOCAL: Node 24 por defecto (engines >=24.15.0).
           node-version: ${{ vars.NODE_VERSION || '24' }}
           cache: ${{ steps.pm.outputs.pm }}
           cache-dependency-path: ${{ matrix.componente.ruta }}/${{ steps.pm.outputs.lock }}
@@ -374,9 +373,8 @@ jobs:
       contents: read
       # security-events: write solo lo usa el reusable cuando subir_sarif = true.
       # Sin pull-requests: write (los escáneres no comentan en el PR).
-      # pull-requests: read lo pide el job `secretos` del reusable: gitleaks-action lista
-      # los commits del PR por la API y, en un repositorio privado, sin él responde 403.
-      # Un job llamador no puede conceder menos de lo que el reusable pide.
+      # pull-requests: read ya no lo pide el reusable desde 2.13 (Gitleaks corre como binario);
+      # se conserva por compatibilidad con copias anteriores del reusable y puede retirarse.
       pull-requests: read
       security-events: write
       actions: read
@@ -386,11 +384,10 @@ jobs:
       stack: ${{ matrix.componente.stack }}
       bloquear_en: ${{ needs.preparar.outputs.bloquear_en }}
       subir_sarif: ${{ github.event.repository.visibility == 'public' || vars.GHAS_ENABLED == 'true' }}
-    # Mínimo privilegio: solo los dos secretos que el reusable declara en
-    # `on.workflow_call.secrets` (ambos opcionales). `secrets: inherit`
+    # Mínimo privilegio: solo el secreto que el reusable usa y declara en
+    # `on.workflow_call.secrets` (opcional). `secrets: inherit`
     # pasaba también los de despliegue, que ningún escáner necesita.
     secrets:
-      GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
       SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
 
   # ---------------------------------------------------------------------------
@@ -464,19 +461,13 @@ jobs:
           npm run build -- --mode "$APP_ENV"
           mkdir -p "$GITHUB_WORKSPACE/salida" && cp -r dist "$GITHUB_WORKSPACE/salida/dist"
 
-      # ---- ecs: imagen → ECR --------------------------------------------------
-      - name: Credenciales AWS (OIDC)
-        if: matrix.componente.proveedor == 'ecs' && env.PUBLICAR == 'true'
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN_STAGING }}
-          aws-region: ${{ vars.AWS_REGION }}
-      - name: Login en ECR
-        if: matrix.componente.proveedor == 'ecs' && env.PUBLICAR == 'true'
-        id: ecr
-        uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2
-
-      # ---- contenedor (cloudrun | ecs) ---------------------------------------
+      # ---- contenedor (cloudrun | ecs): compilar → escanear → SBOM → publicar → firmar ----
+      # Nada llega al registro hasta que Trivy y el SBOM pasan: si el escaneo falla, no queda
+      # en el registro una imagen sin firmar ni limpia. Se compila UNA vez, con `load`, y esa
+      # misma imagen local es la que se escanea, la que se publica y la que se firma.
+      # Etiqueta única por ejecución: sha + run_id + intento. Con etiquetas inmutables (AR-02,
+      # AWS-30), el push de main y el del tag vX.Y.Z sobre el mismo commit no pueden compartir
+      # etiqueta (ambos son intento 1, pero tienen distinto run_id), y un re-run tampoco choca.
       - name: Nombre de imagen
         if: matrix.componente.proveedor == 'cloudrun' || matrix.componente.proveedor == 'ecs'
         id: nombre
@@ -485,16 +476,21 @@ jobs:
           NOMBRE: ${{ matrix.componente.nombre }}
           # D4: `repositorio` del manifiesto con respaldo en vars
           GAR: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ matrix.componente.staging.proyecto }}/${{ matrix.componente.staging.repositorio || vars.ARTIFACT_REGISTRY_REPO }}
-          ECR: ${{ steps.ecr.outputs.registry || 'local' }}/${{ matrix.componente.staging.repositorio || vars.ECR_REPOSITORY }}
+          ECR_REPO: ${{ matrix.componente.staging.repositorio || vars.ECR_REPOSITORY }}
         run: |
-          if [[ "$PROVEEDOR" == "cloudrun" ]]; then base="$GAR/$NOMBRE"; else base="$ECR"; fi
-          # DESVÍO LOCAL: SHA-INTENTO; repetir la ejecución no choca con las etiquetas inmutables.
-          echo "imagen=$base:${GITHUB_SHA}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          etiqueta="${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          # `repo`: ruta sin etiqueta. En ECS el registro (cuenta de AWS) solo se conoce al
+          # iniciar sesión, que ocurre después del escaneo: la imagen local lleva solo el repositorio.
+          if [[ "$PROVEEDOR" == "cloudrun" ]]; then repo="$GAR/$NOMBRE"; else repo="$ECR_REPO"; fi
+          {
+            echo "repo=$repo"
+            echo "etiqueta=$etiqueta"
+            echo "imagen=$repo:$etiqueta"
+          } >> "$GITHUB_OUTPUT"
       - name: Buildx
         if: steps.nombre.outputs.imagen != ''
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # DESVÍO LOCAL: se compila SIEMPRE con load (nada se publica todavía); se escanea y se le saca
-      # el SBOM a esa imagen, y solo después se publica esa misma imagen.
       - name: Compilar la imagen (sin publicar)
         if: steps.nombre.outputs.imagen != ''
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -530,7 +526,8 @@ jobs:
           artifact-name: sbom-${{ matrix.componente.nombre }}-${{ github.sha }}.spdx.json
           upload-artifact: true
 
-      # ---- publicar (solo push a main): autenticación → docker push → firma ----------------
+      # ---- publicar (solo si el escaneo pasó): autenticación → docker push → firma ----------
+      # ---- cloudrun: imagen → Artifact Registry -------------------------------
       - name: Autenticar en GCP (WIF)
         if: matrix.componente.proveedor == 'cloudrun' && env.PUBLICAR == 'true'
         id: auth
@@ -546,6 +543,19 @@ jobs:
           registry: ${{ vars.GCP_REGION }}-docker.pkg.dev
           username: oauth2accesstoken
           password: ${{ steps.auth.outputs.access_token }}
+
+      # ---- ecs: imagen → ECR --------------------------------------------------
+      - name: Credenciales AWS (OIDC)
+        if: matrix.componente.proveedor == 'ecs' && env.PUBLICAR == 'true'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN_STAGING }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Login en ECR
+        if: matrix.componente.proveedor == 'ecs' && env.PUBLICAR == 'true'
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2
+
       - name: cosign (firma keyless)
         if: steps.nombre.outputs.imagen != '' && env.PUBLICAR == 'true'
         uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
@@ -553,12 +563,25 @@ jobs:
         if: steps.nombre.outputs.imagen != '' && env.PUBLICAR == 'true'
         env:
           IMG: ${{ steps.nombre.outputs.imagen }}
+          REPO: ${{ steps.nombre.outputs.repo }}
+          ETIQUETA: ${{ steps.nombre.outputs.etiqueta }}
+          REGISTRO: ${{ steps.ecr.outputs.registry }}
+          PROVEEDOR: ${{ matrix.componente.proveedor }}
         run: |
           set -euo pipefail
-          docker push "$IMG"
+          # En ECS la imagen local no lleva registro: se le añade ahora, tras el login.
+          if [[ "$PROVEEDOR" == "ecs" && -z "$REGISTRO" ]]; then
+            echo "::error::Sin registro de ECR: el login en ECR no devolvió el registro; no se puede publicar."
+            exit 1
+          fi
+          destino_repo="${REGISTRO:+$REGISTRO/}$REPO"
+          destino="$destino_repo:$ETIQUETA"
+          if [[ "$destino" != "$IMG" ]]; then docker tag "$IMG" "$destino"; fi
+          docker push "$destino"
           # El digest que asigna el registro a la imagen que se escaneó y se publicó.
-          ref="$(docker inspect --format '{{index .RepoDigests 0}}' "$IMG")"
-          [[ "$ref" == *@sha256:* ]] || { echo "::error::No se obtuvo el digest de $IMG"; exit 1; }
+          # Se elige la entrada por prefijo: RepoDigests puede traer más de un repositorio.
+          ref="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$destino" | grep -m1 "^${destino_repo}@sha256:" || true)"
+          [[ -n "$ref" ]] || { echo "::error::No se obtuvo el digest de $destino"; exit 1; }
           cosign sign --yes "$ref"
           mkdir -p salida && printf '%s' "$ref" > salida/imagen.txt
           echo "Imagen: $ref"
@@ -652,15 +675,24 @@ jobs:
       - name: Instalar cosign
         if: matrix.componente.proveedor == 'cloudrun' || matrix.componente.proveedor == 'ecs'
         uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      # Identidad exacta: la firma (`construir`) y la verificación ocurren en la misma
+      # ejecución y en el workflow raíz (no en uno reutilizable), por lo que el SAN del
+      # certificado de Fulcio es `<servidor>/<workflow_ref>`. Con `--certificate-github-workflow-sha`
+      # la firma queda atada al commit. Garantía: mismo archivo de workflow, misma ref y mismo
+      # commit; rechaza otros workflows, otras refs, otros commits y forks. Cubre también
+      # producción: la ejecución del tag firma con `@refs/tags/vX`; un literal fijo
+      # `@refs/heads/main` rompería el release. Es una comprobación de coherencia, no una barrera
+      # contra quien edita el workflow: IDENT sale del workflow que se está ejecutando.
       - name: Verificar firma de la imagen (cosign verify)
         if: matrix.componente.proveedor == 'cloudrun'
         env:
           REF: ${{ steps.img.outputs.ref }}
-          REPO: ${{ github.server_url }}/${{ github.repository }}
+          IDENT: ${{ github.server_url }}/${{ github.workflow_ref }}
         run: |
           set -euo pipefail
           cosign verify \
-            --certificate-identity "${REPO}/.github/workflows/ci-multicloud.yml@refs/heads/main" \
+            --certificate-identity "$IDENT" \
+            --certificate-github-workflow-sha "$GITHUB_SHA" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             "$REF"
       # Direct VPC egress (CR-10): solo si el ambiente declara red y subred en el manifiesto.
@@ -705,10 +737,9 @@ jobs:
           region: ${{ env.REGION }}
           project_id: ${{ env.PROYECTO }}
           image: ${{ steps.img.outputs.ref }}
-          # DESVÍO LOCAL: la contraseña del rol «api» de la base llega desde Secret Manager como
-          # PGPASSWORD, siempre en su versión 1 (CLOUD_RUN_SECRETS=PGPASSWORD=gc-clave-api:1).
+          # DESVÍO LOCAL: contraseña del rol «api» desde Secret Manager (CLOUD_RUN_SECRETS=PGPASSWORD=gc-clave-api:1).
           secrets: ${{ vars.CLOUD_RUN_SECRETS }}
-          # DESVÍO LOCAL: conexión a PostgreSQL (la VM, por IP interna) además de lo del estándar.
+          # DESVÍO LOCAL: conexión a PostgreSQL (VM, IP interna), proyecto de Identity Platform y commit.
           env_vars: |
             APP_ENV=staging
             APP_VERSION=${{ github.sha }}
@@ -717,29 +748,40 @@ jobs:
             PGDATABASE=gobernanza
             PGUSER=api
             IDP_PROYECTO=${{ env.PROYECTO }}
-          # DESVÍO LOCAL: hasta 2 instancias (pool de 4 conexiones: 8 por revisión, bajo el tope de 20
-          # del rol api) e ingreso explícito. La salida directa a VPC (CR-10) llega del paso red_vpc,
-          # con la red y la subred del manifiesto (las crea infra/terraform/base). SIN
-          # --no-allow-unauthenticated: sobre un servicio existente gcloud intentaría quitar el acceso
-          # público con setIamPolicy (run.admin), que run.developer no tiene. Un servicio nuevo nace
-          # privado, y el paso siguiente falla si alguien lo hizo público.
+          # DESVÍO LOCAL: ingreso explícito y hasta 2 instancias (pool de 4: 8 conexiones por revisión, tope 20 del rol api).
+          # --no-allow-unauthenticated: con run.developer gcloud solo avisa «Setting IAM policy failed» (gcloud 583,
+          # serverless_operations.py); el paso CR-03 siguiente es el control que falla cerrado.
           flags: >-
-            --service-account=${{ vars.CLOUD_RUN_SA_STAGING }}
+            --service-account=${{ vars.CLOUD_RUN_SA_STAGING }}${{ matrix.componente.acceso == 'iam' && ' --no-allow-unauthenticated' || '' }}
             --ingress=all
             --max-instances=${{ vars.CLOUD_RUN_MAX_INSTANCES || '2' }}
             ${{ steps.red_vpc.outputs.flags }}
-      # DESVÍO LOCAL: la política IAM del servicio no puede incluir a todo el mundo. run.developer
-      # incluye run.services.getIamPolicy (solo lectura).
-      - name: Verificar que el servicio no es público (IAM)
+      # Staging no instalaba gcloud (producción sí, en el paso «gcloud»): el paso de CR-03 lo necesita.
+      - name: gcloud (verificación CR-03)
+        if: matrix.componente.proveedor == 'cloudrun' && matrix.componente.acceso == 'iam'
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+      # CR-03: `--no-allow-unauthenticated` solo corrige un servicio existente si la SA tiene
+      # run.admin (setIamPolicy). Con run.developer gcloud solo avisa «Setting IAM policy
+      # failed» y el despliegue sigue en verde con el servicio público. Este paso falla cerrado.
+      - name: Verificar que el servicio no es público (CR-03)
         if: matrix.componente.proveedor == 'cloudrun' && matrix.componente.acceso == 'iam'
         run: |
           set -euo pipefail
-          gcloud run services get-iam-policy "$SERVICIO" --region "$REGION" --project "$PROYECTO" --format=json > "$RUNNER_TEMP/politica-iam.json"
-          if jq -e '[.bindings[]?.members[]?] | any(. == "allUsers" or . == "allAuthenticatedUsers")' "$RUNNER_TEMP/politica-iam.json" >/dev/null; then
-            echo "::error::La política IAM de $SERVICIO incluye allUsers o allAuthenticatedUsers: el servicio es público y debe ser privado (CR-03)."
+          politica="$(gcloud run services get-iam-policy "$SERVICIO" --region "$REGION" --project "$PROYECTO" --format=json)"
+          publicos="$(printf '%s' "$politica" | jq -r '[.bindings[]? | select(any(.members[]?; . == "allUsers" or . == "allAuthenticatedUsers")) | .role] | join(", ")')"
+          if [[ -n "$publicos" ]]; then
+            echo "::error::La política IAM de $SERVICIO concede acceso a allUsers o allAuthenticatedUsers en el rol: $publicos. Con acceso: iam el servicio debe ser privado (CR-03)."
             exit 1
           fi
-          echo "OK  la política IAM de $SERVICIO no incluye allUsers ni allAuthenticatedUsers"
+          # --no-invoker-iam-check apaga la verificación de IAM (anotación del servicio, confirmada
+          # en googlecloudsdk/api_lib/run/container_resource.py: DISABLE_IAM_ANNOTATION).
+          descripcion="$(gcloud run services describe "$SERVICIO" --region "$REGION" --project "$PROYECTO" --format=json)"
+          apagado="$(printf '%s' "$descripcion" | jq -r '.metadata.annotations["run.googleapis.com/invoker-iam-disabled"] // "false"')"
+          if [[ "$apagado" == "true" ]]; then
+            echo "::error::$SERVICIO tiene la verificación de IAM del invocador desactivada (run.googleapis.com/invoker-iam-disabled=true): es público (CR-03)."
+            exit 1
+          fi
+          echo "OK  $SERVICIO no es público: la política IAM no incluye allUsers ni allAuthenticatedUsers y la verificación de IAM está activa"
 
       # ---- AWS (ecs) -----------------------------------------------------------
       - name: Credenciales AWS (OIDC)
@@ -751,15 +793,24 @@ jobs:
       - name: Login en ECR (lectura para verificar la firma)
         if: matrix.componente.proveedor == 'ecs'
         uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2
+      # Identidad exacta: la firma (`construir`) y la verificación ocurren en la misma
+      # ejecución y en el workflow raíz (no en uno reutilizable), por lo que el SAN del
+      # certificado de Fulcio es `<servidor>/<workflow_ref>`. Con `--certificate-github-workflow-sha`
+      # la firma queda atada al commit. Garantía: mismo archivo de workflow, misma ref y mismo
+      # commit; rechaza otros workflows, otras refs, otros commits y forks. Cubre también
+      # producción: la ejecución del tag firma con `@refs/tags/vX`; un literal fijo
+      # `@refs/heads/main` rompería el release. Es una comprobación de coherencia, no una barrera
+      # contra quien edita el workflow: IDENT sale del workflow que se está ejecutando.
       - name: Verificar firma de la imagen (cosign verify, ECS)
         if: matrix.componente.proveedor == 'ecs'
         env:
           REF: ${{ steps.img.outputs.ref }}
-          REPO: ${{ github.server_url }}/${{ github.repository }}
+          IDENT: ${{ github.server_url }}/${{ github.workflow_ref }}
         run: |
           set -euo pipefail
           cosign verify \
-            --certificate-identity "${REPO}/.github/workflows/ci-multicloud.yml@refs/heads/main" \
+            --certificate-identity "$IDENT" \
+            --certificate-github-workflow-sha "$GITHUB_SHA" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             "$REF"
       - name: Renderizar task definition
@@ -835,6 +886,7 @@ jobs:
       ruta_salud: ${{ vars.HEALTH_PATH || '/health' }}
       autenticacion: ${{ matrix.objetivo.acceso == 'iam' && 'google-id-token' || 'ninguna' }}
       audiencia: ${{ matrix.objetivo.audiencia }}
+      salud_obligatoria: ${{ matrix.objetivo.salud_obligatoria }}
     secrets:
       GCP_WIF_PROVIDER: ${{ secrets.GCP_WIF_PROVIDER }}
       GCP_SA_DAST: ${{ secrets.GCP_SA_DAST_STAGING }}
