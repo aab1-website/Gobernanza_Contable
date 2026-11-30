@@ -47,6 +47,7 @@
           "stack": { "type": "string", "enum": ["node", "python", "docker", "terraform", "static"] },
           "proveedor": { "type": "string", "enum": ["firebase", "cloudrun", "ecs", "oci", "ninguno"] },
           "acceso": { "type": "string", "enum": ["publico", "iam"], "default": "publico", "description": "iam = Cloud Run con --no-allow-unauthenticated (CR-03); humo, ZAP y canary usan un ID token de Google." },
+          "salud_obligatoria": { "type": "boolean", "default": false, "description": "true = el humo del DAST exige que la ruta de salud (HEALTH_PATH, por defecto /health) responda 200; un 404 también falla. false = un 404 solo avisa." },
           "ambientes": {
             "type": "object",
             "additionalProperties": false,
