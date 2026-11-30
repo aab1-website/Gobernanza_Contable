@@ -17,6 +17,7 @@ componentes:
     stack: node             # monorepositorio pnpm; la API vive en apps/api y el Dockerfile está en la raíz
     proveedor: cloudrun
     acceso: iam             # servicio privado (CR-03): humo y ZAP se autentican con un ID token
+    salud_obligatoria: true # el humo exige 200 en /salud (HEALTH_PATH); un 404 o un 5xx hacen fallar
     ambientes:
       staging:
         proyecto: gobernanza-contable
