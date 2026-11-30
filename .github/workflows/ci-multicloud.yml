@@ -12,6 +12,8 @@
 #      publicarla; se publica la misma imagen escaneada (docker push), con la etiqueta
 #      SHA-INTENTO para que repetir la ejecución no choque con las etiquetas inmutables.
 #      compuerta-pr exige `construir` (en los PR compila y escanea, sin autenticarse ni publicar).
+#      La etapa final del Dockerfile (`ejecucion`) se compila sin caché (no-cache-filters) para que
+#      apt-get upgrade traiga siempre los parches de Debian del día.
 #   3. desplegar-staging: Cloud Run con Direct VPC egress (--network, --subnet, --vpc-egress),
 #      tope de instancias, secreto de la contraseña de la base y variables de PostgreSQL. SIN
 #      --no-allow-unauthenticated (sobre un servicio existente gcloud pide setIamPolicy, que
@@ -500,6 +502,10 @@ jobs:
           tags: ${{ steps.nombre.outputs.imagen }}
           cache-from: type=gha,scope=${{ matrix.componente.nombre }}
           cache-to: type=gha,mode=max,scope=${{ matrix.componente.nombre }}
+          # DESVÍO LOCAL: la etapa final (`ejecucion` en el Dockerfile) se compila siempre sin caché,
+          # para que `apt-get upgrade` instale los parches de Debian publicados desde la última
+          # compilación; si no, Trivy encuentra CVE ya corregidos en una capa vieja.
+          no-cache-filters: ejecucion
           provenance: false
       - name: Trivy image
         if: steps.nombre.outputs.imagen != ''
