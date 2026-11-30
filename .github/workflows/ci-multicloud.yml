@@ -26,8 +26,9 @@
 # proveedor de identidad (infra/terraform/base/identidad.tf).
 #
 # Variables de GitHub: GCP_REGION, ARTIFACT_REGISTRY_REPO, CLOUD_RUN_SA_STAGING, CLOUD_RUN_SECRETS,
-#   CLOUD_RUN_MAX_INSTANCES, PGHOST_STAGING, HEALTH_PATH, NODE_VERSION. Secretos: GCP_WIF_PROVIDER,
-#   GCP_SA_DEPLOY_STAGING, GCP_SA_DAST_STAGING. Lista exacta: docs/05-gcp-nivel-gratuito.md.
+#   CLOUD_RUN_MAX_INSTANCES, PGHOST_STAGING, HEALTH_PATH, NODE_VERSION, IDP_API_KEY y
+#   PRUEBA_IDENTIDAD_CORREO. Secretos: GCP_WIF_PROVIDER, GCP_SA_DEPLOY_STAGING, GCP_SA_DAST_STAGING y
+#   PRUEBA_IDENTIDAD_CLAVE_STAGING. Lista exacta: docs/05-gcp-nivel-gratuito.md.
 # -----------------------------------------------------------------------------
 # Para monorepos o proyectos con varios componentes en distintas nubes
 # (p. ej. web en Firebase + api en Cloud Run + infra en OCI). Lee el manifiesto
