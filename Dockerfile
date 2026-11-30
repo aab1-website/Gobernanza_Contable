@@ -6,7 +6,7 @@
 # Dependabot (ecosistema docker) propone los nuevos digests con espera de 7 días.
 
 # --- Etapa 1: construcción -----------------------------------------------------------------------
-FROM node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS construir
+FROM node:25-bookworm-slim@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370 AS construir
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 WORKDIR /app
 # pnpm de la versión fijada en packageManager (por Corepack).
@@ -21,7 +21,7 @@ RUN pnpm --filter @gobernanza/api build
 RUN pnpm --filter @gobernanza/api deploy --prod --legacy /prod/api
 
 # --- Etapa 2: ejecución --------------------------------------------------------------------------
-FROM node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS ejecucion
+FROM node:25-bookworm-slim@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370 AS ejecucion
 ENV NODE_ENV=production
 WORKDIR /app
 # La imagen en ejecución no necesita npm, npx ni Corepack. Se quitan porque npm trae sus propias
