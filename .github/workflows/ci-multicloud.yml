@@ -12,6 +12,8 @@
 #      publicarla; se publica la misma imagen escaneada (docker push), con la etiqueta
 #      SHA-INTENTO para que repetir la ejecución no choque con las etiquetas inmutables.
 #      compuerta-pr exige `construir` (en los PR compila y escanea, sin autenticarse ni publicar).
+#      La etapa final del Dockerfile (`ejecucion`) se compila sin caché (no-cache-filters) para que
+#      apt-get upgrade traiga siempre los parches de Debian del día.
 #   3. desplegar-staging: tope de instancias, --ingress=all explícito, secreto de la contraseña de la
 #      base, variables de PostgreSQL y COMMIT_SHA. La salida directa a VPC ya no es desvío: sale de
 #      red, subred y salida_vpc del manifiesto (CR-10 de la plantilla 2.11). SIN
@@ -503,6 +505,10 @@ jobs:
           tags: ${{ steps.nombre.outputs.imagen }}
           cache-from: type=gha,scope=${{ matrix.componente.nombre }}
           cache-to: type=gha,mode=max,scope=${{ matrix.componente.nombre }}
+          # DESVÍO LOCAL: la etapa final (`ejecucion` en el Dockerfile) se compila siempre sin caché,
+          # para que `apt-get upgrade` instale los parches de Debian publicados desde la última
+          # compilación; si no, Trivy encuentra CVE ya corregidos en una capa vieja.
+          no-cache-filters: ejecucion
           provenance: false
       - name: Trivy image
         if: steps.nombre.outputs.imagen != ''
