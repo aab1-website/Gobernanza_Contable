@@ -2,7 +2,7 @@
 # ==============================================================================
 # security-local.sh — Equivalente local de _reusable-security.yml
 # ==============================================================================
-# Versión: 2.8 | Fecha: 2026-11-29
+# Versión: 2.9 | Fecha: 2026-12-01
 # Documentos relacionados: 00-gobernanza/01-politica-cicd-devsecops.md (secciones 3.1, 6 y 8),
 #   02-pipelines/workflows/_reusable-security.yml, 02-pipelines/config/{gitleaks.toml,semgrep.yml,trivy.yaml}
 #
@@ -57,7 +57,7 @@
 # ==============================================================================
 set -Eeuo pipefail
 
-readonly SCRIPT_VERSION="2.8"
+readonly SCRIPT_VERSION="2.9"
 readonly MANIFIESTO=".devsecops.yml"
 # Validador del manifiesto: el MISMO archivo que ejecuta el job `preparar` de
 # _reusable-security.yml. bootstrap-repo.sh lo copia desde
@@ -71,7 +71,7 @@ readonly TRIVY_VERSION="0.70.0"
 readonly OSV_SCANNER_VERSION="2.5.1"
 # Semgrep, Checkov y pip-audit se instalan con hashes desde los .txt que copia
 # bootstrap-repo.sh (generados en 02-pipelines/config/herramientas-python/).
-# Checkov es el de checkov-iac.txt (3.3.15, el de la imagen de checkov-action).
+# Checkov es el de checkov-iac.txt (3.4.7, el de la imagen de checkov-action).
 # Los .txt se buscan desde la raíz del repositorio de git (con respaldo al
 # directorio actual): la ayuda y --instalar no dependen de en qué subcarpeta se
 # invoque el script. HERRAMIENTAS_PY_REL es el nombre para los mensajes.

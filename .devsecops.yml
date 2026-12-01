@@ -61,6 +61,16 @@ seguridad:
       aprobado_por: Andres Alberdi
       creado: "2026-11-23"
       vence: "2027-02-21"
+    # Dependencia de desarrollo con corrección aún dentro de la antigüedad mínima de 7 días.
+    # Aprobada por Andres el 2026-12-01 en el chat. Se quita al subir cross-spawn a 7.1.0
+    # (instalable desde el 2026-12-05, cuando cumple 7 días).
+    - id: CVE-2026-137199
+      herramienta: trivy
+      componente: gobernanza-contable
+      justificacion: "cross-spawn 7.0.6 llega solo como dependencia de desarrollo de ESLint y no entra en la imagen (pnpm deploy --prod). La inyección de comandos solo es explotable en Windows al lanzar archivos .bat o .cmd; el CI y el entorno de trabajo son Linux. La corrección 7.1.0 se publicó el 2026-11-28 y la política de cadena de suministro (minimumReleaseAge de 7 días) impide instalarla antes del 2026-12-05."
+      aprobado_por: Andres Alberdi
+      creado: "2026-12-01"
+      vence: "2026-12-12"
     # Bloque 4 (VM con PostgreSQL y respaldo). Aprobadas por Andres el 2026-11-25 con el plan.
     - id: CKV_GCP_38
       herramienta: checkov
