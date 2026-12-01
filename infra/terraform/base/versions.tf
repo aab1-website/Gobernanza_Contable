@@ -4,7 +4,7 @@ terraform {
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = "8.11.0" # exacta; Dependabot propone las nuevas con 7 días de espera
+      version = "8.12.0" # exacta; Dependabot propone las nuevas con 7 días de espera
     }
   }
 
