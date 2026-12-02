@@ -34,3 +34,51 @@ T34 gc_definidor no puede iniciar sesion, no es superusuario ni omite RLS (esper
 T35 app no es miembro de gc_definidor (esperado false): false
 L99: ERROR:  permission denied to set role "gc_definidor"
 L103: ERROR:  permission denied for table usuario
+T38 las secuencias las asigna la base, sin huecos (esperado 1,2,3): 1,2,3
+T39 cada huella previa es la huella de la acción anterior (esperado true true): true true
+T40 se ignoran la huella y la fecha del cliente y la primera enlaza con ceros (esperado true true true): true true true
+T41 verificar_cadena de la empresa 2 (esperado true 3 NULL): true 3 NULL
+T42 verificar_cadena detecta la alteración de la secuencia 2 (esperado false 3 2): false 3 2
+T43 verificar_cadena de una empresa sin acciones (esperado true 0 NULL): true 0 NULL
+L127: ERROR:  Sin empresa activa
+L129: ERROR:  Sin empresa activa
+L134: ERROR:  insert or update on table "accion" violates foreign key constraint "accion_instancia_fk"
+T47 usuario_rol de un miembro con un rol de su empresa (esperado 1): 1
+L139: ERROR:  insert or update on table "usuario_rol" violates foreign key constraint "usuario_rol_membresia_fk"
+L141: ERROR:  insert or update on table "usuario_rol" violates foreign key constraint "usuario_rol_rol_fk"
+L144: ERROR:  insert or update on table "paso" violates foreign key constraint "paso_rol_fk"
+L146: ERROR:  Una instancia solo nace sobre una versión publicada del flujo
+T52 copiar plantillas a la empresa 1 (esperado 1): 1
+T53 copiar de nuevo es idempotente (esperado 0): 0
+T54 se copió la última versión, publicada, con 4 pasos y los roles de la plantilla (esperado Plantilla de prueba v1 true 4 Gerente,Rol E1,Solicitante,Tesorero): Plantilla de prueba v1 true 4 Gerente,Rol E1,Solicitante,Tesorero
+T55 el rol sale por nombre y autonomia y pago quedan en configuracion (esperado Solicitud v2:Solicitante:{} Pago:Tesorero:{"pago": true} Decide:Gerente:{"autonomia": "decide"} Registro::{}): Solicitud v2:Solicitante:{} Pago:Tesorero:{"pago": true} Decide:Gerente:{"autonomia": "decide"} Registro::{}
+L160: ERROR:  La versión 1 del flujo está publicada y no admite cambios
+L162: ERROR:  La versión 1 del flujo está publicada y no admite cambios
+L164: ERROR:  La versión 1 del flujo está publicada y no admite cambios
+L166: ERROR:  La versión 1 del flujo está publicada y no admite cambios
+L168: ERROR:  La versión 1 del flujo está publicada y no admite cambios
+T61 una version sin publicar admite pasos y se publica (esperado Paso propio true): Paso propio true
+L173: ERROR:  La versión 1 del flujo está publicada y no admite cambios
+T63 una instancia nace sobre una version publicada (esperado 1): 1
+T64 correlativo de instancias de la empresa 1 (esperado 1): 1
+T65 segundo correlativo de la empresa 1 (esperado 2): 2
+T66 el correlativo de registros es independiente (esperado 1): 1
+T67 la empresa 2 empieza en 1 (esperado 1): 1
+T68 la empresa 2 solo ve sus correlativos (esperado 1): 1
+L184: ERROR:  new row for relation "correlativo" violates check constraint "correlativo_tipo_check"
+T70 la persona ve su clave (esperado 1): 1
+T71 otra persona de la misma empresa no la ve (esperado 0): 0
+T72 la misma persona en otra empresa no la ve (esperado 0): 0
+L194: ERROR:  new row violates row-level security policy for table "clave_idempotencia"
+L196: ERROR:  new row for relation "clave_idempotencia" violates check constraint "clave_idempotencia_clave_check"
+T75 un global que baja despues a 10000 rige sobre el propio de 20000 (esperado 10000): 10000
+T76 antes de esa fecha rige el propio (esperado 20000): 20000
+T77 detalle con el global mas estricto (esperado 10000 global false x): 10000 global false x
+T78 detalle con el propio mas estricto (esperado 20000 empresa true NULL): 20000 empresa true NULL
+T79 con sentido mayor_o_igual rige el mayor (esperado 10 empresa): 10 empresa
+T80 un parametro sin valor no devuelve nada (esperado NULL): NULL
+T81 detalle de un global de texto (esperado incluido global true Ley 843): incluido global true Ley 843
+L217: ERROR:  El parámetro regimen_iva es global y no admite valor por empresa
+T83 copiar plantillas a la empresa 3 (esperado 1): 1
+T84 la cadena de la empresa 3 es integra (esperado true 3 NULL): true 3 NULL
+T85 un salto de secuencia se detecta en la secuencia siguiente (esperado false 2 3): false 2 3
