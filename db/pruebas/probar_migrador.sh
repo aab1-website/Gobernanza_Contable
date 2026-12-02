@@ -15,15 +15,26 @@ RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BASE="prueba_migrador_$$"
 TMP="$(mktemp -d)"
 CREO_APP=0
+CREO_DEFINIDOR=0
 limpiar() {
   psql -X -q -d postgres -c "DROP DATABASE IF EXISTS $BASE" >/dev/null 2>&1 || true
+  [[ "$CREO_DEFINIDOR" == "0" ]] || psql -X -q -d postgres -c "DROP ROLE IF EXISTS gc_definidor" >/dev/null 2>&1 || true
   [[ "$CREO_APP" == "0" ]] || psql -X -q -d postgres -c "DROP ROLE IF EXISTS app" >/dev/null 2>&1 || true
   rm -rf "$TMP"
 }
 trap limpiar EXIT
 
+command -v psql >/dev/null || { echo "ERROR: no se encontró psql" >&2; exit 2; }
 fallo() { echo "FALLA $*" >&2; exit 1; }
 total="$(find "$RAIZ/db/migrations" -maxdepth 1 -name '[0-9][0-9][0-9][0-9]_*.sql' | wc -l)"
+
+# La migración 0003 crea el rol «gc_definidor» en el clúster: si ya existía, el servidor no es
+# desechable y no se toca nada.
+if [[ "$(psql -X -At -d postgres -c "SELECT count(*) FROM pg_roles WHERE rolname = 'gc_definidor'")" != "0" ]]; then
+  echo "ERROR: el rol 'gc_definidor' ya existe; use un servidor desechable" >&2
+  exit 2
+fi
+CREO_DEFINIDOR=1
 
 # El rol «app» (el de la API) existe antes de migrar, con privilegios por defecto sobre las tablas
 # nuevas, como en la VM (infra/vm/arranque.sh). Si ya existe en el servidor no se toca ni se borra.

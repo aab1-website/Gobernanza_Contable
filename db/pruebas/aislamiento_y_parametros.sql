@@ -89,3 +89,16 @@ UPDATE membresia SET activa=activa WHERE usuario_id='bbbbbbbb-bbbb-bbbb-bbbb-bbb
 \echo T32 con la empresa 2 activa insertar una membresia de la empresa 1 (esperado: error RLS)
 INSERT INTO membresia(empresa_id,usuario_id) VALUES ('11111111-1111-1111-1111-111111111111','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
 RESET ROLE;
+-- dueño sin login de usuario_por_sub (migración 0003)
+SELECT 'T33 el dueño de usuario_por_sub es gc_definidor (esperado gc_definidor): '||pg_get_userbyid(proowner) FROM pg_proc WHERE oid='usuario_por_sub(text)'::regprocedure;
+SELECT 'T34 gc_definidor no puede iniciar sesion, no es superusuario ni omite RLS (esperado false false false): '||rolcanlogin||' '||rolsuper||' '||rolbypassrls FROM pg_roles WHERE rolname='gc_definidor';
+SELECT 'T35 app no es miembro de gc_definidor (esperado false): '||pg_has_role('app','gc_definidor','MEMBER');
+-- SET SESSION AUTHORIZATION y no SET ROLE: con SET ROLE, el permiso se comprobaría contra el superusuario de la sesión y la prueba nunca fallaría.
+SET SESSION AUTHORIZATION app;
+\echo T36 app cambia a gc_definidor con SET ROLE (esperado: error de permiso)
+SET ROLE gc_definidor;
+RESET SESSION AUTHORIZATION;
+SET ROLE gc_definidor;
+\echo T37 gc_definidor lee la columna nombre de usuario (esperado: error de permiso)
+SELECT nombre FROM usuario;
+RESET ROLE;

@@ -1,5 +1,5 @@
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
-import type { BaseDatos } from './base-datos.js';
+import { SinAccesoEmpresa, type BaseDatos } from './base-datos.js';
 import type { Configuracion } from './config.js';
 import { registrarIdentidad, type VerificadorIdentidad } from './identidad.js';
 
@@ -82,6 +82,9 @@ export function construirApp(dependencias: DependenciasApp): FastifyInstance {
   });
 
   app.setErrorHandler(async (error: FastifyError, solicitud, respuesta) => {
+    if (error instanceof SinAccesoEmpresa) {
+      return respuesta.code(403).type(TIPO_PROBLEMA).send(problema(403, 'Sin acceso a la empresa'));
+    }
     const estado =
       error.statusCode !== undefined && error.statusCode >= 400 ? error.statusCode : 500;
     if (estado >= 500) {
@@ -203,7 +206,7 @@ export function construirApp(dependencias: DependenciasApp): FastifyInstance {
         async (solicitud) => {
           const usuarioId = solicitud.usuarioId;
           if (usuarioId === null) throw new Error('identidad no resuelta');
-          return baseDatos.enTransaccion(null, usuarioId, async (cliente) => {
+          return baseDatos.enTransaccion(usuarioId, async (cliente) => {
             const r = await cliente.query<{
               id: string;
               razonSocial: string;

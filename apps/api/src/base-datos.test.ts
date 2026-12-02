@@ -7,6 +7,7 @@ const estado = vi.hoisted(() => ({
   opcionesPool: undefined as Record<string, unknown> | undefined,
   consultas: [] as { texto: string; valores?: unknown[] }[],
   fallan: new Set<string>(),
+  filasMembresia: 1,
   liberado: [] as unknown[],
   oyentes: {} as Record<string, (error: Error) => void>,
   fin: vi.fn(() => Promise.resolve()),
@@ -26,7 +27,10 @@ vi.mock('pg', () => {
         query: (texto: string, valores?: unknown[]) => {
           estado.consultas.push({ texto, ...(valores ? { valores } : {}) });
           if (estado.fallan.has(texto)) return Promise.reject(new Error(`falla ${texto}`));
-          return Promise.resolve({ rows: [] });
+          return Promise.resolve({
+            rows: [],
+            rowCount: texto.includes('FOR SHARE') ? estado.filasMembresia : 0,
+          });
         },
         release: (descartar?: unknown) => estado.liberado.push(descartar),
       });
@@ -37,7 +41,7 @@ vi.mock('pg', () => {
   return { default: { Pool } };
 });
 
-const { crearBaseDatos } = await import('./base-datos.js');
+const { crearBaseDatos, SinAccesoEmpresa } = await import('./base-datos.js');
 
 const EMPRESA = '11111111-1111-1111-1111-111111111111';
 const USUARIO = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
@@ -54,6 +58,7 @@ beforeEach(() => {
   estado.opcionesPool = undefined;
   estado.consultas = [];
   estado.fallan.clear();
+  estado.filasMembresia = 1;
   estado.liberado = [];
   estado.oyentes = {};
   estado.fin.mockClear();
@@ -120,8 +125,8 @@ describe('sonda', () => {
 });
 
 describe('enTransaccion', () => {
-  it('fija empresa, usuario y rol vacío solo en la transacción y limpia la sesión al devolver', async () => {
-    const resultado = await crearBaseDatos(config).enTransaccion(EMPRESA, USUARIO, (cliente) =>
+  it('fija usuario, empresa vacía y rol vacío solo en la transacción y limpia la sesión al devolver', async () => {
+    const resultado = await crearBaseDatos(config).enTransaccion(USUARIO, (cliente) =>
       cliente.query('SELECT 1').then(() => 'listo'),
     );
     expect(resultado).toBe('listo');
@@ -133,15 +138,14 @@ describe('enTransaccion', () => {
       'DISCARD ALL',
     ]);
     expect(estado.consultas[1]?.texto).toContain("set_config('app.empresa_id', $1, true)");
-    expect(estado.consultas[1]?.valores).toEqual([EMPRESA, USUARIO]);
+    // Sin empresa activa: la persona ve solo lo suyo.
+    expect(estado.consultas[1]?.valores).toEqual(['', USUARIO]);
     expect(estado.liberado).toEqual([undefined]);
   });
 
   it('revierte, limpia y repropaga el error de la función', async () => {
     await expect(
-      crearBaseDatos(config).enTransaccion(EMPRESA, USUARIO, () =>
-        Promise.reject(new Error('falla fn')),
-      ),
+      crearBaseDatos(config).enTransaccion(USUARIO, () => Promise.reject(new Error('falla fn'))),
     ).rejects.toThrow('falla fn');
     expect(textos()).toEqual(['BEGIN', expect.any(String), 'ROLLBACK', 'DISCARD ALL']);
     expect(estado.liberado).toEqual([undefined]);
@@ -150,9 +154,7 @@ describe('enTransaccion', () => {
   it('descarta la conexión si no se puede revertir', async () => {
     estado.fallan.add('ROLLBACK');
     await expect(
-      crearBaseDatos(config).enTransaccion(EMPRESA, USUARIO, () =>
-        Promise.reject(new Error('falla fn')),
-      ),
+      crearBaseDatos(config).enTransaccion(USUARIO, () => Promise.reject(new Error('falla fn'))),
     ).rejects.toThrow('falla fn');
     expect(textos()).not.toContain('DISCARD ALL');
     expect(estado.liberado).toEqual([true]);
@@ -161,22 +163,64 @@ describe('enTransaccion', () => {
   it('descarta la conexión si DISCARD ALL falla', async () => {
     estado.fallan.add('DISCARD ALL');
     await expect(
-      crearBaseDatos(config).enTransaccion(EMPRESA, USUARIO, () => Promise.resolve(1)),
+      crearBaseDatos(config).enTransaccion(USUARIO, () => Promise.resolve(1)),
     ).resolves.toBe(1);
     expect(estado.liberado).toEqual([true]);
   });
 
-  it('con empresa nula fija app.empresa_id vacío: la persona ve solo lo suyo', async () => {
-    await crearBaseDatos(config).enTransaccion(null, USUARIO, () => Promise.resolve());
-    expect(estado.consultas[1]?.valores).toEqual(['', USUARIO]);
-  });
-
-  it('rechaza identificadores que no son UUID sin pedir una conexión', async () => {
+  it('rechaza un usuario que no es UUID sin pedir una conexión', async () => {
     await expect(
-      crearBaseDatos(config).enTransaccion('x', USUARIO, () => Promise.resolve()),
+      crearBaseDatos(config).enTransaccion('x', () => Promise.resolve()),
     ).rejects.toThrow(TypeError);
     expect(estado.consultas).toHaveLength(0);
     expect(estado.liberado).toHaveLength(0);
+  });
+});
+
+describe('enTransaccionDeEmpresa', () => {
+  it('fija la empresa, valida la membresía con FOR SHARE y ejecuta fn, todo en una transacción', async () => {
+    const resultado = await crearBaseDatos(config).enTransaccionDeEmpresa(
+      EMPRESA,
+      USUARIO,
+      (cliente) => cliente.query('SELECT 1').then(() => 'listo'),
+    );
+    expect(resultado).toBe('listo');
+    expect(textos()).toEqual([
+      'BEGIN',
+      expect.stringContaining("set_config('app.rol_plataforma', '', true)"),
+      expect.stringMatching(/FROM public.membresia m JOIN public.usuario u .*FOR SHARE OF m$/),
+      'SELECT 1',
+      'COMMIT',
+      'DISCARD ALL',
+    ]);
+    // La empresa se fija ANTES del bloqueo: la política `cambio` de membresía la exige.
+    expect(estado.consultas[1]?.valores).toEqual([EMPRESA, USUARIO]);
+    expect(estado.consultas[2]?.valores).toEqual([EMPRESA, USUARIO]);
+    expect(textos().filter((t) => t === 'BEGIN')).toHaveLength(1);
+    expect(estado.liberado).toEqual([undefined]);
+  });
+
+  it('sin membresía activa lanza SinAccesoEmpresa, revierte y no ejecuta fn', async () => {
+    estado.filasMembresia = 0;
+    const fn = vi.fn(() => Promise.resolve('no debe correr'));
+    await expect(
+      crearBaseDatos(config).enTransaccionDeEmpresa(EMPRESA, USUARIO, fn),
+    ).rejects.toBeInstanceOf(SinAccesoEmpresa);
+    expect(fn).not.toHaveBeenCalled();
+    expect(textos()).toEqual([
+      'BEGIN',
+      expect.any(String),
+      expect.stringContaining('FOR SHARE'),
+      'ROLLBACK',
+      'DISCARD ALL',
+    ]);
+  });
+
+  it('rechaza una empresa que no es UUID sin pedir una conexión', async () => {
+    await expect(
+      crearBaseDatos(config).enTransaccionDeEmpresa('x', USUARIO, () => Promise.resolve()),
+    ).rejects.toThrow(TypeError);
+    expect(estado.consultas).toHaveLength(0);
   });
 });
 
