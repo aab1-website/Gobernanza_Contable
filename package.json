@@ -16,6 +16,7 @@
     "test": "vitest run",
     "pruebas:integracion": "vitest run --config vitest.integracion.config.ts",
     "contrato:generar": "pnpm --filter @gobernanza/contrato generar",
+    "semillas:generar": "pnpm --filter @gobernanza/paquete-bo semillas:generar",
     "verificar": "pnpm lint && pnpm formato && pnpm tipos && pnpm pruebas"
   },
   "devDependencies": {

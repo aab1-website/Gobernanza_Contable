@@ -3,3 +3,4 @@ export * from './impuestos.js';
 export * from './parametros.js';
 export * from './reglas.js';
 export * from './plantillas.js';
+export * from './semillas.js';
