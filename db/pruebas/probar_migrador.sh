@@ -24,6 +24,7 @@ limpiar() {
 }
 trap limpiar EXIT
 
+command -v psql >/dev/null || { echo "ERROR: no se encontró psql" >&2; exit 2; }
 fallo() { echo "FALLA $*" >&2; exit 1; }
 total="$(find "$RAIZ/db/migrations" -maxdepth 1 -name '[0-9][0-9][0-9][0-9]_*.sql' | wc -l)"
 
