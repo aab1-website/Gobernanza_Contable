@@ -20,29 +20,25 @@ export class SinAccesoEmpresa extends Error {
 }
 
 // Valida la membresía dentro de la transacción de la ruta. FOR SHARE bloquea la fila de membresía
-// hasta el COMMIT: una desactivación concurrente espera a que la ruta termine, y la persona
-// desactivada no puede colarse a mitad de la operación. El bloqueo de filas evalúa la política
-// `cambio` de `membresia` (empresa_id = empresa_actual()), por eso la empresa se fija antes.
+// hasta el COMMIT: una desactivación concurrente de la membresía espera a que la ruta termine. La
+// desactivación de la PERSONA (usuario.activo) rige desde la siguiente petición (0002). El bloqueo
+// de filas evalúa la política `cambio` de `membresia` (empresa_id = empresa_actual()), por eso la
+// empresa se fija antes del bloqueo.
 const SQL_MEMBRESIA_ACTIVA =
-  'SELECT 1 FROM membresia m JOIN usuario u ON u.id = m.usuario_id AND u.activo ' +
+  'SELECT 1 FROM public.membresia m JOIN public.usuario u ON u.id = m.usuario_id AND u.activo ' +
   'WHERE m.empresa_id = $1 AND m.usuario_id = $2 AND m.activa FOR SHARE OF m';
 
 export interface BaseDatos {
   /** `SELECT 1` con tiempo límite de 2 s; rechaza si la base no contesta. */
   sonda(): Promise<void>;
   /**
-   * Ejecuta `fn` en una transacción con `app.empresa_id` y `app.usuario_id` fijados solo para
-   * esa transacción (`set_config(..., true)`), de modo que la seguridad a nivel de fila
-   * (db/schema.sql) aísle los datos de la empresa. Confirma si `fn` termina y revierte si falla.
-   * Con `empresaId` nulo no hay empresa activa: solo se ven los datos propios de la persona
-   * (sus membresías y las empresas donde la tiene), que es lo que necesitan `GET /empresas` y la
-   * validación de `X-Empresa-Id`.
+   * Ejecuta `fn` en una transacción con `app.usuario_id` fijado solo para esa transacción
+   * (`set_config(..., true)`) y SIN empresa activa: la seguridad a nivel de fila (db/schema.sql)
+   * deja ver solo los datos propios de la persona (sus membresías y las empresas donde la tiene),
+   * que es lo que necesita `GET /empresas`. Confirma si `fn` termina y revierte si falla. Fijar una
+   * empresa solo es posible con `enTransaccionDeEmpresa`, que antes valida la membresía.
    */
-  enTransaccion<T>(
-    empresaId: string | null,
-    usuarioId: string,
-    fn: (cliente: Transaccion) => Promise<T>,
-  ): Promise<T>;
+  enTransaccion<T>(usuarioId: string, fn: (cliente: Transaccion) => Promise<T>): Promise<T>;
   /**
    * Como `enTransaccion` con la empresa activa, pero valida en la MISMA transacción que la
    * persona tiene membresía activa en ella (y que está activa), bloqueando la fila de membresía con
@@ -94,7 +90,8 @@ export function crearBaseDatos(config: Configuracion, opciones: OpcionesBaseDato
   });
   pool.on('error', (error) => opciones.alError?.(error));
 
-  async function enTransaccion<T>(
+  // Interna: es la única que fija la empresa, y solo la usa `enTransaccionDeEmpresa`.
+  async function transaccion<T>(
     empresaId: string | null,
     usuarioId: string,
     fn: (cliente: Transaccion) => Promise<T>,
@@ -159,10 +156,12 @@ export function crearBaseDatos(config: Configuracion, opciones: OpcionesBaseDato
       }
     },
 
-    enTransaccion,
+    enTransaccion(usuarioId, fn) {
+      return transaccion(null, usuarioId, fn);
+    },
 
     enTransaccionDeEmpresa(empresaId, usuarioId, fn) {
-      return enTransaccion(empresaId, usuarioId, async (cliente) => {
+      return transaccion(empresaId, usuarioId, async (cliente) => {
         const r = await cliente.query(SQL_MEMBRESIA_ACTIVA, [empresaId, usuarioId]);
         if ((r.rowCount ?? 0) === 0) throw new SinAccesoEmpresa();
         return fn(cliente);

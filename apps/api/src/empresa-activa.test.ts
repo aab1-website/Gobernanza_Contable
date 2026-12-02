@@ -11,12 +11,12 @@ describe('exigirEmpresaActiva (preHandler)', () => {
   function montar(usuarioId: string | null = USUARIO) {
     const app = Fastify();
     app.decorateRequest('usuarioId', null);
-    app.decorateRequest('empresaId', null);
+    app.decorateRequest('empresaSolicitada', null);
     app.addHook('onRequest', async (s) => {
       s.usuarioId = usuarioId;
     });
     app.get('/x', { preHandler: exigirEmpresaActiva }, async (s) => ({
-      empresaId: s.empresaId,
+      empresaId: s.empresaSolicitada,
     }));
     return app;
   }

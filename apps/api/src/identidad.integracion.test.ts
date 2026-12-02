@@ -54,7 +54,7 @@ describe('usuario_por_sub con el rol de la API', () => {
   });
 
   it('el rol de la API sigue sin ver filas de usuario sin contexto', async () => {
-    const n = await base.enTransaccion(null, EVA, async (c) => {
+    const n = await base.enTransaccion(EVA, async (c) => {
       const r = await c.query('SELECT count(*)::int AS n FROM usuario');
       return r.rows[0].n as number;
     });

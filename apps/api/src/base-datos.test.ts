@@ -125,8 +125,8 @@ describe('sonda', () => {
 });
 
 describe('enTransaccion', () => {
-  it('fija empresa, usuario y rol vacío solo en la transacción y limpia la sesión al devolver', async () => {
-    const resultado = await crearBaseDatos(config).enTransaccion(EMPRESA, USUARIO, (cliente) =>
+  it('fija usuario, empresa vacía y rol vacío solo en la transacción y limpia la sesión al devolver', async () => {
+    const resultado = await crearBaseDatos(config).enTransaccion(USUARIO, (cliente) =>
       cliente.query('SELECT 1').then(() => 'listo'),
     );
     expect(resultado).toBe('listo');
@@ -138,15 +138,14 @@ describe('enTransaccion', () => {
       'DISCARD ALL',
     ]);
     expect(estado.consultas[1]?.texto).toContain("set_config('app.empresa_id', $1, true)");
-    expect(estado.consultas[1]?.valores).toEqual([EMPRESA, USUARIO]);
+    // Sin empresa activa: la persona ve solo lo suyo.
+    expect(estado.consultas[1]?.valores).toEqual(['', USUARIO]);
     expect(estado.liberado).toEqual([undefined]);
   });
 
   it('revierte, limpia y repropaga el error de la función', async () => {
     await expect(
-      crearBaseDatos(config).enTransaccion(EMPRESA, USUARIO, () =>
-        Promise.reject(new Error('falla fn')),
-      ),
+      crearBaseDatos(config).enTransaccion(USUARIO, () => Promise.reject(new Error('falla fn'))),
     ).rejects.toThrow('falla fn');
     expect(textos()).toEqual(['BEGIN', expect.any(String), 'ROLLBACK', 'DISCARD ALL']);
     expect(estado.liberado).toEqual([undefined]);
@@ -155,9 +154,7 @@ describe('enTransaccion', () => {
   it('descarta la conexión si no se puede revertir', async () => {
     estado.fallan.add('ROLLBACK');
     await expect(
-      crearBaseDatos(config).enTransaccion(EMPRESA, USUARIO, () =>
-        Promise.reject(new Error('falla fn')),
-      ),
+      crearBaseDatos(config).enTransaccion(USUARIO, () => Promise.reject(new Error('falla fn'))),
     ).rejects.toThrow('falla fn');
     expect(textos()).not.toContain('DISCARD ALL');
     expect(estado.liberado).toEqual([true]);
@@ -166,19 +163,14 @@ describe('enTransaccion', () => {
   it('descarta la conexión si DISCARD ALL falla', async () => {
     estado.fallan.add('DISCARD ALL');
     await expect(
-      crearBaseDatos(config).enTransaccion(EMPRESA, USUARIO, () => Promise.resolve(1)),
+      crearBaseDatos(config).enTransaccion(USUARIO, () => Promise.resolve(1)),
     ).resolves.toBe(1);
     expect(estado.liberado).toEqual([true]);
   });
 
-  it('con empresa nula fija app.empresa_id vacío: la persona ve solo lo suyo', async () => {
-    await crearBaseDatos(config).enTransaccion(null, USUARIO, () => Promise.resolve());
-    expect(estado.consultas[1]?.valores).toEqual(['', USUARIO]);
-  });
-
-  it('rechaza identificadores que no son UUID sin pedir una conexión', async () => {
+  it('rechaza un usuario que no es UUID sin pedir una conexión', async () => {
     await expect(
-      crearBaseDatos(config).enTransaccion('x', USUARIO, () => Promise.resolve()),
+      crearBaseDatos(config).enTransaccion('x', () => Promise.resolve()),
     ).rejects.toThrow(TypeError);
     expect(estado.consultas).toHaveLength(0);
     expect(estado.liberado).toHaveLength(0);
@@ -196,7 +188,7 @@ describe('enTransaccionDeEmpresa', () => {
     expect(textos()).toEqual([
       'BEGIN',
       expect.stringContaining("set_config('app.rol_plataforma', '', true)"),
-      expect.stringMatching(/FROM membresia m JOIN usuario u .*FOR SHARE OF m$/),
+      expect.stringMatching(/FROM public.membresia m JOIN public.usuario u .*FOR SHARE OF m$/),
       'SELECT 1',
       'COMMIT',
       'DISCARD ALL',

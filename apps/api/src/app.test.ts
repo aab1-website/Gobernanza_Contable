@@ -112,9 +112,9 @@ describe('endpoints', () => {
 describe('GET /empresas', () => {
   const fila = { id: 'e1', razonSocial: 'Empresa Uno', nit: '1', pais: 'BO' };
   function conFilas(rows: unknown[]) {
-    const llamadas: { empresaId: string | null; usuarioId: string }[] = [];
-    const enTransaccion = ((empresaId, usuarioId, fn) => {
-      llamadas.push({ empresaId, usuarioId });
+    const llamadas: { usuarioId: string }[] = [];
+    const enTransaccion = ((usuarioId, fn) => {
+      llamadas.push({ usuarioId });
       return fn({ query: () => Promise.resolve({ rows }) } as never);
     }) as BaseDatos['enTransaccion'];
     return { llamadas, enTransaccion };
@@ -144,7 +144,7 @@ describe('GET /empresas', () => {
     });
     expect(r.statusCode).toBe(200);
     expect(r.json()).toEqual([fila]);
-    expect(llamadas).toEqual([{ empresaId: null, usuarioId: USUARIO }]);
+    expect(llamadas).toEqual([{ usuarioId: USUARIO }]);
   });
 
   it('la ruta sin el prefijo /v1 no existe: 404 con token y 401 sin él', async () => {
@@ -172,8 +172,9 @@ describe('empresa activa', () => {
     const { app: a, baseDatos } = crear();
     baseDatos.enTransaccionDeEmpresa = () => Promise.reject(new SinAccesoEmpresa());
     a.get('/v1/x', { preHandler: exigirEmpresaActiva }, (s) => {
-      if (s.usuarioId === null || s.empresaId === null) throw new Error('contexto no resuelto');
-      return baseDatos.enTransaccionDeEmpresa(s.empresaId, s.usuarioId, () =>
+      if (s.usuarioId === null || s.empresaSolicitada === null)
+        throw new Error('contexto no resuelto');
+      return baseDatos.enTransaccionDeEmpresa(s.empresaSolicitada, s.usuarioId, () =>
         Promise.resolve('no debe correr'),
       );
     });

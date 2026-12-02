@@ -206,7 +206,7 @@ export function construirApp(dependencias: DependenciasApp): FastifyInstance {
         async (solicitud) => {
           const usuarioId = solicitud.usuarioId;
           if (usuarioId === null) throw new Error('identidad no resuelta');
-          return baseDatos.enTransaccion(null, usuarioId, async (cliente) => {
+          return baseDatos.enTransaccion(usuarioId, async (cliente) => {
             const r = await cliente.query<{
               id: string;
               razonSocial: string;

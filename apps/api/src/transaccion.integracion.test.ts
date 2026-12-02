@@ -35,14 +35,30 @@ function retener() {
 }
 afterAll(() => base.cerrar());
 
-describe('enTransaccion con el esquema real (RLS)', () => {
+describe('enTransaccion (sin empresa) con el esquema real (RLS)', () => {
+  it('sin empresa activa, la persona ve solo sus membresías y ningún flujo', async () => {
+    const r = await base.enTransaccion(ANA, async (c) => ({
+      membresias: (await c.query('SELECT count(*)::int AS n FROM membresia')).rows[0],
+      flujos: (await c.query('SELECT count(*)::int AS n FROM flujo')).rows[0],
+    }));
+    expect(r).toEqual({ membresias: { n: 2 }, flujos: { n: 0 } });
+  });
+
+  it('rechaza un usuario que no es UUID sin tocar la base', async () => {
+    await expect(
+      base.enTransaccion("1'; DROP TABLE flujo; --", () => Promise.resolve()),
+    ).rejects.toThrow(TypeError);
+  });
+});
+
+describe('enTransaccionDeEmpresa y la seguridad a nivel de fila', () => {
   it('cada empresa ve solo sus flujos', async () => {
-    const e1 = await base.enTransaccion(
+    const e1 = await base.enTransaccionDeEmpresa(
       EMPRESA_1,
       ANA,
       async (c) => (await c.query('SELECT nombre FROM flujo')).rows,
     );
-    const e2 = await base.enTransaccion(
+    const e2 = await base.enTransaccionDeEmpresa(
       EMPRESA_2,
       BETO,
       async (c) => (await c.query('SELECT nombre FROM flujo')).rows,
@@ -57,7 +73,7 @@ describe('enTransaccion con el esquema real (RLS)', () => {
     const unica = crearBaseDatos(config, { maximoConexiones: 1 });
     try {
       const conexion = retener();
-      await unica.enTransaccion(EMPRESA_1, ANA, async (c) => {
+      await unica.enTransaccionDeEmpresa(EMPRESA_1, ANA, async (c) => {
         conexion.guardar(c);
         const r = await c.query(
           "SELECT current_setting('app.empresa_id') AS e, current_setting('app.usuario_id') AS u, current_setting('app.rol_plataforma') AS r",
@@ -71,7 +87,7 @@ describe('enTransaccion con el esquema real (RLS)', () => {
         );
       expect(fuera.rows[0]).toEqual({ e: null, u: null, r: null });
       for (let i = 0; i < 4; i++) {
-        const r = await unica.enTransaccion(
+        const r = await unica.enTransaccionDeEmpresa(
           EMPRESA_2,
           BETO,
           async (c) => (await c.query('SELECT count(*)::int AS n FROM flujo')).rows[0],
@@ -87,7 +103,7 @@ describe('enTransaccion con el esquema real (RLS)', () => {
     const unica = crearBaseDatos(config, { maximoConexiones: 1 });
     try {
       const conexion = retener();
-      await unica.enTransaccion(EMPRESA_1, ANA, async (c) => {
+      await unica.enTransaccionDeEmpresa(EMPRESA_1, ANA, async (c) => {
         conexion.guardar(c);
         // Nivel de sesión (sin LOCAL): sobreviviría a COMMIT si nadie lo limpiara.
         await c.query("SET app.rol_plataforma = 'admin'");
@@ -105,14 +121,14 @@ describe('enTransaccion con el esquema real (RLS)', () => {
       expect(rol.rows[0].u).toBe(rol.rows[0].s);
       expect(rol.rows[0].u).not.toBe('app');
       // La transacción siguiente, en la misma conexión, no es administradora y ve su empresa.
-      const siguiente = await unica.enTransaccion(EMPRESA_1, ANA, async (c) => ({
+      const siguiente = await unica.enTransaccionDeEmpresa(EMPRESA_1, ANA, async (c) => ({
         admin: (await c.query('SELECT es_admin_plataforma() AS a')).rows[0],
         flujos: (await c.query('SELECT nombre FROM flujo')).rows,
       }));
       expect(siguiente).toEqual({ admin: { a: false }, flujos: [{ nombre: 'Compras E1' }] });
       // Sin ser administradora no puede escribir parámetros globales (policy escritura_plataforma).
       await expect(
-        unica.enTransaccion(EMPRESA_1, ANA, (c) =>
+        unica.enTransaccionDeEmpresa(EMPRESA_1, ANA, (c) =>
           c.query(
             "INSERT INTO parametro_pais(pais,clave,valor,base_normativa,vigente_desde) VALUES ('BO','iva_alicuota','{\"v\":1}','x','2031-01-01')",
           ),
@@ -125,7 +141,7 @@ describe('enTransaccion con el esquema real (RLS)', () => {
 
   it('rechaza escribir en otra empresa y revierte la transacción', async () => {
     await expect(
-      base.enTransaccion(EMPRESA_1, ANA, async (c) => {
+      base.enTransaccionDeEmpresa(EMPRESA_1, ANA, async (c) => {
         await c.query(
           "INSERT INTO flujo(empresa_id,nombre,familia,tratamiento_fiscal) VALUES ($1,'Propio','costo','iva')",
           [EMPRESA_1],
@@ -137,7 +153,7 @@ describe('enTransaccion con el esquema real (RLS)', () => {
       }),
     ).rejects.toThrow(/row-level security/);
     // «Propio» se revirtió junto con el error.
-    const nombres = await base.enTransaccion(
+    const nombres = await base.enTransaccionDeEmpresa(
       EMPRESA_1,
       ANA,
       async (c) => (await c.query('SELECT nombre FROM flujo')).rows,
@@ -146,13 +162,13 @@ describe('enTransaccion con el esquema real (RLS)', () => {
   });
 
   it('confirma lo escrito cuando la función termina bien', async () => {
-    await base.enTransaccion(EMPRESA_1, ANA, async (c) => {
+    await base.enTransaccionDeEmpresa(EMPRESA_1, ANA, async (c) => {
       await c.query(
         "INSERT INTO flujo(empresa_id,nombre,familia,tratamiento_fiscal) VALUES ($1,'Confirmado','costo','iva')",
         [EMPRESA_1],
       );
     });
-    const n = await base.enTransaccion(
+    const n = await base.enTransaccionDeEmpresa(
       EMPRESA_1,
       ANA,
       async (c) =>
@@ -162,7 +178,7 @@ describe('enTransaccion con el esquema real (RLS)', () => {
   });
 
   it('el rol de la API no salta la seguridad a nivel de fila', async () => {
-    const r = await base.enTransaccion(
+    const r = await base.enTransaccionDeEmpresa(
       EMPRESA_1,
       ANA,
       async (c) =>
@@ -174,7 +190,7 @@ describe('enTransaccion con el esquema real (RLS)', () => {
 
   it('rechaza identificadores que no son UUID sin tocar la base', async () => {
     await expect(
-      base.enTransaccion("1'; DROP TABLE flujo; --", ANA, () => Promise.resolve()),
+      base.enTransaccionDeEmpresa("1'; DROP TABLE flujo; --", ANA, () => Promise.resolve()),
     ).rejects.toThrow(TypeError);
   });
 
@@ -236,7 +252,7 @@ describe('enTransaccionDeEmpresa con el esquema real (RLS)', () => {
       const otra = crearBaseDatos(config, { maximoConexiones: 1 });
       try {
         await expect(
-          otra.enTransaccion(EMPRESA_1, ANA, (c) =>
+          otra.enTransaccionDeEmpresa(EMPRESA_1, ANA, (c) =>
             c.query(
               'SELECT 1 FROM membresia WHERE empresa_id = $1 AND usuario_id = $2 FOR UPDATE NOWAIT',
               [EMPRESA_1, ANA],

@@ -120,8 +120,8 @@ declare module 'fastify' {
   interface FastifyRequest {
     /** Persona autenticada (usuario.id); `null` en las rutas públicas. */
     usuarioId: string | null;
-    /** Empresa activa validada por `exigirEmpresaActiva`; `null` si la ruta no la usa. */
-    empresaId: string | null;
+    /** UUID de `X-Empresa-Id` validado solo en formato; la membresía la valida `enTransaccionDeEmpresa`. `null` si la ruta no lo usa. */
+    empresaSolicitada: string | null;
   }
   interface FastifyContextConfig {
     /** Rutas con `security: []` en api/openapi.yaml. Toda otra ruta exige token. */
@@ -142,7 +142,7 @@ export interface OpcionesIdentidad {
 export function registrarIdentidad(app: FastifyInstance, opciones: OpcionesIdentidad): void {
   const { verificador, baseDatos } = opciones;
   app.decorateRequest('usuarioId', null);
-  app.decorateRequest('empresaId', null);
+  app.decorateRequest('empresaSolicitada', null);
 
   app.addHook('onRequest', async (solicitud, respuesta) => {
     if (solicitud.routeOptions.config.publica === true) return;
