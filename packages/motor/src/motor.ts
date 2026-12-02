@@ -48,7 +48,7 @@ function aPrevia(a: AccionNueva): AccionPrevia {
 }
 
 type Decision =
-  | { tipo: 'bloqueo'; texto: string }
+  | { tipo: 'bloqueo'; texto: string; datos?: Record<string, unknown> }
   | { tipo: 'auto'; rec: Extract<RecomendacionAgente, { tipo: 'aprobar' }>; limite: Centavos }
   | { tipo: 'pendiente'; pendiente: Pendiente; rec: RecomendacionAgente | null };
 
@@ -75,6 +75,7 @@ function resolverDecision(paso: PasoDef, ctx: ContextoRegla, en: Entorno): Decis
       return {
         tipo: 'bloqueo',
         texto: `No hay una regla de autoridad vigente para Bs ${centavosATexto(importe)} en la familia ${ctx.flujo.familia}.`,
+        datos: { motivo: r.motivo },
       };
     }
     return { tipo: 'pendiente', pendiente: pend(r.rol, 'matriz', null), rec: null };
@@ -163,10 +164,15 @@ function avanzar(
       break;
     }
     if (paso.tipo === 'manual') {
+      if (!paso.rol) {
+        sistema(paso, 'Bloqueado', `El paso «${paso.nombre}» no tiene un rol responsable.`);
+        estado = 'bloqueada';
+        break;
+      }
       pendiente = {
         tipo: 'manual',
         pasoOrden: paso.orden,
-        rolExigido: paso.rol ?? '',
+        rolExigido: paso.rol,
         origen: 'rol',
         recomendacionAgente: null,
       };
@@ -174,7 +180,7 @@ function avanzar(
     }
     const d = resolverDecision(paso, contexto(paso), en);
     if (d.tipo === 'bloqueo') {
-      sistema(paso, 'Bloqueado', d.texto);
+      sistema(paso, 'Bloqueado', d.texto, d.datos ?? {});
       estado = 'bloqueada';
       break;
     }
@@ -261,7 +267,10 @@ function iniciar(
 ): ResultadoMotor {
   const terminal = estadoTerminal(i);
   if (terminal) return terminal;
-  exigirCentavos(i.datos.importe);
+  // Contrato con la API (bloque 12): no se exige que el actor sea el solicitante; la API lo fija al crear.
+  if (i.datos.importe <= 0) {
+    throw new RangeError('El importe debe ser mayor que cero.');
+  }
   if (i.estado !== 'en_curso' || previas.length > 0) {
     return fallo('paso_no_esperado', 'La instancia ya fue iniciada.');
   }
@@ -326,6 +335,7 @@ function decidir(
   const pasos = ordenar(f);
   const pos = pasos.findIndex((p) => p.orden === i.pasoActual);
   const paso = pasos[pos];
+  // FASE 6: la recomendación del agente se vuelve a consultar aquí; debe leerse de las acciones previas.
   const pendiente = pendienteDe(f, i, previas, en);
   if (paso === undefined || pendiente === null || pendiente.tipo !== 'decision') {
     return fallo('paso_no_esperado', 'El paso actual no es una decisión pendiente.');
@@ -335,6 +345,12 @@ function decidir(
       'segregacion_funciones',
       'Segregación de funciones: quien solicita no puede aprobar.',
     );
+  }
+  // La matriz o los datos cambiaron desde que la decisión quedó pendiente: se bloquea para que `corregir` la retome.
+  const actual = resolverDecision(paso, { flujo: f, instancia: i, acciones: previas }, en);
+  if (actual.tipo === 'bloqueo') {
+    const bloqueo: AccionNueva[] = [];
+    return exito(avanzar(f, pasos, i, previas, bloqueo, en, pos), bloqueo);
   }
   if (!e.actor.roles.includes(pendiente.rolExigido)) {
     return fallo(
@@ -418,6 +434,9 @@ function corregir(
   }
   const pasos = ordenar(f);
   const pos = pasos.findIndex((p) => p.orden === i.pasoActual);
+  if (pos < 0) {
+    return fallo('paso_no_esperado', 'El paso actual de la instancia no existe en el flujo.');
+  }
   const nuevas: AccionNueva[] = [
     accionPersona(null, 'Corrección de datos', e.actor, null, 'Datos corregidos', fundamento, {
       antes,
@@ -425,7 +444,7 @@ function corregir(
     }),
   ];
   const base: Instancia = { ...i, estado: 'en_curso', datos };
-  return exito(avanzar(f, pasos, base, previas, nuevas, en, Math.max(pos, 0)), nuevas);
+  return exito(avanzar(f, pasos, base, previas, nuevas, en, pos), nuevas);
 }
 
 /** Aplica un evento a la instancia. No hace E/S: devuelve las acciones nuevas y la instancia resultante. */
@@ -436,6 +455,7 @@ export function aplicar(
   e: Evento,
   en: Entorno,
 ): ResultadoMotor {
+  exigirCentavos(i.datos.importe);
   switch (e.tipo) {
     case 'iniciar':
       return iniciar(f, i, previas, e, en);
@@ -455,6 +475,7 @@ export function pendienteDe(
   previas: readonly AccionPrevia[],
   en: Entorno,
 ): Pendiente | null {
+  exigirCentavos(i.datos.importe);
   if (i.estado !== 'en_curso') return null;
   const paso = f.pasos.find((p) => p.orden === i.pasoActual);
   if (paso === undefined) return null;
@@ -469,5 +490,15 @@ export function pendienteDe(
   }
   if (paso.tipo !== 'decision') return null;
   const d = resolverDecision(paso, { flujo: f, instancia: i, acciones: previas }, en);
+  if (d.tipo === 'bloqueo') {
+    // Nadie puede decidir hasta resolver el bloqueo: `decidir` lo registrará y `corregir` retomará.
+    return {
+      tipo: 'decision',
+      pasoOrden: paso.orden,
+      rolExigido: '',
+      origen: paso.modo === 'matriz' ? 'matriz' : 'rol',
+      recomendacionAgente: null,
+    };
+  }
   return d.tipo === 'pendiente' ? d.pendiente : null;
 }

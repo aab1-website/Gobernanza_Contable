@@ -1350,3 +1350,113 @@ describe('validarFlujo', () => {
     expect(mixto.find((h) => h.codigo === 'norma_citada')?.severidad).toBe('error');
   });
 });
+
+/* ---------- correcciones de la revisión ---------- */
+
+describe('revisión del bloque 8', () => {
+  const gerente = actor('g', ['Gerente financiero']);
+  const sustituir = (f: FlujoDef, orden: number, extra: Partial<PasoDef>): FlujoDef => ({
+    ...f,
+    pasos: f.pasos.map((p) => (p.orden === orden ? { ...p, ...extra } : p)),
+  });
+  const corregirSinCambios: Evento = {
+    tipo: 'corregir',
+    actor: SOLICITANTE,
+    cambios: {},
+    fundamento: FUNDAMENTO,
+  };
+  const decidirSi: Evento = {
+    tipo: 'decidir',
+    actor: gerente,
+    aprobar: true,
+    fundamento: FUNDAMENTO,
+  };
+
+  it('un paso manual sin rol bloquea con acción de sistema y `corregir` lo retoma', () => {
+    const f = sustituir(intereses, 1, { rol: null });
+    const e = correr(f, datos(2140));
+    expect(e.instancia.estado).toBe('bloqueada');
+    expect(e.pendiente).toBeNull();
+    expect(e.acciones.at(-1)).toMatchObject({
+      actorTipo: 'sistema',
+      resultado: 'Bloqueado',
+      pasoOrden: 1,
+      fundamento: 'El paso «Registro del rendimiento» no tiene un rol responsable.',
+    });
+    // Con el diseño ya corregido, `corregir` sin cambios retoma desde el mismo paso.
+    const r = exitoso(aplicar(intereses, e.instancia, e.previas, corregirSinCambios, entorno()));
+    expect(r.instancia.estado).toBe('en_curso');
+    expect(r.pendiente).toMatchObject({ tipo: 'manual', rolExigido: 'Tesorería' });
+  });
+
+  it('decidir con la matriz cambiada bloquea; al agregar la regla, `corregir` reanuda', () => {
+    const dec = correr(comprasAPago, datos(18500), entorno(), enDecision);
+    const sin = entorno({ matriz: [] });
+    const p = pendienteDe(comprasAPago, dec.instancia, dec.previas, sin);
+    expect(p).toMatchObject({ tipo: 'decision', origen: 'matriz', rolExigido: '' });
+    const r = exitoso(aplicar(comprasAPago, dec.instancia, dec.previas, decidirSi, sin));
+    expect(r.instancia.estado).toBe('bloqueada');
+    expect(r.cierre).toBeNull();
+    expect(r.acciones).toHaveLength(1);
+    expect(r.acciones[0]).toMatchObject({
+      actorTipo: 'sistema',
+      resultado: 'Bloqueado',
+      pasoNombre: 'Aprobación de la compra',
+      fundamento: 'No hay una regla de autoridad vigente para Bs 18.500,00 en la familia costo.',
+      datos: { motivo: 'sin_regla' },
+    });
+    const previas = [...dec.previas, ...r.acciones.map(aPrevia)];
+    const sigue = exitoso(
+      aplicar(comprasAPago, r.instancia, previas, corregirSinCambios, entorno()),
+    );
+    expect(sigue.instancia.estado).toBe('en_curso');
+    expect(sigue.pendiente).toMatchObject({ tipo: 'decision', rolExigido: 'Gerente financiero' });
+  });
+
+  it('el bloqueo por matriz ambigua deja datos.motivo; el texto no cambia', () => {
+    const ambigua = entorno({
+      matriz: [...matriz, { familia: 'costo', desde: 0, hasta: null, rol: 'Otro' }],
+    });
+    const bloq = correr(comprasAPago, datos(18500), ambigua);
+    expect(bloq.acciones.at(-1)).toMatchObject({
+      fundamento: 'No hay una regla de autoridad vigente para Bs 18.500,00 en la familia costo.',
+      datos: { motivo: 'matriz_ambigua' },
+    });
+  });
+
+  it('decidir bloquea también si la decisión quedó sin modo o sin rol', () => {
+    for (const cambio of [{ modo: null }, { rol: null }] as Partial<PasoDef>[]) {
+      const dec = correr(intereses, datos(2140), entorno(), enDecision);
+      const f = sustituir(intereses, 4, cambio);
+      const r = exitoso(aplicar(f, dec.instancia, dec.previas, decidirSi, entorno()));
+      expect(r.instancia.estado).toBe('bloqueada');
+      expect(r.acciones[0]).toMatchObject({ actorTipo: 'sistema', resultado: 'Bloqueado' });
+    }
+  });
+
+  it('iniciar exige un importe mayor que cero', () => {
+    expect(() => iniciar(intereses, datos(0))).toThrow(RangeError);
+    expect(() => iniciar(intereses, datos(-5))).toThrow(RangeError);
+  });
+
+  it('aplicar y pendienteDe rechazan un importe que no es número', () => {
+    const e = iniciar(intereses, datos(2140));
+    const texto = { ...e.instancia, datos: { ...e.instancia.datos, importe: '900' as never } };
+    const ev: Evento = {
+      tipo: 'ejecutar_manual',
+      actor: SOLICITANTE,
+      nota: null,
+      evidencias: [EVIDENCIA],
+    };
+    expect(() => aplicar(intereses, texto, e.previas, ev, entorno())).toThrow(RangeError);
+    expect(() => pendienteDe(intereses, texto, e.previas, entorno())).toThrow(RangeError);
+  });
+
+  it('corregir con un paso actual inexistente responde paso_no_esperado', () => {
+    const bloq = correr(comprasAPago, datos(18500, { medioPago: 'efectivo' }));
+    const raro: Instancia = { ...bloq.instancia, pasoActual: 99 };
+    expect(rechazo(aplicar(comprasAPago, raro, bloq.previas, corregirSinCambios, entorno()))).toBe(
+      'paso_no_esperado',
+    );
+  });
+});
