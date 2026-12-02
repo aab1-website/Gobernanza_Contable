@@ -29,3 +29,8 @@ T29 las membresias propias siguen intactas (esperado 2): 2
 T30 con la empresa 2 activa se ven sus membresias y las propias (esperado 3): 3
 UPDATE 1
 L90: ERROR:  new row violates row-level security policy for table "membresia"
+T33 el dueño de usuario_por_sub es gc_definidor (esperado gc_definidor): gc_definidor
+T34 gc_definidor no puede iniciar sesion, no es superusuario ni omite RLS (esperado false false false): false false false
+T35 app no es miembro de gc_definidor (esperado false): false
+L99: ERROR:  permission denied to set role "gc_definidor"
+L103: ERROR:  permission denied for table usuario

@@ -16,8 +16,8 @@
 # cada corrida.
 #
 # SOLO sobre un servidor desechable (el contenedor del CI o uno local): la prueba crea y
-# borra el rol «app» de todo el clúster. Si ese rol ya existe, el script se detiene sin tocar
-# nada, para no borrar el rol real de la API en un servidor de desarrollo.
+# borra los roles «app» y «gc_definidor» (este lo crea la migración 0003) de todo el clúster. Si
+# alguno ya existe, el script se detiene sin tocar nada, para no borrar roles reales.
 set -euo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -41,8 +41,8 @@ if ! cat "${MIGRACIONES[@]}" | cmp -s - "$RAIZ/db/schema.sql"; then
   exit 1
 fi
 
-if [ "$(psql -X -At -d postgres -c "SELECT count(*) FROM pg_roles WHERE rolname = 'app'")" != "0" ]; then
-  echo "ERROR: el rol 'app' ya existe en este servidor; use uno desechable (la prueba lo crea y lo borra)" >&2
+if [ "$(psql -X -At -d postgres -c "SELECT count(*) FROM pg_roles WHERE rolname IN ('app','gc_definidor')")" != "0" ]; then
+  echo "ERROR: los roles 'app' o 'gc_definidor' ya existen en este servidor; use uno desechable (la prueba los crea y los borra)" >&2
   exit 2
 fi
 # El rol «app» existe antes de migrar, como en la VM (infra/vm/arranque.sh): las migraciones le
@@ -53,6 +53,7 @@ limpiar() {
   psql -X -q -v base="$BASE" -d postgres >/dev/null 2>&1 <<'SQL' || true
 DROP DATABASE IF EXISTS :"base";
 DROP ROLE IF EXISTS sin_permiso;
+DROP ROLE IF EXISTS gc_definidor;
 DROP ROLE IF EXISTS app;
 SQL
 }
@@ -95,4 +96,4 @@ if [ "$fallos" -gt 0 ]; then
   cat "$SALIDA"
   exit 1
 fi
-echo "Resultado: las 31 comprobaciones dieron lo esperado."
+echo "Resultado: las $(grep -c . "$ESPERADO") líneas de $(basename "$ESPERADO") dieron lo esperado."
