@@ -48,7 +48,13 @@ function aPrevia(a: AccionNueva): AccionPrevia {
 }
 
 type Decision =
-  | { tipo: 'bloqueo'; texto: string; datos?: Record<string, unknown> }
+  | {
+      tipo: 'bloqueo';
+      motivo: NonNullable<Pendiente['bloqueo']>['motivo'];
+      texto: string;
+      rolExigido: string | null;
+      datos?: Record<string, unknown>;
+    }
   | { tipo: 'auto'; rec: Extract<RecomendacionAgente, { tipo: 'aprobar' }>; limite: Centavos }
   | { tipo: 'pendiente'; pendiente: Pendiente; rec: RecomendacionAgente | null };
 
@@ -65,15 +71,23 @@ function resolverDecision(paso: PasoDef, ctx: ContextoRegla, en: Entorno): Decis
     rolExigido,
     origen,
     recomendacionAgente,
+    bloqueo: null,
   });
   if (paso.modo === null) {
-    return { tipo: 'bloqueo', texto: `El paso «${paso.nombre}» no define el modo de decisión.` };
+    return {
+      tipo: 'bloqueo',
+      motivo: 'sin_modo',
+      texto: `El paso «${paso.nombre}» no define el modo de decisión.`,
+      rolExigido: paso.rol,
+    };
   }
   if (paso.modo === 'matriz') {
     const r = rolPorMatriz(en.matriz, ctx.flujo.familia, importe);
     if (!r.ok) {
       return {
         tipo: 'bloqueo',
+        motivo: r.motivo,
+        rolExigido: null,
         texto: `No hay una regla de autoridad vigente para Bs ${centavosATexto(importe)} en la familia ${ctx.flujo.familia}.`,
         datos: { motivo: r.motivo },
       };
@@ -81,7 +95,12 @@ function resolverDecision(paso: PasoDef, ctx: ContextoRegla, en: Entorno): Decis
     return { tipo: 'pendiente', pendiente: pend(r.rol, 'matriz', null), rec: null };
   }
   if (!paso.rol) {
-    return { tipo: 'bloqueo', texto: `El paso «${paso.nombre}» no tiene un rol que decida.` };
+    return {
+      tipo: 'bloqueo',
+      motivo: 'sin_rol',
+      texto: `El paso «${paso.nombre}» no tiene un rol que decida.`,
+      rolExigido: null,
+    };
   }
   if (paso.modo === 'humano') {
     return { tipo: 'pendiente', pendiente: pend(paso.rol, 'rol', null), rec: null };
@@ -175,6 +194,7 @@ function avanzar(
         rolExigido: paso.rol,
         origen: 'rol',
         recomendacionAgente: null,
+        bloqueo: null,
       };
       break;
     }
@@ -347,15 +367,15 @@ function decidir(
     );
   }
   // La matriz o los datos cambiaron desde que la decisión quedó pendiente: se bloquea para que `corregir` la retome.
-  const actual = resolverDecision(paso, { flujo: f, instancia: i, acciones: previas }, en);
-  if (actual.tipo === 'bloqueo') {
+  if (pendiente.bloqueo !== null) {
     const bloqueo: AccionNueva[] = [];
     return exito(avanzar(f, pasos, i, previas, bloqueo, en, pos), bloqueo);
   }
-  if (!e.actor.roles.includes(pendiente.rolExigido)) {
+  const rolExigido = pendiente.rolExigido;
+  if (rolExigido === null || !e.actor.roles.includes(rolExigido)) {
     return fallo(
       'rol_no_autorizado',
-      `La decisión del paso «${paso.nombre}» corresponde al rol «${pendiente.rolExigido}».`,
+      `La decisión del paso «${paso.nombre}» corresponde al rol «${rolExigido ?? ''}».`,
     );
   }
   const fundamento = e.fundamento.trim();
@@ -370,11 +390,11 @@ function decidir(
       paso,
       paso.nombre,
       e.actor,
-      pendiente.rolExigido,
+      rolExigido,
       e.aprobar ? 'Aprobado' : 'Rechazado',
       fundamento,
       {
-        rolExigido: pendiente.rolExigido,
+        rolExigido,
         origen: pendiente.origen,
         agente: pendiente.recomendacionAgente,
       },
@@ -483,21 +503,25 @@ export function pendienteDe(
     return {
       tipo: 'manual',
       pasoOrden: paso.orden,
-      rolExigido: paso.rol ?? '',
+      rolExigido: paso.rol,
       origen: 'rol',
       recomendacionAgente: null,
+      bloqueo: paso.rol
+        ? null
+        : { motivo: 'sin_rol', mensaje: `El paso «${paso.nombre}» no tiene un rol responsable.` },
     };
   }
   if (paso.tipo !== 'decision') return null;
   const d = resolverDecision(paso, { flujo: f, instancia: i, acciones: previas }, en);
   if (d.tipo === 'bloqueo') {
-    // Nadie puede decidir hasta resolver el bloqueo: `decidir` lo registrará y `corregir` retomará.
+    // `decidir` lo registrará como bloqueo y `corregir` retomará.
     return {
       tipo: 'decision',
       pasoOrden: paso.orden,
-      rolExigido: '',
+      rolExigido: d.rolExigido,
       origen: paso.modo === 'matriz' ? 'matriz' : 'rol',
       recomendacionAgente: null,
+      bloqueo: { motivo: d.motivo, mensaje: d.texto },
     };
   }
   return d.tipo === 'pendiente' ? d.pendiente : null;

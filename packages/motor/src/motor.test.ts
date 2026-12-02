@@ -320,6 +320,7 @@ function iniciar(f: FlujoDef, d: DatosInstancia, en: Entorno = entorno()): Estad
 function actuar(e: Estado, en: Entorno): Estado {
   const p = e.pendiente;
   if (!p) throw new Error('nada pendiente');
+  if (p.rolExigido === null) throw new Error('pendiente sin rol');
   const quien = actor(`u-${p.rolExigido}`, [p.rolExigido]);
   const def = e.f.pasos.find((x) => x.orden === p.pasoOrden);
   if (p.tipo === 'manual') {
@@ -1119,6 +1120,7 @@ describe('pendienteDe', () => {
       rolExigido: 'Tesorería',
       origen: 'rol',
       recomendacionAgente: null,
+      bloqueo: null,
     });
     const dec = correr(intereses, datos(2140), en, enDecision);
     expect(pendienteDe(intereses, dec.instancia, dec.previas, en)).toEqual(dec.pendiente);
@@ -1386,14 +1388,60 @@ describe('revisión del bloque 8', () => {
     // Con el diseño ya corregido, `corregir` sin cambios retoma desde el mismo paso.
     const r = exitoso(aplicar(intereses, e.instancia, e.previas, corregirSinCambios, entorno()));
     expect(r.instancia.estado).toBe('en_curso');
-    expect(r.pendiente).toMatchObject({ tipo: 'manual', rolExigido: 'Tesorería' });
+    expect(r.pendiente).toMatchObject({
+      tipo: 'manual',
+      rolExigido: 'Tesorería',
+      bloqueo: null,
+    });
+  });
+
+  it('pendienteDe de un paso manual sin rol describe el bloqueo', () => {
+    const f = sustituir(intereses, 1, { rol: null });
+    const e = iniciar(intereses, datos(2140));
+    expect(pendienteDe(f, e.instancia, e.previas, entorno())).toEqual({
+      tipo: 'manual',
+      pasoOrden: 1,
+      rolExigido: null,
+      origen: 'rol',
+      recomendacionAgente: null,
+      bloqueo: {
+        motivo: 'sin_rol',
+        mensaje: 'El paso «Registro del rendimiento» no tiene un rol responsable.',
+      },
+    });
+  });
+
+  it('pendienteDe describe cada motivo de bloqueo de una decisión', () => {
+    const dec = correr(intereses, datos(2140), entorno(), enDecision);
+    const ver = (f: FlujoDef, en: Entorno) =>
+      pendienteDe(f, dec.instancia, dec.previas, en)?.bloqueo?.motivo;
+    expect(ver(sustituir(intereses, 4, { modo: null }), entorno())).toBe('sin_modo');
+    expect(ver(sustituir(intereses, 4, { rol: null }), entorno())).toBe('sin_rol');
+    expect(
+      pendienteDe(sustituir(intereses, 4, { modo: null }), dec.instancia, dec.previas, entorno())
+        ?.rolExigido,
+    ).toBe('Gerente financiero');
+    const ambigua = entorno({
+      matriz: [...matriz, { familia: 'ingreso', desde: 0, hasta: null, rol: 'Otro' }],
+    });
+    const m = sustituir(intereses, 4, { modo: 'matriz' });
+    expect(ver(m, ambigua)).toBe('matriz_ambigua');
+    expect(ver(m, entorno())).toBeUndefined();
   });
 
   it('decidir con la matriz cambiada bloquea; al agregar la regla, `corregir` reanuda', () => {
     const dec = correr(comprasAPago, datos(18500), entorno(), enDecision);
     const sin = entorno({ matriz: [] });
     const p = pendienteDe(comprasAPago, dec.instancia, dec.previas, sin);
-    expect(p).toMatchObject({ tipo: 'decision', origen: 'matriz', rolExigido: '' });
+    expect(p).toMatchObject({
+      tipo: 'decision',
+      origen: 'matriz',
+      rolExigido: null,
+      bloqueo: {
+        motivo: 'sin_regla',
+        mensaje: 'No hay una regla de autoridad vigente para Bs 18.500,00 en la familia costo.',
+      },
+    });
     const r = exitoso(aplicar(comprasAPago, dec.instancia, dec.previas, decidirSi, sin));
     expect(r.instancia.estado).toBe('bloqueada');
     expect(r.cierre).toBeNull();

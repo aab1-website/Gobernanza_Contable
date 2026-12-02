@@ -135,9 +135,15 @@ export interface AccionNueva {
 export interface Pendiente {
   tipo: 'manual' | 'decision';
   pasoOrden: number;
-  rolExigido: string;
+  /** Rol que debe actuar; `null` si no se puede determinar (solo con `bloqueo`). */
+  rolExigido: string | null;
   origen: 'rol' | 'matriz' | 'agente';
   recomendacionAgente: string | null;
+  /** `null` en el caso normal; con valor si el paso no se puede resolver y la instancia debe bloquearse. */
+  bloqueo: {
+    motivo: 'sin_regla' | 'matriz_ambigua' | 'sin_modo' | 'sin_rol';
+    mensaje: string;
+  } | null;
 }
 
 export interface Entorno {
