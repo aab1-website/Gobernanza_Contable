@@ -5,5 +5,15 @@
   "description": "Reglas y parámetros de Bolivia con vigencia (fase 2 en adelante)",
   "type": "module",
   "exports": "./dist/index.js",
-  "types": "./dist/index.d.ts"
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b tsconfig.json",
+    "semillas:generar": "tsc -b tsconfig.json && node dist/generar-semillas.js"
+  },
+  "dependencies": {
+    "@gobernanza/motor": "workspace:*"
+  }
 }
