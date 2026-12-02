@@ -11,15 +11,15 @@
 #
 # Uso: PGHOST=… PGUSER=postgres [PGPASSWORD=…] db/pruebas/probar_api_transaccion.sh
 # SOLO sobre un servidor desechable (el contenedor del CI o uno local): crea y borra los roles
-# «app» y «api_prueba» del clúster; si «app» ya existe, se detiene sin tocar nada.
+# «app», «api_prueba» y «gc_definidor» (lo crea la migración 0003) del clúster; si «app» ya existe, se detiene sin tocar nada.
 set -euo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BASE="prueba_api"
 command -v psql >/dev/null || { echo "ERROR: no se encontró psql" >&2; exit 2; }
 
-if [ "$(psql -X -At -d postgres -c "SELECT count(*) FROM pg_roles WHERE rolname IN ('app','api_prueba')")" != "0" ]; then
-  echo "ERROR: los roles 'app' o 'api_prueba' ya existen; use un servidor desechable" >&2
+if [ "$(psql -X -At -d postgres -c "SELECT count(*) FROM pg_roles WHERE rolname IN ('app','api_prueba','gc_definidor')")" != "0" ]; then
+  echo "ERROR: los roles 'app', 'api_prueba' o 'gc_definidor' ya existen; use un servidor desechable" >&2
   exit 2
 fi
 
@@ -29,6 +29,7 @@ CLAVE_PRUEBA="$(head -c 24 /dev/urandom | base64 | tr -d '/+=')"
 limpiar() {
   psql -X -q -d postgres >/dev/null 2>&1 <<SQL || true
 DROP DATABASE IF EXISTS $BASE;
+DROP ROLE IF EXISTS gc_definidor;
 DROP ROLE IF EXISTS api_prueba;
 DROP ROLE IF EXISTS app;
 SQL
