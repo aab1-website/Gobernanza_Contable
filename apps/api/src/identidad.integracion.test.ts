@@ -5,9 +5,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { construirApp } from './app.js';
-import { crearBaseDatos } from './base-datos.js';
+import { SinAccesoEmpresa, crearBaseDatos } from './base-datos.js';
 import { cargarConfiguracion } from './config.js';
-import { validarEmpresaActiva } from './empresa-activa.js';
 import { crearVerificador } from './identidad.js';
 import { PROYECTO_PRUEBA, crearEmisorPrueba } from './prueba/ayuda-identidad.js';
 
@@ -96,28 +95,25 @@ describe('GET /empresas', () => {
   });
 });
 
-describe('X-Empresa-Id contra la membresía real', () => {
+describe('empresa activa contra la membresía real', () => {
+  const entra = (empresa: string, persona: string) =>
+    base.enTransaccionDeEmpresa(empresa, persona, () => Promise.resolve('dentro'));
+
   it('acepta una empresa propia', async () => {
-    expect(await validarEmpresaActiva(base, ANA, EMPRESA_1)).toEqual({
-      ok: true,
-      empresaId: EMPRESA_1,
-    });
-    expect(await validarEmpresaActiva(base, ANA, EMPRESA_2)).toEqual({
-      ok: true,
-      empresaId: EMPRESA_2,
-    });
+    expect(await entra(EMPRESA_1, ANA)).toBe('dentro');
+    expect(await entra(EMPRESA_2, ANA)).toBe('dentro');
   });
 
-  it('rechaza con 403 una empresa ajena', async () => {
-    expect(await validarEmpresaActiva(base, BETO, EMPRESA_1)).toEqual({ ok: false, estado: 403 });
+  it('rechaza una empresa ajena', async () => {
+    await expect(entra(EMPRESA_1, BETO)).rejects.toBeInstanceOf(SinAccesoEmpresa);
   });
 
-  it('rechaza con 403 una empresa donde la membresía está desactivada', async () => {
-    expect(await validarEmpresaActiva(base, DANI, EMPRESA_1)).toEqual({ ok: false, estado: 403 });
+  it('rechaza una empresa donde la membresía está desactivada', async () => {
+    await expect(entra(EMPRESA_1, DANI)).rejects.toBeInstanceOf(SinAccesoEmpresa);
   });
 
-  it('rechaza con 403 una empresa que no existe', async () => {
+  it('rechaza una empresa que no existe', async () => {
     const inexistente = '99999999-9999-9999-9999-999999999999';
-    expect(await validarEmpresaActiva(base, ANA, inexistente)).toEqual({ ok: false, estado: 403 });
+    await expect(entra(inexistente, ANA)).rejects.toBeInstanceOf(SinAccesoEmpresa);
   });
 });

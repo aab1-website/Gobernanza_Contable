@@ -2,13 +2,15 @@
 // La prepara db/pruebas/probar_api_transaccion.sh (que crea la base, el rol y los datos) y la
 // corre con `pnpm pruebas:integracion`; no forma parte de `pnpm pruebas` porque exige una base.
 import { afterAll, describe, expect, it } from 'vitest';
-import { crearBaseDatos, type Transaccion } from './base-datos.js';
+import { SinAccesoEmpresa, crearBaseDatos, type Transaccion } from './base-datos.js';
 import { cargarConfiguracion } from './config.js';
 
 const EMPRESA_1 = '11111111-1111-1111-1111-111111111111';
 const EMPRESA_2 = '22222222-2222-2222-2222-222222222222';
 const ANA = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 const BETO = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+const CARLA = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+const DANI = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
 
 const config = cargarConfiguracion({
   ...process.env,
@@ -178,5 +180,72 @@ describe('enTransaccion con el esquema real (RLS)', () => {
 
   it('la sonda responde con la base viva', async () => {
     await expect(base.sonda()).resolves.toBeUndefined();
+  });
+});
+
+describe('enTransaccionDeEmpresa con el esquema real (RLS)', () => {
+  it('con membresía activa, fn ve las filas de su empresa', async () => {
+    const nombres = await base.enTransaccionDeEmpresa(
+      EMPRESA_1,
+      ANA,
+      async (c) => (await c.query('SELECT nombre FROM flujo')).rows,
+    );
+    // Otras pruebas del archivo pueden haber confirmado flujos propios en la empresa 1.
+    expect(nombres).toContainEqual({ nombre: 'Compras E1' });
+    expect(nombres).not.toContainEqual({ nombre: 'Compras E2' });
+  });
+
+  it('una persona con dos empresas entra a cada una y ve solo la suya', async () => {
+    const nombres = await base.enTransaccionDeEmpresa(
+      EMPRESA_2,
+      ANA,
+      async (c) => (await c.query('SELECT nombre FROM flujo')).rows,
+    );
+    expect(nombres).toContainEqual({ nombre: 'Compras E2' });
+    expect(nombres).not.toContainEqual({ nombre: 'Compras E1' });
+  });
+
+  it('con la membresía desactivada, con una empresa ajena o con una que no existe, falla y fn no corre', async () => {
+    const inexistente = '99999999-9999-9999-9999-999999999999';
+    for (const [empresa, persona] of [
+      [EMPRESA_1, DANI],
+      [EMPRESA_1, BETO],
+      [inexistente, ANA],
+    ] as const) {
+      let corrio = false;
+      await expect(
+        base.enTransaccionDeEmpresa(empresa, persona, () => {
+          corrio = true;
+          return Promise.resolve();
+        }),
+      ).rejects.toBeInstanceOf(SinAccesoEmpresa);
+      expect(corrio).toBe(false);
+    }
+  });
+
+  it('con la persona inactiva (aunque su membresía esté activa), falla', async () => {
+    await expect(
+      base.enTransaccionDeEmpresa(EMPRESA_1, CARLA, () => Promise.resolve()),
+    ).rejects.toBeInstanceOf(SinAccesoEmpresa);
+  });
+
+  it('el bloqueo FOR SHARE de la membresía dura hasta el final de la transacción', async () => {
+    // Pool de 1 conexión por cada base: una segunda conexión intenta desactivar la membresía
+    // mientras la ruta sigue abierta; con NOWAIT debe fallar por bloqueo, no cambiar nada.
+    await base.enTransaccionDeEmpresa(EMPRESA_1, ANA, async () => {
+      const otra = crearBaseDatos(config, { maximoConexiones: 1 });
+      try {
+        await expect(
+          otra.enTransaccion(EMPRESA_1, ANA, (c) =>
+            c.query(
+              'SELECT 1 FROM membresia WHERE empresa_id = $1 AND usuario_id = $2 FOR UPDATE NOWAIT',
+              [EMPRESA_1, ANA],
+            ),
+          ),
+        ).rejects.toThrow(/could not obtain lock/);
+      } finally {
+        await otra.cerrar();
+      }
+    });
   });
 });

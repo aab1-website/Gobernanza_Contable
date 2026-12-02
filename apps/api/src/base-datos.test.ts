@@ -7,6 +7,7 @@ const estado = vi.hoisted(() => ({
   opcionesPool: undefined as Record<string, unknown> | undefined,
   consultas: [] as { texto: string; valores?: unknown[] }[],
   fallan: new Set<string>(),
+  filasMembresia: 1,
   liberado: [] as unknown[],
   oyentes: {} as Record<string, (error: Error) => void>,
   fin: vi.fn(() => Promise.resolve()),
@@ -26,7 +27,10 @@ vi.mock('pg', () => {
         query: (texto: string, valores?: unknown[]) => {
           estado.consultas.push({ texto, ...(valores ? { valores } : {}) });
           if (estado.fallan.has(texto)) return Promise.reject(new Error(`falla ${texto}`));
-          return Promise.resolve({ rows: [] });
+          return Promise.resolve({
+            rows: [],
+            rowCount: texto.includes('FOR SHARE') ? estado.filasMembresia : 0,
+          });
         },
         release: (descartar?: unknown) => estado.liberado.push(descartar),
       });
@@ -37,7 +41,7 @@ vi.mock('pg', () => {
   return { default: { Pool } };
 });
 
-const { crearBaseDatos } = await import('./base-datos.js');
+const { crearBaseDatos, SinAccesoEmpresa } = await import('./base-datos.js');
 
 const EMPRESA = '11111111-1111-1111-1111-111111111111';
 const USUARIO = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
@@ -54,6 +58,7 @@ beforeEach(() => {
   estado.opcionesPool = undefined;
   estado.consultas = [];
   estado.fallan.clear();
+  estado.filasMembresia = 1;
   estado.liberado = [];
   estado.oyentes = {};
   estado.fin.mockClear();
@@ -177,6 +182,53 @@ describe('enTransaccion', () => {
     ).rejects.toThrow(TypeError);
     expect(estado.consultas).toHaveLength(0);
     expect(estado.liberado).toHaveLength(0);
+  });
+});
+
+describe('enTransaccionDeEmpresa', () => {
+  it('fija la empresa, valida la membresía con FOR SHARE y ejecuta fn, todo en una transacción', async () => {
+    const resultado = await crearBaseDatos(config).enTransaccionDeEmpresa(
+      EMPRESA,
+      USUARIO,
+      (cliente) => cliente.query('SELECT 1').then(() => 'listo'),
+    );
+    expect(resultado).toBe('listo');
+    expect(textos()).toEqual([
+      'BEGIN',
+      expect.stringContaining("set_config('app.rol_plataforma', '', true)"),
+      expect.stringMatching(/FROM membresia m JOIN usuario u .*FOR SHARE OF m$/),
+      'SELECT 1',
+      'COMMIT',
+      'DISCARD ALL',
+    ]);
+    // La empresa se fija ANTES del bloqueo: la política `cambio` de membresía la exige.
+    expect(estado.consultas[1]?.valores).toEqual([EMPRESA, USUARIO]);
+    expect(estado.consultas[2]?.valores).toEqual([EMPRESA, USUARIO]);
+    expect(textos().filter((t) => t === 'BEGIN')).toHaveLength(1);
+    expect(estado.liberado).toEqual([undefined]);
+  });
+
+  it('sin membresía activa lanza SinAccesoEmpresa, revierte y no ejecuta fn', async () => {
+    estado.filasMembresia = 0;
+    const fn = vi.fn(() => Promise.resolve('no debe correr'));
+    await expect(
+      crearBaseDatos(config).enTransaccionDeEmpresa(EMPRESA, USUARIO, fn),
+    ).rejects.toBeInstanceOf(SinAccesoEmpresa);
+    expect(fn).not.toHaveBeenCalled();
+    expect(textos()).toEqual([
+      'BEGIN',
+      expect.any(String),
+      expect.stringContaining('FOR SHARE'),
+      'ROLLBACK',
+      'DISCARD ALL',
+    ]);
+  });
+
+  it('rechaza una empresa que no es UUID sin pedir una conexión', async () => {
+    await expect(
+      crearBaseDatos(config).enTransaccionDeEmpresa('x', USUARIO, () => Promise.resolve()),
+    ).rejects.toThrow(TypeError);
+    expect(estado.consultas).toHaveLength(0);
   });
 });
 
