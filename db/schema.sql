@@ -609,6 +609,25 @@ $$;
 CREATE TRIGGER instancia_version_publicada BEFORE INSERT ON instancia
   FOR EACH ROW EXECUTE FUNCTION instancia_sobre_version_publicada();
 
+-- Una instancia conserva la versión con la que nació: no se le cambian la versión, la empresa ni el
+-- solicitante (el resto de sus columnas, como estado y paso actual, sí avanza).
+CREATE FUNCTION instancia_campos_fijos() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.flujo_version_id IS DISTINCT FROM OLD.flujo_version_id THEN
+    RAISE EXCEPTION 'La instancia conserva la versión del flujo con la que nació y no admite cambiarla';
+  END IF;
+  IF NEW.empresa_id IS DISTINCT FROM OLD.empresa_id THEN
+    RAISE EXCEPTION 'La empresa de una instancia no admite cambios';
+  END IF;
+  IF NEW.solicitante_id IS DISTINCT FROM OLD.solicitante_id THEN
+    RAISE EXCEPTION 'El solicitante de una instancia no admite cambios';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER instancia_sin_cambio_de_version BEFORE UPDATE ON instancia
+  FOR EACH ROW EXECUTE FUNCTION instancia_campos_fijos();
+
 -- ---------- 3. Bitácora encadenada en la base ----------
 -- Contenido canónico de una acción: lo que entra en la huella. Un arreglo JSON (el orden de los
 -- campos es fijo), con la fecha en UTC y microsegundos. Cambiarlo invalida toda huella anterior.

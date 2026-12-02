@@ -230,3 +230,12 @@ ALTER TABLE accion ENABLE TRIGGER accion_sin_cambios;
 SET ROLE app;
 SELECT 'T85 un salto de secuencia se detecta en la secuencia siguiente (esperado false 2 3): '||integra||' '||acciones||' '||coalesce(primera_alterada::text,'NULL') FROM verificar_cadena();
 RESET ROLE;
+-- Una instancia conserva su versión, su empresa y su solicitante; su estado sí avanza.
+\echo T86 cambiar la version de una instancia (esperado: error)
+UPDATE instancia SET flujo_version_id='88888888-8888-8888-8888-888888888881' WHERE id='44444444-4444-4444-4444-444444444444';
+\echo T87 cambiar la empresa de una instancia (esperado: error)
+UPDATE instancia SET empresa_id='11111111-1111-1111-1111-111111111111' WHERE id='44444444-4444-4444-4444-444444444444';
+\echo T88 cambiar el solicitante de una instancia (esperado: error)
+UPDATE instancia SET solicitante_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' WHERE id='44444444-4444-4444-4444-444444444444';
+UPDATE instancia SET estado='bloqueada', paso_actual=2 WHERE id='44444444-4444-4444-4444-444444444444';
+SELECT 'T89 el estado y el paso de una instancia si cambian (esperado bloqueada 2): '||estado||' '||paso_actual FROM instancia WHERE id='44444444-4444-4444-4444-444444444444';

@@ -82,3 +82,7 @@ L217: ERROR:  El parámetro regimen_iva es global y no admite valor por empresa
 T83 copiar plantillas a la empresa 3 (esperado 1): 1
 T84 la cadena de la empresa 3 es integra (esperado true 3 NULL): true 3 NULL
 T85 un salto de secuencia se detecta en la secuencia siguiente (esperado false 2 3): false 2 3
+L235: ERROR:  La instancia conserva la versión del flujo con la que nació y no admite cambiarla
+L237: ERROR:  La empresa de una instancia no admite cambios
+L239: ERROR:  El solicitante de una instancia no admite cambios
+T89 el estado y el paso de una instancia si cambian (esperado bloqueada 2): bloqueada 2
