@@ -247,6 +247,12 @@ paths:
       tags: [Ejecución]
       operationId: iniciarInstancia
       summary: Inicia una instancia de la versión vigente de un flujo
+      description: >
+        Quien inicia es el solicitante: la persona autenticada, nunca un dato del cuerpo. Los datos que
+        las reglas toman como declarados (`contraparteVerificada`, `dentroPresupuesto`) valen `false`
+        si no se indican.
+      parameters:
+        - { $ref: '#/components/parameters/idempotencyKey' }
       requestBody:
         required: true
         content:
@@ -258,6 +264,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Instancia' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
         '422': { $ref: '#/components/responses/Invalido' }
   /instancias/{instanciaId}:
     parameters:
@@ -292,12 +299,14 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Accion' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
     post:
       tags: [Ejecución]
       operationId: ejecutarPasoManual
       summary: Registra la ejecución del paso manual actual
       parameters:
         - { $ref: '#/components/parameters/instanciaId' }
+        - { $ref: '#/components/parameters/idempotencyKey' }
       requestBody:
         required: true
         content:
@@ -306,9 +315,13 @@ paths:
               type: object
               properties:
                 nota: { type: string, maxLength: 2000 }
-                evidenciaIds:
+                evidencias:
+                  description: >
+                    Metadatos de la evidencia (tipo, nombre y SHA-256 del archivo); entran en la acción
+                    encadenada. La carga del archivo llega en la fase 5.
                   type: array
-                  items: { type: string, format: uuid }
+                  maxItems: 20
+                  items: { $ref: '#/components/schemas/Evidencia' }
       responses:
         '201':
           description: Acción registrada
@@ -316,7 +329,9 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Accion' }
         '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
         '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Invalido' }
   /instancias/{instanciaId}/decisiones:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
@@ -324,8 +339,12 @@ paths:
       tags: [Ejecución]
       operationId: decidir
       summary: Aprueba o rechaza el paso de decisión actual, con fundamento
+      description: >
+        Exige haber iniciado sesión con un segundo factor TOTP (reclamación
+        `firebase.sign_in_second_factor` del token); si falta, 403 «Se requiere verificación en dos pasos».
       parameters:
         - { $ref: '#/components/parameters/instanciaId' }
+        - { $ref: '#/components/parameters/idempotencyKey' }
       requestBody:
         required: true
         content:
@@ -343,7 +362,50 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Accion' }
         '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
         '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /instancias/{instanciaId}/correcciones:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+    post:
+      tags: [Ejecución]
+      operationId: corregirInstancia
+      summary: Corrige los datos declarados de una instancia bloqueada y la vuelve a evaluar
+      description: >
+        Solo el solicitante, y solo con la instancia bloqueada. No se corrigen el importe ni la
+        contraparte. Queda una acción «Corrección de datos» con los valores anteriores y los nuevos.
+      parameters:
+        - { $ref: '#/components/parameters/instanciaId' }
+        - { $ref: '#/components/parameters/idempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cambios, fundamento]
+              properties:
+                cambios:
+                  type: object
+                  additionalProperties: false
+                  minProperties: 1
+                  properties:
+                    documentoNumero: { type: [string, 'null'], minLength: 1, maxLength: 100 }
+                    medioPago: { type: [string, 'null'], enum: [transferencia, cheque, efectivo, null] }
+                    contraparteVerificada: { type: boolean }
+                    dentroPresupuesto: { type: boolean }
+                fundamento: { type: string, minLength: 10, maxLength: 4000 }
+      responses:
+        '201':
+          description: Corrección registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Accion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Invalido' }
   /registros:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
@@ -605,26 +667,59 @@ components:
         flujoId: { type: string, format: uuid }
         descripcion: { type: string }
         contraparte: { type: string }
-        importe: { type: number, exclusiveMinimum: 0 }
+        importe: { type: number, exclusiveMinimum: 0, description: 'En Bs, con hasta 2 decimales' }
         documentoNumero: { type: string }
         medioPago: { type: string, enum: [transferencia, cheque, efectivo] }
-        conFactura: { type: boolean }
+        conFactura: { type: boolean, default: true }
+        fechaDocumento:
+          type: string
+          format: date
+          description: Fecha de emisión del documento; rige los parámetros vigentes. Por defecto, hoy en La Paz.
+        tipoCompra: { type: string, enum: [bien, servicio] }
+        contraparteVerificada:
+          type: boolean
+          default: false
+          description: Declarado por el solicitante; falla cerrada.
+        dentroPresupuesto:
+          type: boolean
+          default: false
+          description: Declarado por el solicitante; falla cerrada.
     Instancia:
       type: object
-      required: [id, codigo, estado, pasoActual]
+      required: [id, codigo, estado, pasoActual, flujoId, version]
       properties:
         id: { type: string, format: uuid }
         codigo: { type: string }
         estado: { type: string, enum: [en_curso, bloqueada, rechazada, completada] }
         pasoActual: { type: integer }
+        flujoId: { type: string, format: uuid }
+        version: { type: integer }
         pendiente:
+          description: Quién debe actuar ahora; `null` si la instancia no espera a nadie.
           type: [object, 'null']
+          required: [tipo, pasoOrden, rolExigido, origen, recomendacionAgente, bloqueo]
           properties:
-            rolExigido: { type: string }
-            recomendacionAgente: { type: string }
+            tipo: { type: string, enum: [manual, decision] }
+            pasoOrden: { type: integer }
+            rolExigido: { type: [string, 'null'] }
+            origen: { type: string, enum: [rol, matriz, agente] }
+            recomendacionAgente: { type: [string, 'null'] }
+            bloqueo:
+              type: [object, 'null']
+              required: [motivo, mensaje]
+              properties:
+                motivo: { type: string, enum: [sin_regla, matriz_ambigua, sin_modo, sin_rol] }
+                mensaje: { type: string }
+    Evidencia:
+      type: object
+      required: [tipo, nombre, sha256]
+      properties:
+        tipo: { type: string, minLength: 1, maxLength: 60 }
+        nombre: { type: string, minLength: 1, maxLength: 200 }
+        sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
     Accion:
       type: object
-      required: [secuencia, paso, actorTipo, resultado, creadoEn, huellaPrevia, huella]
+      required: [secuencia, paso, actorTipo, resultado, creadoEn, huellaPrevia, huella, evidencias]
       properties:
         secuencia: { type: integer }
         paso: { type: string }
@@ -637,6 +732,9 @@ components:
         creadoEn: { type: string, format: date-time }
         huellaPrevia: { type: string, pattern: '^[0-9a-f]{64}$' }
         huella: { type: string, pattern: '^[0-9a-f]{64}$' }
+        evidencias:
+          type: array
+          items: { $ref: '#/components/schemas/Evidencia' }
     Linea:
       type: object
       required: [linea, cuenta, debe, haber]
