@@ -30,7 +30,7 @@ SQL
 fi
 
 # La primera salida (set_config) es «f»; la segunda es el resultado.
-linea="$(printf '%s\n' "$resultado" | grep -E '^(t|f) [0-9]+ (NULL|[0-9]+)$' | tail -n 1)"
+linea="$(printf '%s\n' "$resultado" | grep -E '^(t|f) [0-9]+ (NULL|[0-9]+)$' | tail -n 1 || true)"
 [ -n "$linea" ] || { echo "ERROR: respuesta inesperada de la base: $resultado" >&2; exit 2; }
 echo "empresa $EMPRESA: integra=${linea%% *} acciones=$(cut -d' ' -f2 <<<"$linea") primera_alterada=$(cut -d' ' -f3 <<<"$linea")"
 [ "${linea%% *}" = "t" ]
