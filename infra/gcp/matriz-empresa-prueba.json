@@ -1,0 +1,7 @@
+[
+  { "familia": "costo", "desde": 0, "hasta": 5000, "rol": "Jefe de área" },
+  { "familia": "costo", "desde": 5000, "hasta": 50000, "rol": "Gerente financiero" },
+  { "familia": "costo", "desde": 50000, "hasta": null, "rol": "Gerente general" },
+  { "familia": "ingreso", "desde": 0, "hasta": 20000, "rol": "Jefe de área" },
+  { "familia": "ingreso", "desde": 20000, "hasta": null, "rol": "Gerente financiero" }
+]
