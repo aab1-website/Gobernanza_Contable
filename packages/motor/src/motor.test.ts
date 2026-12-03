@@ -891,28 +891,134 @@ describe('corrección', () => {
     });
   });
 
-  it('corrige varios datos permitidos a la vez', () => {
+  it('corrige el dato que usa la regla del paso bloqueado', () => {
     const en = entorno({
       reglas: reglasFalsas({ documento: { conforme: false, fundamento: 'Falta el número.' } }),
     });
     const bloq = correr(comprasAPago, datos(18500, { documentoNumero: null }), en);
     expect(bloq.instancia.estado).toBe('bloqueada');
-    const ok = entorno();
     const corr = paso(
       bloq,
       bloq.previas,
       {
         tipo: 'corregir',
         actor: SOLICITANTE,
-        cambios: { documentoNumero: '777', contraparteVerificada: false, dentroPresupuesto: false },
+        cambios: { documentoNumero: '777' },
         fundamento: 'Datos del documento recibido.',
       },
-      ok,
+      entorno(),
     );
-    expect(corr.instancia.datos).toMatchObject({
-      documentoNumero: '777',
-      contraparteVerificada: false,
-      dentroPresupuesto: false,
+    expect(corr.instancia.datos.documentoNumero).toBe('777');
+  });
+
+  it('solo se corrige el dato de la regla bloqueada: otro dato da correccion_no_permitida', () => {
+    const en = entorno({
+      reglas: reglasFalsas({ documento: { conforme: false, fundamento: 'Falta el número.' } }),
+    });
+    const bloq = correr(comprasAPago, datos(18500, { documentoNumero: null }), en);
+    for (const cambios of [
+      { contraparteVerificada: false },
+      { dentroPresupuesto: false },
+      { medioPago: 'efectivo' as const },
+      { documentoNumero: '777', medioPago: 'cheque' as const },
+    ]) {
+      const r = aplicar(
+        comprasAPago,
+        bloq.instancia,
+        bloq.previas,
+        { tipo: 'corregir', actor: SOLICITANTE, cambios, fundamento: FUNDAMENTO },
+        entorno(),
+      );
+      expect(rechazo(r)).toBe('correccion_no_permitida');
+    }
+  });
+
+  it('no se puede eludir un control ya validado: bloqueada en bancarización, no se borra el documento', () => {
+    const bloq = correr(comprasAPago, datos(61200, { medioPago: 'efectivo' }), entorno());
+    expect(bloq.instancia.estado).toBe('bloqueada');
+    expect(bloq.instancia.datos.documentoNumero).not.toBeNull();
+    const r = aplicar(
+      comprasAPago,
+      bloq.instancia,
+      bloq.previas,
+      {
+        tipo: 'corregir',
+        actor: SOLICITANTE,
+        cambios: { documentoNumero: null },
+        fundamento: FUNDAMENTO,
+      },
+      entorno(),
+    );
+    expect(rechazo(r)).toBe('correccion_no_permitida');
+  });
+
+  it('con factura, el número de documento no puede quedar vacío; sin factura sí', () => {
+    const en = entorno({
+      reglas: reglasFalsas({ documento: { conforme: false, fundamento: 'Falta el número.' } }),
+    });
+    const bloq = correr(comprasAPago, datos(18500, { documentoNumero: null }), en);
+    for (const vacio of [null, '  ']) {
+      const r = aplicar(
+        comprasAPago,
+        bloq.instancia,
+        bloq.previas,
+        {
+          tipo: 'corregir',
+          actor: SOLICITANTE,
+          cambios: { documentoNumero: vacio },
+          fundamento: FUNDAMENTO,
+        },
+        entorno(),
+      );
+      expect(rechazo(r)).toBe('correccion_no_permitida');
+    }
+    const sinFactura = correr(
+      comprasAPago,
+      datos(18500, { documentoNumero: null, conFactura: false }),
+      en,
+    );
+    const r = aplicar(
+      comprasAPago,
+      sinFactura.instancia,
+      sinFactura.previas,
+      {
+        tipo: 'corregir',
+        actor: SOLICITANTE,
+        cambios: { documentoNumero: null },
+        fundamento: FUNDAMENTO,
+      },
+      entorno(),
+    );
+    expect(r.ok).toBe(true);
+  });
+
+  it('un bloqueo de matriz no admite cambios de datos; se reintenta sin ellos', () => {
+    const bloq = correr(comprasAPago, datos(18500), entorno({ matriz: [] }));
+    expect(bloq.instancia.estado).toBe('bloqueada');
+    const r = aplicar(
+      comprasAPago,
+      bloq.instancia,
+      bloq.previas,
+      {
+        tipo: 'corregir',
+        actor: SOLICITANTE,
+        cambios: { medioPago: 'cheque' },
+        fundamento: FUNDAMENTO,
+      },
+      entorno(),
+    );
+    expect(rechazo(r)).toBe('correccion_no_permitida');
+  });
+
+  it('la acción de inicio guarda la instantánea y cada decisión, el importe, la contraparte y la fecha', () => {
+    const e = correr(comprasAPago, datos(18500));
+    const inicio = e.acciones[0];
+    expect(inicio?.datos).toEqual({ instantanea: expect.objectContaining({ importe: 1850000 }) });
+    const decision = e.acciones.find((a) => a.resultado === 'Aprobado');
+    expect(decision?.datos).toMatchObject({
+      importe: 1850000,
+      contraparte: expect.any(String),
+      fechaDocumento: expect.any(String),
     });
   });
 });

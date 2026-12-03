@@ -28,6 +28,19 @@ const CLAVES_CORREGIBLES = [
   'dentroPresupuesto',
 ] as const;
 
+/**
+ * Datos que se pueden corregir según la regla del paso donde se bloqueó la instancia: solo el que
+ * usa esa regla. Así una corrección no deshace un control ya validado en un paso anterior (por
+ * ejemplo, borrar el número de documento para llegar a otro paso). Un bloqueo de matriz, de modo o
+ * de rol, o de un paso sin regla de datos, no admite cambios: se reintenta sin corregir nada.
+ */
+const CLAVES_POR_REGLA: Readonly<Record<string, (typeof CLAVES_CORREGIBLES)[number]>> = {
+  documento: 'documentoNumero',
+  bancarizacion: 'medioPago',
+  contraparte: 'contraparteVerificada',
+  presupuesto: 'dentroPresupuesto',
+};
+
 const FUNDAMENTO_MINIMO = 10;
 
 function fallo(error: ErrorMotor, mensaje: string): ResultadoMotor {
@@ -303,7 +316,8 @@ function iniciar(
       null,
       'Iniciada',
       `Flujo «${f.nombre}» versión ${f.version}. ${i.datos.descripcion}`,
-      {},
+      // Instantánea de lo que se solicitó: queda encadenada en la huella de la bitácora.
+      { instantanea: { ...i.datos } },
     ),
   ];
   const primero = pasos[0];
@@ -397,6 +411,10 @@ function decidir(
         rolExigido,
         origen: pendiente.origen,
         agente: pendiente.recomendacionAgente,
+        // Lo que se aprueba, a la vista en la bitácora encadenada.
+        importe: i.datos.importe,
+        contraparte: i.datos.contraparte,
+        fechaDocumento: i.datos.fechaDocumento,
       },
     ),
   ];
@@ -427,10 +445,31 @@ function corregir(
       'Solo el solicitante corrige los datos de su instancia.',
     );
   }
-  const admitidas: readonly string[] = CLAVES_CORREGIBLES;
-  const ajena = Object.keys(e.cambios).find((k) => !admitidas.includes(k));
+  const pasosOrdenados = ordenar(f);
+  const bloqueado = pasosOrdenados.find((p) => p.orden === i.pasoActual);
+  const clave =
+    bloqueado !== undefined && bloqueado.tipo === 'automatico' && bloqueado.regla !== null
+      ? CLAVES_POR_REGLA[bloqueado.regla]
+      : undefined;
+  const ajena = Object.keys(e.cambios).find((k) => k !== clave);
   if (ajena !== undefined) {
-    return fallo('correccion_no_permitida', `El dato «${ajena}» no se corrige.`);
+    return fallo(
+      'correccion_no_permitida',
+      `El dato «${ajena}» no se corrige en el paso «${bloqueado?.nombre ?? ''}».`,
+    );
+  }
+  // Con factura, el número de documento no puede quedar vacío.
+  if (
+    i.datos.conFactura &&
+    'documentoNumero' in e.cambios &&
+    (e.cambios.documentoNumero === null ||
+      e.cambios.documentoNumero === undefined ||
+      e.cambios.documentoNumero.trim() === '')
+  ) {
+    return fallo(
+      'correccion_no_permitida',
+      'Con factura, el número del documento no puede quedar vacío.',
+    );
   }
   const fundamento = e.fundamento.trim();
   if (fundamento.length < FUNDAMENTO_MINIMO) {
