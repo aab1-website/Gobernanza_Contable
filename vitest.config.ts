@@ -1,6 +1,17 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
+// Los paquetes del espacio de trabajo exportan `dist/`, que no existe en un clon limpio cuando el
+// CI corre las pruebas antes de compilar. Las pruebas resuelven el código fuente directamente.
+const alias = {
+  '@gobernanza/motor': fileURLToPath(new URL('./packages/motor/src/index.ts', import.meta.url)),
+  '@gobernanza/paquete-bo': fileURLToPath(
+    new URL('./packages/paquete-bo/src/index.ts', import.meta.url),
+  ),
+};
+
 export default defineConfig({
+  resolve: { alias },
   test: {
     include: ['apps/*/src/**/*.test.ts', 'packages/*/src/**/*.test.ts'],
     // Las de integración exigen una base de datos: `pnpm pruebas:integracion`.
