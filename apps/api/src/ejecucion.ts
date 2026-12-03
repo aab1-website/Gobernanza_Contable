@@ -398,7 +398,18 @@ export async function aplicarYPersistir(
   evento: Evento,
 ): Promise<ResultadoEjecucion> {
   const r = aplicar(ctx.flujo, ctx.instancia, ctx.previas, evento, ctx.entorno);
-  if (!r.ok) throw traducirErrorMotor(r.error, r.mensaje);
+  if (!r.ok) {
+    // El motor usa `correccion_no_permitida` para quien no es el solicitante y para un dato que no se
+    // corrige. Lo primero es falta de permiso (403); lo segundo, una solicitud inválida (422).
+    if (
+      r.error === 'correccion_no_permitida' &&
+      evento.tipo === 'corregir' &&
+      evento.actor.usuarioId !== ctx.instancia.solicitanteId
+    ) {
+      throw new ErrorHttp(403, 'Sin permiso', r.mensaje);
+    }
+    throw traducirErrorMotor(r.error, r.mensaje);
+  }
   const accionIds: string[] = [];
   for (const nueva of r.acciones) {
     accionIds.push((await insertarAccion(cliente, empresaId, ctx, nueva)).id);

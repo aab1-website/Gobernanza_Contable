@@ -358,14 +358,14 @@ describe('Compras a pago de punta a punta', () => {
 
     // Una instancia bloqueada no admite pasos ni decisiones (409).
     expect((await ejecutarManual(inicio.id)).statusCode).toBe(409);
-    // Solo el solicitante corrige (422) y no se puede cambiar el importe.
+    // Solo el solicitante corrige (403) y no se puede cambiar el importe.
     const ajeno = await llamar(GINA, 'POST', `/v1/instancias/${inicio.id}/correcciones`, {
       cuerpo: {
         cambios: { medioPago: 'transferencia' },
         fundamento: 'Corrección por quien no solicitó.',
       },
     });
-    expect(ajeno.statusCode).toBe(422);
+    expect(ajeno.statusCode).toBe(403);
     const importe = await llamar(SOL, 'POST', `/v1/instancias/${inicio.id}/correcciones`, {
       cuerpo: { cambios: { importe: 100 }, fundamento: 'No se puede cambiar el importe.' },
     });
