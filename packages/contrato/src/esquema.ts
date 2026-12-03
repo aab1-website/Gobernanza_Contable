@@ -250,7 +250,7 @@ export interface paths {
         put?: never;
         /**
          * Aprueba o rechaza el paso de decisión actual, con fundamento
-         * @description Exige haber iniciado sesión con un segundo factor TOTP (reclamación `firebase.sign_in_second_factor` del token); si falta, 403 «Se requiere verificación en dos pasos».
+         * @description Exige haber iniciado sesión con un segundo factor TOTP (reclamación `firebase.sign_in_second_factor` del token); si falta, 403 «Se requiere verificación en dos pasos». La sesión no puede tener más de 12 horas (`auth_time`); si es más antigua, 403 «Vuelva a verificar en dos pasos». Si la matriz de autoridad cambió desde que la decisión quedó pendiente, la respuesta 201 puede dejar la instancia `bloqueada` (la acción devuelta es el bloqueo, no una aprobación); la persona la retoma con una corrección sin cambios.
          */
         post: operations["decidir"];
         delete?: never;
@@ -273,7 +273,7 @@ export interface paths {
         put?: never;
         /**
          * Corrige los datos declarados de una instancia bloqueada y la vuelve a evaluar
-         * @description Solo el solicitante, y solo con la instancia bloqueada. No se corrigen el importe ni la contraparte. Queda una acción «Corrección de datos» con los valores anteriores y los nuevos.
+         * @description Solo el solicitante (otra persona recibe 403) y solo con la instancia bloqueada. Solo se corrige el dato que usa la regla del paso bloqueado: `documentoNumero` (documento), `medioPago` (bancarización), `contraparteVerificada` (contraparte) y `dentroPresupuesto` (presupuesto); cualquier otro da 422. Con factura, `documentoNumero` no puede quedar vacío. `cambios` vacío reintenta sin corregir nada (sirve para los bloqueos de matriz, de modo o de rol). Queda una acción «Corrección de datos» con los valores anteriores y los nuevos.
          */
         post: operations["corregirInstancia"];
         delete?: never;
@@ -459,7 +459,7 @@ export interface components {
             conFactura: boolean;
             /**
              * Format: date
-             * @description Fecha de emisión del documento; rige los parámetros vigentes. Por defecto, hoy en La Paz.
+             * @description Fecha de emisión del documento, no posterior a hoy en La Paz (si lo es, 422). Rige los parámetros vigentes; los personalizables por la empresa usan además el más estricto entre esa fecha y hoy. Por defecto, hoy en La Paz.
              */
             fechaDocumento?: string;
             /** @enum {string} */
@@ -485,6 +485,21 @@ export interface components {
             /** Format: uuid */
             flujoId: string;
             version: number;
+            /** @description Lo que se aprueba, a la vista del aprobador. */
+            datos: {
+                descripcion: string;
+                contraparte: string;
+                /** @description Importe en Bs como texto con 2 decimales */
+                importe: string;
+                documentoNumero: string | null;
+                /** Format: date */
+                fechaDocumento: string;
+                /** @enum {string|null} */
+                medioPago: "transferencia" | "cheque" | "efectivo" | null;
+                conFactura: boolean;
+                /** @enum {string|null} */
+                tipoCompra: "bien" | "servicio" | null;
+            };
             /** @description Quién debe actuar ahora; `null` si la instancia no espera a nadie. */
             pendiente?: {
                 /** @enum {string} */
@@ -916,6 +931,7 @@ export interface operations {
                     "application/json": components["schemas"]["Instancia"];
                 };
             };
+            403: components["responses"]["SinPermiso"];
             404: components["responses"]["NoEncontrado"];
             422: components["responses"]["Invalido"];
         };
@@ -943,6 +959,7 @@ export interface operations {
                     "application/json": components["schemas"]["Instancia"];
                 };
             };
+            403: components["responses"]["SinPermiso"];
             404: components["responses"]["NoEncontrado"];
         };
     };
@@ -969,6 +986,7 @@ export interface operations {
                     "application/json": components["schemas"]["Accion"][];
                 };
             };
+            403: components["responses"]["SinPermiso"];
             404: components["responses"]["NoEncontrado"];
         };
     };

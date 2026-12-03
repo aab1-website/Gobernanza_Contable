@@ -264,6 +264,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Instancia' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '422': { $ref: '#/components/responses/Invalido' }
   /instancias/{instanciaId}:
@@ -281,6 +282,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Instancia' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
   /instancias/{instanciaId}/acciones:
     parameters:
@@ -299,6 +301,7 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Accion' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
     post:
       tags: [Ejecución]
@@ -342,6 +345,10 @@ paths:
       description: >
         Exige haber iniciado sesión con un segundo factor TOTP (reclamación
         `firebase.sign_in_second_factor` del token); si falta, 403 «Se requiere verificación en dos pasos».
+        La sesión no puede tener más de 12 horas (`auth_time`); si es más antigua, 403 «Vuelva a
+        verificar en dos pasos». Si la matriz de autoridad cambió desde que la decisión quedó
+        pendiente, la respuesta 201 puede dejar la instancia `bloqueada` (la acción devuelta es el
+        bloqueo, no una aprobación); la persona la retoma con una corrección sin cambios.
       parameters:
         - { $ref: '#/components/parameters/instanciaId' }
         - { $ref: '#/components/parameters/idempotencyKey' }
@@ -373,8 +380,12 @@ paths:
       operationId: corregirInstancia
       summary: Corrige los datos declarados de una instancia bloqueada y la vuelve a evaluar
       description: >
-        Solo el solicitante, y solo con la instancia bloqueada. No se corrigen el importe ni la
-        contraparte. Queda una acción «Corrección de datos» con los valores anteriores y los nuevos.
+        Solo el solicitante (otra persona recibe 403) y solo con la instancia bloqueada. Solo se
+        corrige el dato que usa la regla del paso bloqueado: `documentoNumero` (documento),
+        `medioPago` (bancarización), `contraparteVerificada` (contraparte) y `dentroPresupuesto`
+        (presupuesto); cualquier otro da 422. Con factura, `documentoNumero` no puede quedar vacío.
+        `cambios` vacío reintenta sin corregir nada (sirve para los bloqueos de matriz, de modo o de
+        rol). Queda una acción «Corrección de datos» con los valores anteriores y los nuevos.
       parameters:
         - { $ref: '#/components/parameters/instanciaId' }
         - { $ref: '#/components/parameters/idempotencyKey' }
@@ -389,7 +400,6 @@ paths:
                 cambios:
                   type: object
                   additionalProperties: false
-                  minProperties: 1
                   properties:
                     documentoNumero: { type: [string, 'null'], minLength: 1, maxLength: 100 }
                     medioPago: { type: [string, 'null'], enum: [transferencia, cheque, efectivo, null] }
@@ -665,16 +675,16 @@ components:
       required: [flujoId, descripcion, contraparte, importe]
       properties:
         flujoId: { type: string, format: uuid }
-        descripcion: { type: string }
-        contraparte: { type: string }
+        descripcion: { type: string, minLength: 1, maxLength: 500 }
+        contraparte: { type: string, minLength: 1, maxLength: 200 }
         importe: { type: number, exclusiveMinimum: 0, description: 'En Bs, con hasta 2 decimales' }
-        documentoNumero: { type: string }
+        documentoNumero: { type: string, minLength: 1, maxLength: 100 }
         medioPago: { type: string, enum: [transferencia, cheque, efectivo] }
         conFactura: { type: boolean, default: true }
         fechaDocumento:
           type: string
           format: date
-          description: Fecha de emisión del documento; rige los parámetros vigentes. Por defecto, hoy en La Paz.
+          description: Fecha de emisión del documento, no posterior a hoy en La Paz (si lo es, 422). Rige los parámetros vigentes; los personalizables por la empresa usan además el más estricto entre esa fecha y hoy. Por defecto, hoy en La Paz.
         tipoCompra: { type: string, enum: [bien, servicio] }
         contraparteVerificada:
           type: boolean
@@ -686,7 +696,7 @@ components:
           description: Declarado por el solicitante; falla cerrada.
     Instancia:
       type: object
-      required: [id, codigo, estado, pasoActual, flujoId, version]
+      required: [id, codigo, estado, pasoActual, flujoId, version, datos]
       properties:
         id: { type: string, format: uuid }
         codigo: { type: string }
@@ -694,6 +704,19 @@ components:
         pasoActual: { type: integer }
         flujoId: { type: string, format: uuid }
         version: { type: integer }
+        datos:
+          description: Lo que se aprueba, a la vista del aprobador.
+          type: object
+          required: [descripcion, contraparte, importe, documentoNumero, fechaDocumento, medioPago, conFactura, tipoCompra]
+          properties:
+            descripcion: { type: string }
+            contraparte: { type: string }
+            importe: { type: string, pattern: '^[0-9]+\.[0-9]{2}$', description: Importe en Bs como texto con 2 decimales }
+            documentoNumero: { type: [string, 'null'] }
+            fechaDocumento: { type: string, format: date }
+            medioPago: { type: [string, 'null'], enum: [transferencia, cheque, efectivo, null] }
+            conFactura: { type: boolean }
+            tipoCompra: { type: [string, 'null'], enum: [bien, servicio, null] }
         pendiente:
           description: Quién debe actuar ahora; `null` si la instancia no espera a nadie.
           type: [object, 'null']
