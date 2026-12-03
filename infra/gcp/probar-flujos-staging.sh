@@ -42,6 +42,8 @@
 #   su secreto), borra su cuenta, la desactiva en la base y la recrea.
 # Variables: GC_PROYECTO, GC_NUMERO, GC_VM, GC_ZONA, GC_REGION, GC_SERVICIO (api), GC_IMPERSONAR.
 set -euo pipefail
+[[ $- == *x* ]] && { echo "No se admite xtrace (expondría secretos)." >&2; exit 2; }
+unset BASH_XTRACEFD
 umask 077
 
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -63,13 +65,34 @@ ROLES_APROBADOR='["Gerente financiero"]'
 RUTA_EMPRESAS="/v1/empresas"                       # GET -> [{id, nit, razonSocial}]
 RUTA_FLUJOS="/v1/flujos"                           # GET -> [{id, nombre, …}]
 RUTA_INSTANCIAS="/v1/instancias"                   # POST -> 201 {id, codigo, estado, pasoActual, pendiente}
-RUTA_INSTANCIA="/v1/instancias/%s"                 # GET -> {estado, pendiente: null | {rolExigido, …}}
+RUTA_INSTANCIA="/v1/instancias/%s"                 # GET -> {estado, pasoActual, pendiente: null | {tipo, rolExigido, …}}
 RUTA_ACCIONES="/v1/instancias/%s/acciones"         # POST (paso manual) -> 201; GET -> [{secuencia, huellaPrevia, huella, …}]
 RUTA_DECISIONES="/v1/instancias/%s/decisiones"     # POST {aprobar, fundamento} -> 201
 CABECERA_IDEMPOTENCIA="Idempotency-Key"
 FLUJO_NOMBRE="Compras a pago"
 IMPORTE=18500                                      # Bs; con la matriz de prueba decide el «Gerente financiero»
 MAX_PASOS=25                                       # tope de vueltas del ciclo, contra un flujo que no avanza
+# Nombres de campo (expresiones de jq), estados y tipos. `.pendiente.tipo` (manual|decision) NO está
+# en el contrato actual de api/openapi.yaml: lo debe agregar el bloque 12 (POR VERIFICAR).
+J_EMPRESA_NIT='.nit'
+J_FLUJO_NOMBRE='.nombre'
+J_ID='.id // empty'
+J_CODIGO='.codigo // "?"'
+J_ESTADO='.estado'
+J_PASO_ACTUAL='.pasoActual'
+J_PENDIENTE_TIPO='.pendiente.tipo // empty'
+J_PENDIENTE_ROL='.pendiente.rolExigido // "?"'
+J_HUELLA='.huella'
+J_HUELLA_PREVIA='.huellaPrevia'
+ESTADO_COMPLETADA="completada"
+ESTADOS_FALLIDOS=" bloqueada rechazada "
+TIPO_MANUAL="manual"
+TIPO_DECISION="decision"
+# Texto del `detail` (ERE, sin distinguir mayúsculas) esperado en cada 403 (POR VERIFICAR con el
+# bloque 12): el solicitante no es el rol exigido o decide su propia operación; el aprobador sin TOTP
+# («Se requiere verificación en dos pasos», D2).
+RE_DETALLE_403_SOLICITANTE='rol|segregaci'
+RE_DETALLE_403_SIN_TOTP='dos pasos'
 
 cuerpo_instancia() { # FLUJO_ID
   jq -n --arg flujo "$1" --arg fecha "$(TZ=America/La_Paz date +%F)" --argjson importe "$IMPORTE" '{
@@ -101,13 +124,14 @@ TMP=""
 CLAVE_SOL="" CLAVE_APR="" ID_SOL="" ID_APR=""
 SECRETO_TOTP="" TOTP_PERIODO=30 TOTP_DIGITOS=6 TOTP_ALGORITMO=SHA1 ULTIMO_CTR="" CODIGO_TOTP=""
 ENROLADO=0 ID_ENROLAMIENTO=""
-RESP="" TOKEN_IAM="" TOKEN_SOL="" TOKEN_APR="" EMPRESA_ID=""
+RESP="" TOKEN_IAM="" TOKEN_SOL="" TOKEN_APR="" TOKEN_APR_SIN_TOTP="" EMPRESA_ID="" CLAVE_API=""
 
 limpieza() {
   local rc=$?
+  trap '' INT TERM HUP # la limpieza (retiro del TOTP) no se interrumpe
   trap - EXIT
   set +e
-  if [ "$ENROLADO" = 1 ]; then
+  if [ "$ENROLADO" != 0 ]; then # 1 = enrolado; 2 = posible (se llegó a `finalize` sin confirmación)
     echo; echo "== Retiro del TOTP del aprobador"
     if ( retirar_totp ); then
       echo "TOTP retirado."
@@ -117,16 +141,20 @@ limpieza() {
     fi
   fi
   [ -z "$TMP" ] || rm -rf "$TMP"
-  unset CLAVE_SOL CLAVE_APR SECRETO_TOTP TOKEN_IAM TOKEN_SOL TOKEN_APR RESP
+  unset CLAVE_SOL CLAVE_APR SECRETO_TOTP TOKEN_IAM TOKEN_SOL TOKEN_APR TOKEN_APR_SIN_TOTP RESP CLAVE_API TOKEN_ACCESO
   exit "$rc"
 }
 trap limpieza EXIT
+# Una señal termina el guion con el código habitual; así corre la limpieza de EXIT.
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 # ---- Identity Platform: llamadas de persona (clave de API, sin credenciales de administrador) ----
 # idp_post URL < cuerpo: la respuesta completa queda en $RESP (puede traer tokens: nunca se imprime).
 idp_post() {
   local salida
-  salida="$(curl --silent --show-error --max-time 30 --config "$TMP/idp.cfg" --request POST \
+  salida="$(curl --silent --show-error --max-time 30 --config <(printf 'header = "X-Goog-Api-Key: %s"\n' "$CLAVE_API") --request POST \
     --header 'Content-Type: application/json' --data-binary @- --write-out $'\n%{http_code}' "$1")" \
     || fallo "No se pudo contactar con Identity Toolkit."
   CODIGO="${salida##*$'\n'}"
@@ -216,6 +244,7 @@ enrolar_totp() {
   fi
   token="$(dato '.idToken')"
   [ -n "$token" ] || fallo "La respuesta del inicio de sesión no trae idToken."
+  TOKEN_APR_SIN_TOTP="$token" # token SIN segundo factor, para el caso negativo (decidir sin TOTP)
   idp_post "https://identitytoolkit.googleapis.com/v2/accounts/mfaEnrollment:start" \
     < <(TOKEN="$token" jq -n '{idToken: env.TOKEN, totpEnrollmentInfo: {}}')
   [ "$CODIGO" = 200 ] || fallo "mfaEnrollment:start devolvió $CODIGO: $(idp_error)"
@@ -226,6 +255,7 @@ enrolar_totp() {
   TOTP_ALGORITMO="$(dato '.totpSessionInfo.hashingAlgorithm')"; TOTP_ALGORITMO="${TOTP_ALGORITMO:-SHA1}"
   [ -n "$SECRETO_TOTP" ] && [ -n "$sesion" ] || fallo "La respuesta de mfaEnrollment:start no trae el secreto o la sesión."
   nuevo_codigo_totp
+  ENROLADO=2 # posible: si `finalize` llegara a Google y la respuesta se perdiera, la limpieza lo retira
   idp_post "https://identitytoolkit.googleapis.com/v2/accounts/mfaEnrollment:finalize" \
     < <(TOKEN="$token" SESION="$sesion" COD="$CODIGO_TOTP" \
       jq -n '{idToken: env.TOKEN, displayName: "Prueba de flujos", totpVerificationInfo: {sessionInfo: env.SESION, verificationCode: env.COD}}')
@@ -234,38 +264,58 @@ enrolar_totp() {
   echo "TOTP del aprobador enrolado (el secreto solo vive en memoria)."
 }
 
-# retirar_totp: inicia sesión con segundo factor y retira el enrolamiento (mfaEnrollment:withdraw).
-retirar_totp() {
-  sesion_aprobador || return 1
+# retiro_por_sesion: si el aprobador no tiene TOTP no hay nada que retirar; si lo tiene, inicia sesión
+# con segundo factor y lo retira (mfaEnrollment:withdraw). Se corre en un subshell: puede terminar con
+# `fallo`.
+retiro_por_sesion() {
+  primer_factor "$CORREO_APROBADOR" "$CLAVE_APR"
+  if [ -z "$(dato '.mfaPendingCredential')" ]; then
+    echo "El aprobador no tiene TOTP: nada que retirar."
+    return 0
+  fi
+  [ -n "$SECRETO_TOTP" ] || return 1
+  sesion_aprobador
   idp_post "https://identitytoolkit.googleapis.com/v2/accounts/mfaEnrollment:withdraw" \
     < <(TOKEN="$TOKEN_APR" ID="$ID_ENROLAMIENTO" jq -n '{idToken: env.TOKEN, mfaEnrollmentId: env.ID}')
   [ "$CODIGO" = 200 ] || { echo "mfaEnrollment:withdraw devolvió $CODIGO: $(idp_error)" >&2; return 1; }
-  ENROLADO=0
+}
+
+# retiro_por_administracion (respaldo): accounts:update con `mfa` sin inscripciones. El campo `mfa`
+# (MfaInfo, «sobrescribe la información multifactor previa») figura en la referencia REST de
+# projects.accounts:update; POR VERIFICAR que un arreglo vacío realmente borre las inscripciones.
+# Se comprueba el resultado: tras el cambio, el inicio de sesión ya no debe pedir segundo factor.
+retiro_por_administracion() {
+  [ -n "$ID_APR" ] || return 1
+  llamar "${API_ADMIN}/accounts:update" < <(jq -n --arg id "$ID_APR" '{localId: $id, mfa: {enrollments: []}}')
+  [ "$CODIGO" = 200 ] || { echo "accounts:update (mfa) devolvió $CODIGO: $(mensaje_error)" >&2; return 1; }
+  ( primer_factor "$CORREO_APROBADOR" "$CLAVE_APR" && [ -z "$(dato '.mfaPendingCredential')" ] )
+}
+
+# retirar_totp: se corre en un subshell desde la limpieza.
+retirar_totp() {
+  if ( retiro_por_sesion ); then return 0; fi
+  echo "El retiro con sesión falló; se intenta por la API de administración (por verificar)." >&2
+  retiro_por_administracion
 }
 
 # ---- API privada de Cloud Run ----
 # api METODO RUTA TOKEN_PERSONA [CLAVE_IDEMPOTENCIA]: el cuerpo (POST) llega por la entrada estándar.
 # El código HTTP queda en $CODIGO y la respuesta en $TMP/cuerpo.json (datos de negocio de prueba).
 api() {
-  local metodo="$1" ruta="$2" persona="$3" idem="${4:-}"
-  (
-    umask 077
-    {
-      printf 'header = "X-Serverless-Authorization: Bearer %s"\n' "$TOKEN_IAM"
-      printf 'header = "Authorization: Bearer %s"\n' "$persona"
-      [ -z "$EMPRESA_ID" ] || printf 'header = "X-Empresa-Id: %s"\n' "$EMPRESA_ID"
-      [ -z "$idem" ] || printf 'header = "%s: %s"\n' "$CABECERA_IDEMPOTENCIA" "$idem"
-    } > "$TMP/api.cfg"
-  )
+  local metodo="$1" ruta="$2" persona="$3" idem="${4:-}" extra=""
+  [ -z "$EMPRESA_ID" ] || extra+="header = \"X-Empresa-Id: $EMPRESA_ID\""$'\n'
+  [ -z "$idem" ] || extra+="header = \"$CABECERA_IDEMPOTENCIA: $idem\""$'\n'
+  # Las cabeceras (con los dos tokens) viajan por un descriptor, no por argv ni por un archivo.
   if [ "$metodo" = POST ]; then
-    CODIGO="$(curl --silent --show-error --max-time 60 --config "$TMP/api.cfg" --request POST \
-      --header 'Content-Type: application/json' --data-binary @- --output "$TMP/cuerpo.json" \
+    CODIGO="$(curl --silent --show-error --max-time 60 \
+      --config <(printf 'header = "X-Serverless-Authorization: Bearer %s"\nheader = "Authorization: Bearer %s"\n%s' "$TOKEN_IAM" "$persona" "$extra") \
+      --request POST --header 'Content-Type: application/json' --data-binary @- --output "$TMP/cuerpo.json" \
       --write-out '%{http_code}' "${URL%/}${ruta}")" || CODIGO=000
   else
-    CODIGO="$(curl --silent --show-error --max-time 60 --config "$TMP/api.cfg" --output "$TMP/cuerpo.json" \
-      --write-out '%{http_code}' "${URL%/}${ruta}" < /dev/null)" || CODIGO=000
+    CODIGO="$(curl --silent --show-error --max-time 60 \
+      --config <(printf 'header = "X-Serverless-Authorization: Bearer %s"\nheader = "Authorization: Bearer %s"\n%s' "$TOKEN_IAM" "$persona" "$extra") \
+      --output "$TMP/cuerpo.json" --write-out '%{http_code}' "${URL%/}${ruta}" < /dev/null)" || CODIGO=000
   fi
-  rm -f "$TMP/api.cfg"
 }
 ruta_de() { printf '%s' "${1//%s/$2}"; } # RUTA_X ID: reemplaza el %s del patrón por el id
 detalle() { jq -r '.detail // .title // .message // "sin detalle"' "$TMP/cuerpo.json" 2>/dev/null || echo "sin detalle"; }
@@ -278,19 +328,14 @@ CLAVE_API_RECURSO="$(gcloud services api-keys list --project="$GC_PROYECTO" \
   --filter='displayName=gc-identidad-web' --format='value(name)')"
 [ -n "$CLAVE_API_RECURSO" ] && [ "$(wc -l <<< "$CLAVE_API_RECURSO")" = 1 ] \
   || fallo "No existe una única clave de API gc-identidad-web (la crea Terraform)."
-VALOR_CLAVE_API="$(gcloud services api-keys get-key-string "$CLAVE_API_RECURSO" --project="$GC_PROYECTO" \
+CLAVE_API="$(gcloud services api-keys get-key-string "$CLAVE_API_RECURSO" --project="$GC_PROYECTO" \
   --format='value(keyString)')"
-[[ "$VALOR_CLAVE_API" =~ ^[A-Za-z0-9_-]{30,100}$ ]] || fallo "La clave de API leída no tiene un formato plausible."
+[[ "$CLAVE_API" =~ ^[A-Za-z0-9_-]{30,100}$ ]] || fallo "La clave de API leída no tiene un formato plausible."
 URL="$(gcloud run services describe "$GC_SERVICIO" --region "$GC_REGION" --project "$GC_PROYECTO" \
   --format='value(status.url)')"
 [[ "$URL" =~ ^https://[A-Za-z0-9.-]+$ ]] || fallo "No se pudo leer la URL del servicio $GC_SERVICIO."
 
 iniciar_credenciales
-(
-  umask 077
-  printf 'header = "X-Goog-Api-Key: %s"\n' "$VALOR_CLAVE_API" > "$TMP/idp.cfg"
-)
-unset VALOR_CLAVE_API
 if [ -n "${GC_IMPERSONAR:-}" ]; then
   [[ "$GC_IMPERSONAR" =~ ^[A-Za-z0-9.@-]+$ ]] || fallo "GC_IMPERSONAR con formato inválido."
   TOKEN_IAM="$(gcloud auth print-identity-token --impersonate-service-account "$GC_IMPERSONAR" --audiences "$URL")"
@@ -324,54 +369,62 @@ for intento in 1 2 3 4 5 6; do
   case "$CODIGO" in 429 | 5* | 000) echo "Intento $intento/6: $CODIGO; se reintenta"; sleep 10 ;; *) break ;; esac
 done
 [ "$CODIGO" = 200 ] || fallo "GET $RUTA_EMPRESAS devolvió $CODIGO: $(detalle)"
-EMPRESA_ID="$(jq -r --arg nit "$NIT_PRUEBA" '[.[] | select(.nit == $nit)][0].id // empty' "$TMP/cuerpo.json")"
+EMPRESA_ID="$(jq -r --arg nit "$NIT_PRUEBA" "[.[] | select(($J_EMPRESA_NIT) == \$nit)][0] | $J_ID" "$TMP/cuerpo.json")"
 [ -n "$EMPRESA_ID" ] || fallo "El solicitante no ve la empresa $NIT_PRUEBA (¿membresía?)."
 
 api GET "$RUTA_FLUJOS" "$TOKEN_SOL"
 [ "$CODIGO" = 200 ] || fallo "GET $RUTA_FLUJOS devolvió $CODIGO: $(detalle)"
-FLUJO_ID="$(jq -r --arg n "$FLUJO_NOMBRE" '[.[] | select(.nombre == $n)][0].id // empty' "$TMP/cuerpo.json")"
+FLUJO_ID="$(jq -r --arg n "$FLUJO_NOMBRE" "[.[] | select(($J_FLUJO_NOMBRE) == \$n)][0] | $J_ID" "$TMP/cuerpo.json")"
 [ -n "$FLUJO_ID" ] || fallo "No se encontró el flujo «$FLUJO_NOMBRE» en la empresa."
 
 api POST "$RUTA_INSTANCIAS" "$TOKEN_SOL" "$(uuid)" < <(cuerpo_instancia "$FLUJO_ID")
 [ "$CODIGO" = 201 ] || fallo "POST $RUTA_INSTANCIAS devolvió $CODIGO: $(detalle)"
-INSTANCIA_ID="$(jq -r '.id // empty' "$TMP/cuerpo.json")"
+INSTANCIA_ID="$(jq -r "$J_ID" "$TMP/cuerpo.json")"
 [ -n "$INSTANCIA_ID" ] || fallo "La respuesta no trae el id de la instancia."
-echo "Instancia $(jq -r '.codigo // "?"' "$TMP/cuerpo.json") iniciada."
+echo "Instancia $(jq -r "$J_CODIGO" "$TMP/cuerpo.json") iniciada."
 
-COMPROBO_SEGREGACION=0
+COMPROBO_NEGATIVOS=0
 ESTADO=""
+decidir_esperando_403() { # TOKEN ERE_DETALLE DESCRIPCION: la decisión debe dar 403 y un detail que cumpla el ERE
+  api POST "$(ruta_de "$RUTA_DECISIONES" "$INSTANCIA_ID")" "$1" "$(uuid)" < <(cuerpo_decision)
+  [ "$CODIGO" = 403 ] || fallo "$3: se esperaba 403 y hubo $CODIGO."
+  detalle | grep -Eiq "$2" || fallo "$3: el 403 no trae el detalle esperado («$2»): $(detalle)"
+  echo "OK    $3: 403"
+}
 for ((vuelta = 1; vuelta <= MAX_PASOS; vuelta++)); do
   api GET "$(ruta_de "$RUTA_INSTANCIA" "$INSTANCIA_ID")" "$TOKEN_SOL"
   [ "$CODIGO" = 200 ] || fallo "GET de la instancia devolvió $CODIGO: $(detalle)"
-  ESTADO="$(jq -r '.estado' "$TMP/cuerpo.json")"
-  case "$ESTADO" in
-    completada) break ;;
-    bloqueada | rechazada) fallo "La instancia terminó en estado «$ESTADO» (se esperaba completada)." ;;
+  ESTADO="$(jq -r "$J_ESTADO" "$TMP/cuerpo.json")"
+  [ "$ESTADO" != "$ESTADO_COMPLETADA" ] || break
+  case "$ESTADOS_FALLIDOS" in *" $ESTADO "*) fallo "La instancia terminó en estado «$ESTADO» (se esperaba $ESTADO_COMPLETADA)." ;; esac
+  PASO="$(jq -r "$J_PASO_ACTUAL" "$TMP/cuerpo.json")"
+  TIPO="$(jq -r "$J_PENDIENTE_TIPO" "$TMP/cuerpo.json")"
+  case "$TIPO" in
+    "$TIPO_DECISION")
+      echo "Paso $PASO: decisión pendiente (rol $(jq -r "$J_PENDIENTE_ROL" "$TMP/cuerpo.json"))."
+      if [ "$COMPROBO_NEGATIVOS" = 0 ]; then
+        # Controles negativos, solo con la primera decisión: ni el solicitante ni el aprobador sin
+        # segundo factor pueden decidir.
+        decidir_esperando_403 "$TOKEN_SOL" "$RE_DETALLE_403_SOLICITANTE" "el solicitante no puede decidir"
+        decidir_esperando_403 "$TOKEN_APR_SIN_TOTP" "$RE_DETALLE_403_SIN_TOTP" "el aprobador sin TOTP no puede decidir"
+        COMPROBO_NEGATIVOS=1
+      fi
+      sesion_aprobador # token con segundo factor vigente para esta decisión
+      api POST "$(ruta_de "$RUTA_DECISIONES" "$INSTANCIA_ID")" "$TOKEN_APR" "$(uuid)" < <(cuerpo_decision)
+      [ "$CODIGO" = 201 ] || fallo "La decisión del aprobador devolvió $CODIGO: $(detalle)" ;;
+    "$TIPO_MANUAL")
+      echo "Paso $PASO: manual, lo ejecuta el solicitante."
+      api POST "$(ruta_de "$RUTA_ACCIONES" "$INSTANCIA_ID")" "$TOKEN_SOL" "$(uuid)" < <(cuerpo_paso)
+      [ "$CODIGO" = 201 ] || fallo "El paso manual devolvió $CODIGO: $(detalle)" ;;
+    *) fallo "Tipo de paso pendiente desconocido o ausente («$TIPO») en el paso $PASO." ;;
   esac
-  if [ "$(jq -r '.pendiente != null' "$TMP/cuerpo.json")" = true ]; then
-    echo "Paso $(jq -r '.pasoActual' "$TMP/cuerpo.json"): decisión pendiente (rol $(jq -r '.pendiente.rolExigido // "?"' "$TMP/cuerpo.json"))."
-    if [ "$COMPROBO_SEGREGACION" = 0 ]; then
-      # Control: el solicitante no puede decidir su propia operación (403).
-      api POST "$(ruta_de "$RUTA_DECISIONES" "$INSTANCIA_ID")" "$TOKEN_SOL" "$(uuid)" < <(cuerpo_decision)
-      [ "$CODIGO" = 403 ] || fallo "El solicitante pudo decidir (se esperaba 403, hubo $CODIGO)."
-      echo "OK    el solicitante no puede decidir: 403"
-      COMPROBO_SEGREGACION=1
-    fi
-    sesion_aprobador # token con segundo factor vigente para esta decisión
-    api POST "$(ruta_de "$RUTA_DECISIONES" "$INSTANCIA_ID")" "$TOKEN_APR" "$(uuid)" < <(cuerpo_decision)
-    [ "$CODIGO" = 201 ] || fallo "La decisión del aprobador devolvió $CODIGO: $(detalle)"
-  else
-    echo "Paso $(jq -r '.pasoActual' "$TMP/cuerpo.json"): manual, lo ejecuta el solicitante."
-    api POST "$(ruta_de "$RUTA_ACCIONES" "$INSTANCIA_ID")" "$TOKEN_SOL" "$(uuid)" < <(cuerpo_paso)
-    [ "$CODIGO" = 201 ] || fallo "El paso manual devolvió $CODIGO: $(detalle)"
-  fi
 done
-[ "$ESTADO" = completada ] || fallo "La instancia no se completó en $MAX_PASOS vueltas (estado «$ESTADO»)."
+[ "$ESTADO" = "$ESTADO_COMPLETADA" ] || fallo "La instancia no se completó en $MAX_PASOS vueltas (estado «$ESTADO»)."
 
 api GET "$(ruta_de "$RUTA_ACCIONES" "$INSTANCIA_ID")" "$TOKEN_SOL"
 [ "$CODIGO" = 200 ] || fallo "GET de las acciones devolvió $CODIGO: $(detalle)"
 # La cadena de la bitácora: cada acción apunta a la huella de la anterior.
-jq -e 'length > 0 and ([range(1; length) as $i | select(.[$i].huellaPrevia != .[$i - 1].huella)] | length == 0)' \
+jq -e "length > 0 and ([range(1; length) as \$i | select((.[\$i] | $J_HUELLA_PREVIA) != (.[\$i - 1] | $J_HUELLA))] | length == 0)" \
   "$TMP/cuerpo.json" >/dev/null || fallo "La cadena de huellas de la bitácora no es continua."
 echo "OK    instancia completada con $(jq 'length' "$TMP/cuerpo.json") acciones encadenadas."
 
