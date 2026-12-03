@@ -44,6 +44,8 @@ export type ResultadoVerificacion =
        * `totp`, `phone`…); `null` o ausente si inició solo con el primer factor.
        */
       readonly segundoFactor?: string | null;
+      /** Momento del inicio de sesión (`auth_time`), en segundos desde la época. */
+      readonly authTime?: number | null;
     }
   | { readonly ok: false; readonly causa: string };
 
@@ -114,7 +116,12 @@ export function crearVerificador(opciones: OpcionesVerificador): VerificadorIden
         if (typeof sub !== 'string' || sub.length === 0 || sub.length > LARGO_MAXIMO_SUB) {
           return { ok: false, causa: 'sub_invalido' };
         }
-        return { ok: true, sub, segundoFactor: typeof factor === 'string' ? factor : null };
+        return {
+          ok: true,
+          sub,
+          segundoFactor: typeof factor === 'string' ? factor : null,
+          authTime,
+        };
       } catch (error) {
         // Solo el código del error de jose o el nombre de la excepción: nunca el token.
         const causa =
@@ -137,6 +144,8 @@ declare module 'fastify' {
     empresaSolicitada: string | null;
     /** Segundo factor del token (`totp`, `phone`…); `null` si no lo trae. Lo exigen las decisiones. */
     segundoFactor: string | null;
+    /** Momento del inicio de sesión del token (`auth_time`, segundos); `null` en las rutas públicas. */
+    authTime: number | null;
   }
   interface FastifyContextConfig {
     /** Rutas con `security: []` en api/openapi.yaml. Toda otra ruta exige token. */
@@ -159,6 +168,7 @@ export function registrarIdentidad(app: FastifyInstance, opciones: OpcionesIdent
   app.decorateRequest('usuarioId', null);
   app.decorateRequest('empresaSolicitada', null);
   app.decorateRequest('segundoFactor', null);
+  app.decorateRequest('authTime', null);
 
   app.addHook('onRequest', async (solicitud, respuesta) => {
     if (solicitud.routeOptions.config.publica === true) return;
@@ -196,5 +206,6 @@ export function registrarIdentidad(app: FastifyInstance, opciones: OpcionesIdent
     }
     solicitud.usuarioId = usuarioId;
     solicitud.segundoFactor = resultado.segundoFactor ?? null;
+    solicitud.authTime = resultado.authTime ?? null;
   });
 }

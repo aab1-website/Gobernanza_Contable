@@ -86,19 +86,62 @@ function escalar(valor: unknown): number | string | null {
   return typeof v === 'number' || typeof v === 'string' ? v : null;
 }
 
-/** Parámetros efectivos de Bolivia a una fecha (el más estricto entre el global y el propio). */
-export async function cargarParametros(cliente: Transaccion, fecha: string): Promise<ParametrosBo> {
-  const r = await cliente.query<{
-    clave: ClaveParametro;
-    valor: unknown;
-    verificado: boolean | null;
-  }>(
+interface FilaParametro {
+  clave: ClaveParametro;
+  valor: unknown;
+  verificado: boolean | null;
+}
+
+async function leerParametrosA(
+  cliente: Transaccion,
+  fecha: string,
+): Promise<Map<ClaveParametro, FilaParametro>> {
+  const r = await cliente.query<FilaParametro>(
     `SELECT c.clave, d.valor, d.verificado
        FROM unnest($1::text[]) AS c(clave)
       CROSS JOIN LATERAL parametro_vigente_detalle(c.clave, $2::date) d`,
     [CLAVES_PARAMETROS, fecha],
   );
-  const valores = new Map(r.rows.map((f) => [f.clave, f]));
+  return new Map(r.rows.map((f) => [f.clave, f]));
+}
+
+/**
+ * Parámetros efectivos de Bolivia. Las alícuotas legales y el régimen del IVA siguen a la fecha del
+ * documento (rige la norma vigente cuando se emitió). Los parámetros que la empresa puede
+ * personalizar (`personalizable`, como el umbral de bancarización) toman el más estricto, según su
+ * `sentido`, entre el valor vigente a la fecha del documento y el vigente hoy: así una fecha anterior
+ * no sirve para eludir un límite que la empresa endureció después.
+ */
+export async function cargarParametros(
+  cliente: Transaccion,
+  fecha: string,
+  hoy: string,
+): Promise<ParametrosBo> {
+  const valores = await leerParametrosA(cliente, fecha);
+  if (fecha !== hoy) {
+    const actuales = await leerParametrosA(cliente, hoy);
+    const defs = await cliente.query<{
+      clave: ClaveParametro;
+      sentido: 'menor_o_igual' | 'mayor_o_igual' | null;
+    }>(
+      'SELECT clave, sentido FROM parametro_def WHERE personalizable AND clave = ANY($1::text[])',
+      [CLAVES_PARAMETROS],
+    );
+    for (const { clave, sentido } of defs.rows) {
+      const deHoy = actuales.get(clave);
+      if (deHoy === undefined) continue;
+      const deFecha = valores.get(clave);
+      const a = escalar(deFecha?.valor);
+      const b = escalar(deHoy.valor);
+      if (typeof a !== 'number' || typeof b !== 'number') {
+        if (deFecha === undefined) valores.set(clave, deHoy);
+        continue;
+      }
+      const hoyGana =
+        sentido === 'menor_o_igual' ? b < a : sentido === 'mayor_o_igual' ? b > a : false;
+      if (hoyGana) valores.set(clave, deHoy);
+    }
+  }
   const numero = (clave: ClaveParametro): number => {
     const v = escalar(valores.get(clave)?.valor);
     if (typeof v !== 'number') {
@@ -222,7 +265,7 @@ export async function cargarContexto(
     solicitanteId: fila.solicitanteId,
     datos: fila.datos,
   };
-  const parametros = await cargarParametros(cliente, fila.datos.fechaDocumento);
+  const parametros = await cargarParametros(cliente, fila.datos.fechaDocumento, opciones.hoy);
   const entorno: Entorno = {
     matriz: await cargarMatriz(cliente, opciones.hoy),
     // Sin agente de IA hasta la fase 6: los topes en 0 impiden que algo se decida solo.
@@ -438,6 +481,7 @@ export function vistaInstancia(
   instancia: Instancia,
   pendiente: Pendiente | null,
 ): Record<string, unknown> {
+  const d = instancia.datos;
   return {
     id: ctx.instanciaId,
     codigo: ctx.codigo,
@@ -445,6 +489,17 @@ export function vistaInstancia(
     pasoActual: instancia.pasoActual,
     flujoId: ctx.flujoId,
     version: ctx.version,
+    // Lo que se aprueba, a la vista del aprobador. El importe va en Bs como texto.
+    datos: {
+      descripcion: d.descripcion,
+      contraparte: d.contraparte,
+      importe: centavosABsTexto(d.importe),
+      documentoNumero: d.documentoNumero,
+      fechaDocumento: d.fechaDocumento,
+      medioPago: d.medioPago,
+      conFactura: d.conFactura,
+      tipoCompra: d.tipoCompra,
+    },
     pendiente,
   };
 }

@@ -24,14 +24,14 @@ const INSTANCIA = '44444444-4444-4444-4444-444444444444';
 const emisor = await crearEmisorPrueba();
 const verificador = crearVerificador({ proyecto: PROYECTO_PRUEBA, jwks: emisor.jwks });
 
-async function cabeceras(segundoFactor?: string) {
+async function cabeceras(segundoFactor?: string, authTime?: number) {
   const firebase = {
     identities: {},
     sign_in_provider: 'password',
     ...(segundoFactor === undefined ? {} : { sign_in_second_factor: segundoFactor }),
   };
   return {
-    authorization: `Bearer ${await emisor.firmar({ firebase })}`,
+    authorization: `Bearer ${await emisor.firmar({ firebase, ...(authTime === undefined ? {} : { authTime }) })}`,
     'x-empresa-id': EMPRESA,
   };
 }
@@ -88,6 +88,46 @@ describe('instancias (base simulada)', () => {
     expect(r.statusCode).toBe(403);
   });
 
+  it('decidir con una sesión de más de 12 horas responde 403 «Vuelva a verificar»', async () => {
+    const consultas: string[] = [];
+    app = crear(consultas);
+    const r = await app.inject({
+      method: 'POST',
+      url: `/v1/instancias/${INSTANCIA}/decisiones`,
+      headers: await cabeceras('totp', -13 * 3600),
+      payload: decision,
+    });
+    expect(r.statusCode).toBe(403);
+    expect(r.json<{ detail: string }>().detail).toBe('Vuelva a verificar en dos pasos');
+    expect(consultas).toHaveLength(0);
+    // Con 11 horas todavía se acepta (llega a la base y la instancia no existe).
+    const reciente = await app.inject({
+      method: 'POST',
+      url: `/v1/instancias/${INSTANCIA}/decisiones`,
+      headers: await cabeceras('totp', -11 * 3600),
+      payload: decision,
+    });
+    expect(reciente.statusCode).toBe(404);
+  });
+
+  it('una fecha de documento posterior a hoy responde 422', async () => {
+    app = crear([]);
+    const r = await app.inject({
+      method: 'POST',
+      url: '/v1/instancias',
+      headers: await cabeceras(),
+      payload: {
+        flujoId: '55555555-5555-5555-5555-555555555555',
+        descripcion: 'Compra',
+        contraparte: 'Proveedor',
+        importe: 100,
+        fechaDocumento: '2999-01-01',
+      },
+    });
+    expect(r.statusCode).toBe(422);
+    expect(r.json<{ errores: string[] }>().errores[0]).toContain('fechaDocumento');
+  });
+
   it('con TOTP, una instancia que no existe responde 404', async () => {
     app = crear([]);
     const r = await app.inject({
@@ -111,10 +151,10 @@ describe('instancias (base simulada)', () => {
     expect(r.json<{ errores: string[] }>().errores.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('una corrección que intenta cambiar el importe o sin cambios responde 422', async () => {
+  it('una corrección que intenta cambiar el importe responde 422', async () => {
     app = crear([]);
     const encabezados = await cabeceras();
-    for (const cambios of [{ importe: 1 }, {}]) {
+    for (const cambios of [{ importe: 1 }, { contraparte: 'Otra' }]) {
       const r = await app.inject({
         method: 'POST',
         url: `/v1/instancias/${INSTANCIA}/correcciones`,

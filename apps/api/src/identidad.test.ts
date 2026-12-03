@@ -18,6 +18,7 @@ describe('verificador de tokens de ID', () => {
       ok: true,
       sub: 'persona-1',
       segundoFactor: null,
+      authTime: expect.any(Number),
     });
   });
 
@@ -28,6 +29,9 @@ describe('verificador de tokens de ID', () => {
     });
     expect(await verificador.verificar(con)).toMatchObject({ ok: true, segundoFactor: 'totp' });
     const sin = await emisor.firmar();
+    const r = await verificador.verificar(sin);
+    expect(r).toMatchObject({ ok: true });
+    expect(r.ok && typeof r.authTime === 'number').toBe(true);
     expect(await verificador.verificar(sin)).toMatchObject({ ok: true, segundoFactor: null });
     // Un valor que no es texto no cuenta como segundo factor.
     const raro = await emisor.firmar({

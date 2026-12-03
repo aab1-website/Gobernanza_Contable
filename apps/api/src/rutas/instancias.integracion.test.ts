@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { construirApp } from '../app.js';
 import { crearBaseDatos } from '../base-datos.js';
 import { cargarConfiguracion } from '../config.js';
+import { fechaHoyLaPaz } from '../fecha.js';
 import { crearVerificador } from '../identidad.js';
 import { PROYECTO_PRUEBA, crearEmisorPrueba } from '../prueba/ayuda-identidad.js';
 
@@ -113,6 +114,7 @@ function cuerpoCompra(extra: Record<string, unknown> = {}): Record<string, unkno
 
 interface VistaInstancia {
   id: string;
+  datos: Record<string, unknown>;
   codigo: string;
   estado: string;
   pasoActual: number;
@@ -339,6 +341,33 @@ describe('Compras a pago de punta a punta', () => {
         (await c.query<{ integra: boolean }>('SELECT integra FROM verificar_cadena()')).rows[0],
     );
     expect(cadena?.integra).toBe(true);
+
+    // La instantánea de lo solicitado y los datos de cada decisión quedan en la bitácora encadenada.
+    const datosAcciones = await base.enTransaccionDeEmpresa(
+      EMPRESA_4,
+      SOL_ID,
+      async (c) =>
+        (
+          await c.query<{ resultado: string; datos: Record<string, unknown> }>(
+            'SELECT resultado, datos FROM accion WHERE instancia_id = $1 ORDER BY secuencia',
+            [inicio.id],
+          )
+        ).rows,
+    );
+    expect(datosAcciones[0]?.datos).toMatchObject({
+      instantanea: {
+        importe: 1850000,
+        contraparte: 'Proveedor de prueba S.R.L.',
+        medioPago: 'transferencia',
+      },
+    });
+    for (const d of datosAcciones.filter((a) => a.resultado === 'Aprobado')) {
+      expect(d.datos).toMatchObject({
+        importe: 1850000,
+        contraparte: 'Proveedor de prueba S.R.L.',
+        fechaDocumento: fechaHoyLaPaz(),
+      });
+    }
 
     // Una instancia completada no admite más eventos.
     expect((await ejecutarManual(inicio.id)).statusCode).toBe(409);
@@ -567,5 +596,74 @@ describe('ambiente de producción: parámetros sin validación profesional', () 
     expect(ultima?.fundamento).toBe(
       'El parámetro umbral_bancarizacion no tiene validación profesional; no se usa en producción.',
     );
+  });
+});
+
+describe('correcciones que no pueden eludir un control', () => {
+  it('documento registrado y bancarización bloqueada: borrar el documento da 422 y no cambia', async () => {
+    const inicio = await iniciar({ importe: 61200, medioPago: 'efectivo' });
+    expect((await avanzarHasta(inicio.id)).estado).toBe('bloqueada');
+    for (const cambios of [{ documentoNumero: null }, { documentoNumero: 'OTRO-1' }]) {
+      const r = await llamar(SOL, 'POST', `/v1/instancias/${inicio.id}/correcciones`, {
+        cuerpo: { cambios, fundamento: 'Intento de eludir el control del documento.' },
+      });
+      expect(r.statusCode, r.body).toBe(422);
+    }
+    expect((await ver(inicio.id)).datos.documentoNumero).toBe('F-0001');
+    expect((await acciones(inicio.id)).some((a) => a.resultado === 'Datos corregidos')).toBe(false);
+  });
+
+  it('cambios vacíos reintentan: la instancia sigue bloqueada y queda la constancia', async () => {
+    const inicio = await iniciar({ importe: 61200, medioPago: 'efectivo' });
+    await avanzarHasta(inicio.id);
+    const r = await llamar(SOL, 'POST', `/v1/instancias/${inicio.id}/correcciones`, {
+      cuerpo: { cambios: {}, fundamento: 'Se reintenta la validación.' },
+    });
+    expect(r.statusCode, r.body).toBe(201);
+    expect((await ver(inicio.id)).estado).toBe('bloqueada');
+  });
+});
+
+describe('fechaDocumento', () => {
+  it('una fecha posterior a hoy da 422', async () => {
+    const r = await llamar(SOL, 'POST', '/v1/instancias', {
+      cuerpo: cuerpoCompra({ fechaDocumento: '2999-01-01' }),
+    });
+    expect(r.statusCode).toBe(422);
+  });
+
+  it('el umbral más estricto que la empresa fija hoy rige aunque la fecha del documento sea anterior', async () => {
+    const hoy = fechaHoyLaPaz();
+    // Sin umbral propio, 30.000 Bs en efectivo pasa la bancarización (el global es 50.000).
+    const libre = await iniciar({
+      importe: 30000,
+      medioPago: 'efectivo',
+      fechaDocumento: '2025-01-01',
+    });
+    expect((await avanzarHasta(libre.id)).estado).toBe('completada');
+
+    await base.enTransaccionDeEmpresa(EMPRESA_4, SOL_ID, async (c) => {
+      await c.query(
+        `INSERT INTO parametro_empresa (empresa_id, clave, valor, vigente_desde, definido_por)
+         VALUES ($1, 'umbral_bancarizacion', '{"v":20000}'::jsonb, $2::date, $3)`,
+        [EMPRESA_4, hoy, SOL_ID],
+      );
+    });
+    try {
+      const estricta = await iniciar({
+        importe: 30000,
+        medioPago: 'efectivo',
+        fechaDocumento: '2025-01-01',
+      });
+      expect((await avanzarHasta(estricta.id)).estado).toBe('bloqueada');
+      expect((await acciones(estricta.id)).pop()?.fundamento).toContain('efectivo');
+    } finally {
+      await base.enTransaccionDeEmpresa(EMPRESA_4, SOL_ID, async (c) => {
+        await c.query(
+          "DELETE FROM parametro_empresa WHERE empresa_id = $1 AND clave = 'umbral_bancarizacion'",
+          [EMPRESA_4],
+        );
+      });
+    }
   });
 });

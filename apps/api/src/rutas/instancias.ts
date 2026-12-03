@@ -75,14 +75,12 @@ const esquemaDecision = z.object({
 });
 
 const esquemaCorreccion = z.object({
-  cambios: z
-    .strictObject({
-      documentoNumero: texto(100).nullable().optional(),
-      medioPago: z.enum(['transferencia', 'cheque', 'efectivo']).nullable().optional(),
-      contraparteVerificada: z.boolean().optional(),
-      dentroPresupuesto: z.boolean().optional(),
-    })
-    .refine((c) => Object.keys(c).length > 0, { message: 'indique al menos un dato a corregir' }),
+  cambios: z.strictObject({
+    documentoNumero: texto(100).nullable().optional(),
+    medioPago: z.enum(['transferencia', 'cheque', 'efectivo']).nullable().optional(),
+    contraparteVerificada: z.boolean().optional(),
+    dentroPresupuesto: z.boolean().optional(),
+  }),
   fundamento: z.string().min(10).max(4000),
 });
 
@@ -93,6 +91,8 @@ function idDeInstancia(solicitud: FastifyRequest): string {
 }
 
 export const MENSAJE_SIN_SEGUNDO_FACTOR = 'Se requiere verificación en dos pasos';
+export const MENSAJE_SEGUNDO_FACTOR_ANTIGUO = 'Vuelva a verificar en dos pasos';
+const MAXIMO_EDAD_SESION_SEGUNDOS = 12 * 3600;
 
 export function registrarRutasInstancias(
   v1: FastifyInstance,
@@ -158,6 +158,12 @@ export function registrarRutasInstancias(
     const hoy = fechaHoyLaPaz();
     const cuerpo = await baseDatos.enTransaccionDeEmpresa(empresaId, usuarioId, async (cliente) => {
       const entrada = validar(esquemaInstancia, solicitud.body);
+      // La fecha del documento rige los parámetros: una fecha futura no es válida.
+      if (entrada.fechaDocumento !== undefined && entrada.fechaDocumento > hoy) {
+        throw new ErrorHttp(422, 'Solicitud no válida', 'La solicitud no cumple el esquema.', [
+          'fechaDocumento: no puede ser posterior a hoy',
+        ]);
+      }
       const idem: Idempotencia | null = leerIdempotencia(solicitud, 'iniciarInstancia', entrada);
       if (idem !== null) {
         const previa = await buscarClave(cliente, idem);
@@ -278,6 +284,13 @@ export function registrarRutasInstancias(
       // tocar la base: sin él, ni siquiera se evalúa la decisión.
       if (solicitud.segundoFactor !== 'totp') {
         throw new ErrorHttp(403, 'Sin permiso', MENSAJE_SIN_SEGUNDO_FACTOR);
+      }
+      // El segundo factor debe ser reciente: la sesión no puede tener más de 12 horas (`auth_time`).
+      if (
+        solicitud.authTime === null ||
+        Date.now() / 1000 - solicitud.authTime > MAXIMO_EDAD_SESION_SEGUNDOS
+      ) {
+        throw new ErrorHttp(403, 'Sin permiso', MENSAJE_SEGUNDO_FACTOR_ANTIGUO);
       }
       const cuerpo = await escribirAccion(solicitud, 'decidir', esquemaDecision, (e, actor) => ({
         tipo: 'decidir',
