@@ -184,7 +184,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Inicia una instancia de la versión vigente de un flujo */
+        /**
+         * Inicia una instancia de la versión vigente de un flujo
+         * @description Quien inicia es el solicitante: la persona autenticada, nunca un dato del cuerpo. Los datos que las reglas toman como declarados (`contraparteVerificada`, `dentroPresupuesto`) valen `false` si no se indican.
+         */
         post: operations["iniciarInstancia"];
         delete?: never;
         options?: never;
@@ -245,8 +248,34 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Aprueba o rechaza el paso de decisión actual, con fundamento */
+        /**
+         * Aprueba o rechaza el paso de decisión actual, con fundamento
+         * @description Exige haber iniciado sesión con un segundo factor TOTP (reclamación `firebase.sign_in_second_factor` del token); si falta, 403 «Se requiere verificación en dos pasos». La sesión no puede tener más de 12 horas (`auth_time`); si es más antigua, 403 «Vuelva a verificar en dos pasos». Si la matriz de autoridad cambió desde que la decisión quedó pendiente, la respuesta 201 puede dejar la instancia `bloqueada` (la acción devuelta es el bloqueo, no una aprobación); la persona la retoma con una corrección sin cambios.
+         */
         post: operations["decidir"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instancias/{instanciaId}/correcciones": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Corrige los datos declarados de una instancia bloqueada y la vuelve a evaluar
+         * @description Solo el solicitante (otra persona recibe 403) y solo con la instancia bloqueada. Solo se corrige el dato que usa la regla del paso bloqueado: `documentoNumero` (documento), `medioPago` (bancarización), `contraparteVerificada` (contraparte) y `dentroPresupuesto` (presupuesto); cualquier otro da 422. Con factura, `documentoNumero` no puede quedar vacío. `cambios` vacío reintenta sin corregir nada (sirve para los bloqueos de matriz, de modo o de rol). Queda una acción «Corrección de datos» con los valores anteriores y los nuevos.
+         */
+        post: operations["corregirInstancia"];
         delete?: never;
         options?: never;
         head?: never;
@@ -421,11 +450,30 @@ export interface components {
             flujoId: string;
             descripcion: string;
             contraparte: string;
+            /** @description En Bs, con hasta 2 decimales */
             importe: number;
             documentoNumero?: string;
             /** @enum {string} */
             medioPago?: "transferencia" | "cheque" | "efectivo";
-            conFactura?: boolean;
+            /** @default true */
+            conFactura: boolean;
+            /**
+             * Format: date
+             * @description Fecha de emisión del documento, no posterior a hoy en La Paz (si lo es, 422). Rige los parámetros vigentes; los personalizables por la empresa usan además el más estricto entre esa fecha y hoy. Por defecto, hoy en La Paz.
+             */
+            fechaDocumento?: string;
+            /** @enum {string} */
+            tipoCompra?: "bien" | "servicio";
+            /**
+             * @description Declarado por el solicitante; falla cerrada.
+             * @default false
+             */
+            contraparteVerificada: boolean;
+            /**
+             * @description Declarado por el solicitante; falla cerrada.
+             * @default false
+             */
+            dentroPresupuesto: boolean;
         };
         Instancia: {
             /** Format: uuid */
@@ -434,10 +482,44 @@ export interface components {
             /** @enum {string} */
             estado: "en_curso" | "bloqueada" | "rechazada" | "completada";
             pasoActual: number;
+            /** Format: uuid */
+            flujoId: string;
+            version: number;
+            /** @description Lo que se aprueba, a la vista del aprobador. */
+            datos: {
+                descripcion: string;
+                contraparte: string;
+                /** @description Importe en Bs como texto con 2 decimales */
+                importe: string;
+                documentoNumero: string | null;
+                /** Format: date */
+                fechaDocumento: string;
+                /** @enum {string|null} */
+                medioPago: "transferencia" | "cheque" | "efectivo" | null;
+                conFactura: boolean;
+                /** @enum {string|null} */
+                tipoCompra: "bien" | "servicio" | null;
+            };
+            /** @description Quién debe actuar ahora; `null` si la instancia no espera a nadie. */
             pendiente?: {
-                rolExigido?: string;
-                recomendacionAgente?: string;
+                /** @enum {string} */
+                tipo: "manual" | "decision";
+                pasoOrden: number;
+                rolExigido: string | null;
+                /** @enum {string} */
+                origen: "rol" | "matriz" | "agente";
+                recomendacionAgente: string | null;
+                bloqueo: {
+                    /** @enum {string} */
+                    motivo: "sin_regla" | "matriz_ambigua" | "sin_modo" | "sin_rol";
+                    mensaje: string;
+                } | null;
             } | null;
+        };
+        Evidencia: {
+            tipo: string;
+            nombre: string;
+            sha256: string;
         };
         Accion: {
             secuencia: number;
@@ -453,6 +535,7 @@ export interface components {
             creadoEn: string;
             huellaPrevia: string;
             huella: string;
+            evidencias: components["schemas"]["Evidencia"][];
         };
         Linea: {
             linea: number;
@@ -827,6 +910,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Clave opcional de 16 a 128 caracteres (letras, números, guion y guion bajo) para repetir una creación sin duplicarla. Con la misma clave y la misma solicitud se devuelve el mismo recurso leído de nuevo; con la misma clave y otra solicitud, 422. Vale por persona y empresa. */
+                "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
             };
             path?: never;
             cookie?: never;
@@ -846,6 +931,8 @@ export interface operations {
                     "application/json": components["schemas"]["Instancia"];
                 };
             };
+            403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
             422: components["responses"]["Invalido"];
         };
     };
@@ -872,6 +959,7 @@ export interface operations {
                     "application/json": components["schemas"]["Instancia"];
                 };
             };
+            403: components["responses"]["SinPermiso"];
             404: components["responses"]["NoEncontrado"];
         };
     };
@@ -898,6 +986,8 @@ export interface operations {
                     "application/json": components["schemas"]["Accion"][];
                 };
             };
+            403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
         };
     };
     ejecutarPasoManual: {
@@ -906,6 +996,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Clave opcional de 16 a 128 caracteres (letras, números, guion y guion bajo) para repetir una creación sin duplicarla. Con la misma clave y la misma solicitud se devuelve el mismo recurso leído de nuevo; con la misma clave y otra solicitud, 422. Vale por persona y empresa. */
+                "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
             };
             path: {
                 instanciaId: components["parameters"]["instanciaId"];
@@ -916,7 +1008,8 @@ export interface operations {
             content: {
                 "application/json": {
                     nota?: string;
-                    evidenciaIds?: string[];
+                    /** @description Metadatos de la evidencia (tipo, nombre y SHA-256 del archivo); entran en la acción encadenada. La carga del archivo llega en la fase 5. */
+                    evidencias?: components["schemas"]["Evidencia"][];
                 };
             };
         };
@@ -931,7 +1024,9 @@ export interface operations {
                 };
             };
             403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
             409: components["responses"]["Conflicto"];
+            422: components["responses"]["Invalido"];
         };
     };
     decidir: {
@@ -940,6 +1035,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Clave opcional de 16 a 128 caracteres (letras, números, guion y guion bajo) para repetir una creación sin duplicarla. Con la misma clave y la misma solicitud se devuelve el mismo recurso leído de nuevo; con la misma clave y otra solicitud, 422. Vale por persona y empresa. */
+                "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
             };
             path: {
                 instanciaId: components["parameters"]["instanciaId"];
@@ -965,7 +1062,53 @@ export interface operations {
                 };
             };
             403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
             409: components["responses"]["Conflicto"];
+            422: components["responses"]["Invalido"];
+        };
+    };
+    corregirInstancia: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Clave opcional de 16 a 128 caracteres (letras, números, guion y guion bajo) para repetir una creación sin duplicarla. Con la misma clave y la misma solicitud se devuelve el mismo recurso leído de nuevo; con la misma clave y otra solicitud, 422. Vale por persona y empresa. */
+                "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+            };
+            path: {
+                instanciaId: components["parameters"]["instanciaId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    cambios: {
+                        documentoNumero?: string | null;
+                        /** @enum {string|null} */
+                        medioPago?: "transferencia" | "cheque" | "efectivo" | null;
+                        contraparteVerificada?: boolean;
+                        dentroPresupuesto?: boolean;
+                    };
+                    fundamento: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Corrección registrada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Accion"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
+            409: components["responses"]["Conflicto"];
+            422: components["responses"]["Invalido"];
         };
     };
     listarRegistros: {

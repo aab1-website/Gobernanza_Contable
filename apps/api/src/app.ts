@@ -4,6 +4,7 @@ import type { Configuracion } from './config.js';
 import { ErrorHttp, traducirErrorBd } from './errores-bd.js';
 import { registrarIdentidad, type VerificadorIdentidad } from './identidad.js';
 import { registrarRutasDiseno } from './rutas/diseno.js';
+import { registrarRutasInstancias } from './rutas/instancias.js';
 import { registrarRutasParametros } from './rutas/parametros.js';
 
 // API REST en Fastify para Cloud Run (fase 1, bloques 5 y 6). Infraestructura pública (la raíz, la
@@ -237,6 +238,7 @@ export function construirApp(dependencias: DependenciasApp): FastifyInstance {
       );
       registrarRutasDiseno(v1, { baseDatos });
       registrarRutasParametros(v1, { baseDatos });
+      registrarRutasInstancias(v1, { baseDatos, config });
     },
     { prefix: '/v1' },
   );

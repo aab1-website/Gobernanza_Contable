@@ -128,7 +128,7 @@ function aPasoDef(p: PasoEntrada, orden: number): PasoDef {
   };
 }
 
-interface FilaPaso {
+export interface FilaPaso {
   orden: number;
   nombre: string;
   tipo: PasoDef['tipo'];
@@ -142,7 +142,7 @@ interface FilaPaso {
   configuracion: Record<string, unknown>;
 }
 
-function filaAPasoDef(f: FilaPaso): PasoDef {
+export function filaAPasoDef(f: FilaPaso): PasoDef {
   const { autonomia, concepto, debe, haber, pago } = f.configuracion as {
     autonomia?: PasoDef['autonomia'];
     concepto?: string;

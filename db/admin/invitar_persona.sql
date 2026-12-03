@@ -80,22 +80,23 @@ ON CONFLICT (empresa_id, usuario_id) DO UPDATE
 
 -- Un rol vigente es el que no tiene `hasta` o lo tiene en el futuro. Si ese mismo día se revocó y
 -- se vuelve a dar, se reabre la fila (la clave primaria incluye `desde`).
-INSERT INTO usuario_rol (empresa_id, usuario_id, rol_id)
-SELECT e.id, u.id, r.id
+-- Las fechas son las de La Paz, no `current_date` de la base (UTC).
+INSERT INTO usuario_rol (empresa_id, usuario_id, rol_id, desde)
+SELECT e.id, u.id, r.id, (now() AT TIME ZONE 'America/La_Paz')::date
   FROM _roles t
   JOIN empresa e ON e.nit = :'nit'
   JOIN usuario u ON u.sub_idp = :'sub'
   JOIN rol r ON r.empresa_id = e.id AND r.nombre = t.nombre
  WHERE NOT EXISTS (SELECT 1 FROM usuario_rol x
                     WHERE x.usuario_id = u.id AND x.rol_id = r.id
-                      AND (x.hasta IS NULL OR x.hasta > current_date))
+                      AND (x.hasta IS NULL OR x.hasta > (now() AT TIME ZONE 'America/La_Paz')::date))
 ON CONFLICT (usuario_id, rol_id, desde) DO UPDATE SET hasta = NULL;
 COMMIT;
 
 SELECT m.activa AS membresia_activa,
        (SELECT count(*) FROM usuario_rol x
          WHERE x.usuario_id = u.id AND x.empresa_id = e.id
-           AND (x.hasta IS NULL OR x.hasta > current_date)) AS roles_vigentes
+           AND (x.hasta IS NULL OR x.hasta > (now() AT TIME ZONE 'America/La_Paz')::date)) AS roles_vigentes
   FROM empresa e
   JOIN usuario u ON u.sub_idp = :'sub'
   JOIN membresia m ON m.empresa_id = e.id AND m.usuario_id = u.id

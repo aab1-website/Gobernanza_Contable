@@ -36,7 +36,18 @@ function denegar(respuesta: FastifyReply): FastifyReply {
 }
 
 export type ResultadoVerificacion =
-  { readonly ok: true; readonly sub: string } | { readonly ok: false; readonly causa: string };
+  | {
+      readonly ok: true;
+      readonly sub: string;
+      /**
+       * Segundo factor con el que inició sesión (reclamación `firebase.sign_in_second_factor`:
+       * `totp`, `phone`…); `null` o ausente si inició solo con el primer factor.
+       */
+      readonly segundoFactor?: string | null;
+      /** Momento del inicio de sesión (`auth_time`), en segundos desde la época. */
+      readonly authTime?: number | null;
+    }
+  | { readonly ok: false; readonly causa: string };
 
 export interface VerificadorIdentidad {
   /** Nunca lanza: toda falla se devuelve como `{ ok: false, causa }` (la causa va al registro, no al cliente). */
@@ -80,7 +91,11 @@ export function crearVerificador(opciones: OpcionesVerificador): VerificadorIden
         if (typeof firebase !== 'object' || firebase === null || Array.isArray(firebase)) {
           return { ok: false, causa: 'firebase_ausente' };
         }
-        const { sign_in_provider: proveedor, tenant } = firebase as Record<string, unknown>;
+        const {
+          sign_in_provider: proveedor,
+          tenant,
+          sign_in_second_factor: factor,
+        } = firebase as Record<string, unknown>;
         // La plataforma no usa multi-inquilino de Identity Platform: un token con `tenant` es de otro
         // espacio de identidades y no se acepta.
         if (tenant !== undefined) return { ok: false, causa: 'tenant_no_admitido' };
@@ -101,7 +116,12 @@ export function crearVerificador(opciones: OpcionesVerificador): VerificadorIden
         if (typeof sub !== 'string' || sub.length === 0 || sub.length > LARGO_MAXIMO_SUB) {
           return { ok: false, causa: 'sub_invalido' };
         }
-        return { ok: true, sub };
+        return {
+          ok: true,
+          sub,
+          segundoFactor: typeof factor === 'string' ? factor : null,
+          authTime,
+        };
       } catch (error) {
         // Solo el código del error de jose o el nombre de la excepción: nunca el token.
         const causa =
@@ -122,6 +142,10 @@ declare module 'fastify' {
     usuarioId: string | null;
     /** UUID de `X-Empresa-Id` validado solo en formato; la membresía la valida `enTransaccionDeEmpresa`. `null` si la ruta no lo usa. */
     empresaSolicitada: string | null;
+    /** Segundo factor del token (`totp`, `phone`…); `null` si no lo trae. Lo exigen las decisiones. */
+    segundoFactor: string | null;
+    /** Momento del inicio de sesión del token (`auth_time`, segundos); `null` en las rutas públicas. */
+    authTime: number | null;
   }
   interface FastifyContextConfig {
     /** Rutas con `security: []` en api/openapi.yaml. Toda otra ruta exige token. */
@@ -143,6 +167,8 @@ export function registrarIdentidad(app: FastifyInstance, opciones: OpcionesIdent
   const { verificador, baseDatos } = opciones;
   app.decorateRequest('usuarioId', null);
   app.decorateRequest('empresaSolicitada', null);
+  app.decorateRequest('segundoFactor', null);
+  app.decorateRequest('authTime', null);
 
   app.addHook('onRequest', async (solicitud, respuesta) => {
     if (solicitud.routeOptions.config.publica === true) return;
@@ -179,5 +205,7 @@ export function registrarIdentidad(app: FastifyInstance, opciones: OpcionesIdent
       return denegar(respuesta);
     }
     solicitud.usuarioId = usuarioId;
+    solicitud.segundoFactor = resultado.segundoFactor ?? null;
+    solicitud.authTime = resultado.authTime ?? null;
   });
 }

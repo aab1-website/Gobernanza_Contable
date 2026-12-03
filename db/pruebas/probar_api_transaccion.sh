@@ -102,6 +102,35 @@ INSERT INTO usuario_rol(empresa_id,usuario_id,rol_id,desde,hasta) VALUES
   ('33333333-3333-3333-3333-333333333333','ffffffff-ffff-ffff-ffff-ffffffffffff','a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0','2020-01-01',NULL),
   ('33333333-3333-3333-3333-333333333333','88888888-8888-8888-8888-888888888888','a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0','2020-01-01','2021-01-01'),
   ('33333333-3333-3333-3333-333333333333','77777777-7777-7777-7777-777777777777','a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0','2099-01-01',NULL);
+
+-- Ejecución (bloque 12): la «Empresa Cuatro», aparte para que las pruebas de ejecución no vean las
+-- versiones que publican las de diseño al correr en paralelo. Sol solicita y ejecuta los pasos
+-- manuales de Compras (y tiene además «Gerente financiero», para probar que no decide su propia
+-- operación); Gina es «Gerente financiero», Gael «Gerente general» y Otto solo «Compras» (rol
+-- equivocado para decidir). La matriz de autoridad es la de prueba de
+-- infra/gcp/matriz-empresa-prueba.json, con vigencia explícita (el valor por defecto es la fecha UTC).
+INSERT INTO empresa(id,razon_social,nit) VALUES ('c4c4c4c4-c4c4-c4c4-c4c4-c4c4c4c4c4c4','Empresa Cuatro','4');
+SELECT empresa_copiar_plantillas('c4c4c4c4-c4c4-c4c4-c4c4-c4c4c4c4c4c4');
+INSERT INTO usuario(id,sub_idp,nombre,activo) VALUES
+  ('a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1','sub-sol','Sol',true),
+  ('a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2','sub-gina','Gina',true),
+  ('a3a3a3a3-a3a3-a3a3-a3a3-a3a3a3a3a3a3','sub-gael','Gael',true),
+  ('a4a4a4a4-a4a4-a4a4-a4a4-a4a4a4a4a4a4','sub-otto','Otto',true);
+INSERT INTO membresia(empresa_id,usuario_id,activa)
+  SELECT 'c4c4c4c4-c4c4-c4c4-c4c4-c4c4c4c4c4c4', id, true FROM usuario WHERE sub_idp IN ('sub-sol','sub-gina','sub-gael','sub-otto');
+INSERT INTO usuario_rol(empresa_id,usuario_id,rol_id,desde)
+  SELECT 'c4c4c4c4-c4c4-c4c4-c4c4-c4c4c4c4c4c4', u.id, r.id, '2020-01-01'
+    FROM (VALUES ('sub-sol','Solicitante'),('sub-sol','Compras'),('sub-sol','Almacén'),('sub-sol','Contabilidad'),
+                 ('sub-sol','Tesorería'),('sub-sol','Gerente financiero'),('sub-gina','Gerente financiero'),
+                 ('sub-gael','Gerente general'),('sub-otto','Compras')) AS x(sub, rol)
+    JOIN usuario u ON u.sub_idp = x.sub
+    JOIN rol r ON r.nombre = x.rol AND r.empresa_id = 'c4c4c4c4-c4c4-c4c4-c4c4-c4c4c4c4c4c4';
+INSERT INTO regla_autoridad(empresa_id,familia,desde,hasta,rol_id,vigente_desde)
+  SELECT 'c4c4c4c4-c4c4-c4c4-c4c4-c4c4c4c4c4c4', x.familia::familia_flujo, x.desde, x.hasta, r.id, '2020-01-01'
+    FROM (VALUES ('costo',0,5000,'Jefe de área'),('costo',5000,50000,'Gerente financiero'),
+                 ('costo',50000,NULL,'Gerente general'),('ingreso',0,20000,'Jefe de área'),
+                 ('ingreso',20000,NULL,'Gerente financiero')) AS x(familia, desde, hasta, rol)
+    JOIN rol r ON r.nombre = x.rol AND r.empresa_id = 'c4c4c4c4-c4c4-c4c4-c4c4-c4c4c4c4c4c4';
 SQL
 
 cd "$RAIZ"
