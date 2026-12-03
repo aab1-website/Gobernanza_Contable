@@ -76,9 +76,10 @@ const SQL_FLUJOS = `
   SELECT f.id, f.nombre, f.familia, f.tratamiento_fiscal AS "tratamientoFiscal",
          f.codigo_apqc AS "codigoApqc",
          (SELECT max(v.version) FROM flujo_version v
-           WHERE v.flujo_id = f.id AND v.publicada_en IS NOT NULL)::int AS "versionVigente"
+           WHERE v.flujo_id = f.id AND v.empresa_id = empresa_actual()
+              AND v.publicada_en IS NOT NULL)::int AS "versionVigente"
     FROM flujo f
-   WHERE ($1::uuid IS NULL OR f.id = $1)
+   WHERE f.empresa_id = empresa_actual() AND ($1::uuid IS NULL OR f.id = $1)
    ORDER BY f.nombre, f.id`;
 
 function aFlujo(f: FilaFlujo): Record<string, unknown> {
@@ -250,7 +251,7 @@ export function registrarRutasDiseno(
             tratamientoFiscal: 'iva' | 'sin_iva';
           }>(
             `SELECT nombre, familia, tratamiento_fiscal AS "tratamientoFiscal"
-             FROM flujo WHERE id = $1 FOR UPDATE`,
+             FROM flujo WHERE id = $1 AND empresa_id = empresa_actual() FOR UPDATE`,
             [flujoId],
           );
           const flujo = f.rows[0];
@@ -263,7 +264,7 @@ export function registrarRutasDiseno(
 
           const nombresRol = [...new Set(entrada.pasos.flatMap((p) => (p.rol ? [p.rol] : [])))];
           const roles = await cliente.query<{ id: string; nombre: string }>(
-            'SELECT id, nombre FROM rol WHERE nombre = ANY($1::text[])',
+            'SELECT id, nombre FROM rol WHERE empresa_id = empresa_actual() AND nombre = ANY($1::text[])',
             [nombresRol],
           );
           const idRol = new Map(roles.rows.map((r) => [r.nombre, r.id]));
@@ -279,7 +280,7 @@ export function registrarRutasDiseno(
           }
 
           const ultima = await cliente.query<{ ultima: number }>(
-            'SELECT coalesce(max(version), 0)::int AS ultima FROM flujo_version WHERE flujo_id = $1',
+            'SELECT coalesce(max(version), 0)::int AS ultima FROM flujo_version WHERE flujo_id = $1 AND empresa_id = empresa_actual()',
             [flujoId],
           );
           const version = (ultima.rows[0]?.ultima ?? 0) + 1;
@@ -333,7 +334,7 @@ export function registrarRutasDiseno(
             );
           }
           await cliente.query(
-            'UPDATE flujo_version SET publicada_en = now(), publicada_por = $2 WHERE id = $1',
+            'UPDATE flujo_version SET publicada_en = now(), publicada_por = $2 WHERE id = $1 AND empresa_id = empresa_actual()',
             [versionId, usuarioId],
           );
           if (idem !== null) {
@@ -362,7 +363,7 @@ async function releerVersion(
   flujo: { nombre: string; familia: 'costo' | 'ingreso'; tratamientoFiscal: 'iva' | 'sin_iva' },
 ): Promise<{ version: number; avisos: string[] }> {
   const v = await cliente.query<{ version: number }>(
-    'SELECT version FROM flujo_version WHERE id = $1',
+    'SELECT version FROM flujo_version WHERE id = $1 AND empresa_id = empresa_actual()',
     [versionId],
   );
   const version = v.rows[0]?.version;
@@ -372,7 +373,7 @@ async function releerVersion(
             p.evidencia_exigida AS "evidenciaExigida", p.regla, p.modo,
             p.autonomia_limite::text AS "autonomiaLimite", p.criterios, p.configuracion
        FROM paso p LEFT JOIN rol r ON r.id = p.rol_id AND r.empresa_id = p.empresa_id
-      WHERE p.flujo_version_id = $1 ORDER BY p.orden`,
+      WHERE p.flujo_version_id = $1 AND p.empresa_id = empresa_actual() ORDER BY p.orden`,
     [versionId],
   );
   const def: FlujoDef = { ...flujo, version, pasos: p.rows.map(filaAPasoDef) };

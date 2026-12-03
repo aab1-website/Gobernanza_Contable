@@ -17,7 +17,9 @@ describe('dinero', () => {
     }
   });
 
-  it('rechaza importes que no son enteros seguros de centavos', () => {
+  it('la parte entera admite 13 dígitos como máximo', () => {
+    expect(bsACentavos('9999999999999.99')).toBe(999999999999999);
+    expect(() => bsACentavos('10000000000000')).toThrow(RangeError);
     expect(() => bsACentavos('9999999999999999')).toThrow(RangeError);
   });
 

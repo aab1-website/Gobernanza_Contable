@@ -61,6 +61,14 @@ export async function buscarClave(
   cliente: Transaccion,
   idempotencia: Idempotencia,
 ): Promise<ClaveGuardada | null> {
+  // Candado de la transacción sobre (empresa, persona, clave): dos solicitudes simultáneas con la
+  // misma clave se turnan, y la segunda ve la clave que confirmó la primera (READ COMMITTED) en vez
+  // de chocar con la clave primaria. Se libera solo al terminar la transacción.
+  await cliente.query(
+    `SELECT pg_advisory_xact_lock(
+       hashtextextended(empresa_actual()::text || ':' || usuario_actual()::text || ':' || $1::text, 7306))`,
+    [idempotencia.clave],
+  );
   const r = await cliente.query<{
     operacion: string;
     huella: string;

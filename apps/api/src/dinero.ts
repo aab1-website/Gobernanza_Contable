@@ -2,7 +2,7 @@
 // centavos enteros. La conversión se hace sobre el texto del número, sin aritmética de coma
 // flotante: 0.1 + 0.2 no es un importe válido y 18.50 sí.
 
-const FORMATO_BS = /^(\d{1,15})(?:\.(\d{1,2}))?$/;
+const FORMATO_BS = /^(\d{1,13})(?:\.(\d{1,2}))?$/;
 
 /** Bs (número o texto, no negativo, hasta 2 decimales) a centavos enteros. Lanza RangeError si no es válido. */
 export function bsACentavos(valor: number | string): number {
