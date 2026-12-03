@@ -91,7 +91,9 @@ TIPO_DECISION="decision"
 # Texto del `detail` (ERE, sin distinguir mayúsculas) esperado en cada 403 (POR VERIFICAR con el
 # bloque 12): el solicitante no es el rol exigido o decide su propia operación; el aprobador sin TOTP
 # («Se requiere verificación en dos pasos», D2).
-RE_DETALLE_403_SOLICITANTE='rol|segregaci'
+# La segregación de funciones ya la cubre la integración del CI; aquí el solicitante no tiene TOTP y
+# la API exige el segundo factor antes de evaluar la decisión.
+RE_DETALLE_403_SOLICITANTE='dos pasos|segregaci'
 RE_DETALLE_403_SIN_TOTP='dos pasos'
 
 cuerpo_instancia() { # FLUJO_ID
