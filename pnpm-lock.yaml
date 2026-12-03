@@ -68,7 +68,11 @@ importers:
 
   packages/motor: {}
 
-  packages/paquete-bo: {}
+  packages/paquete-bo:
+    dependencies:
+      '@gobernanza/motor':
+        specifier: workspace:*
+        version: link:../motor
 
 packages:
 
