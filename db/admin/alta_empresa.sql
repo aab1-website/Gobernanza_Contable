@@ -16,7 +16,17 @@
 -- no la limita, y por eso no pasa por la API.
 BEGIN;
 
-SELECT set_config('gc.nit', :'nit', true) \gset
+SELECT set_config('gc.nit', :'nit', true),
+       set_config('gc.razon', convert_from(decode(:'razon_b64', 'base64'), 'UTF8'), true) \gset
+
+-- Un NIT que ya existe con otra razón social es casi seguro un error de tipeo: no se continúa.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM empresa WHERE nit = current_setting('gc.nit')
+                AND razon_social <> current_setting('gc.razon')) THEN
+    RAISE EXCEPTION 'El NIT % ya existe con otra razón social; no se cambia ni se continúa', current_setting('gc.nit');
+  END IF;
+END $$;
 
 INSERT INTO empresa (razon_social, nit)
 VALUES (convert_from(decode(:'razon_b64', 'base64'), 'UTF8'), :'nit')
