@@ -3,7 +3,9 @@ import { SinAccesoEmpresa, type BaseDatos } from './base-datos.js';
 import type { Configuracion } from './config.js';
 import { ErrorHttp, traducirErrorBd } from './errores-bd.js';
 import { registrarIdentidad, type VerificadorIdentidad } from './identidad.js';
+import { fechaHoyLaPaz } from './fecha.js';
 import { registrarRutasDiseno } from './rutas/diseno.js';
+import { registrarRutasIntegridad } from './rutas/integridad.js';
 import { registrarRutasInstancias } from './rutas/instancias.js';
 import { registrarRutasParametros } from './rutas/parametros.js';
 
@@ -32,6 +34,8 @@ export interface DependenciasApp {
   readonly verificador: VerificadorIdentidad;
   /** Nivel y destino de los registros; en las pruebas se fija a «silent». */
   readonly nivelRegistro?: string;
+  /** Fecha de hoy en La Paz (`AAAA-MM-DD`); solo las pruebas la sustituyen, para simular otro día. */
+  readonly hoy?: () => string;
 }
 
 interface Problema {
@@ -238,7 +242,8 @@ export function construirApp(dependencias: DependenciasApp): FastifyInstance {
       );
       registrarRutasDiseno(v1, { baseDatos });
       registrarRutasParametros(v1, { baseDatos });
-      registrarRutasInstancias(v1, { baseDatos, config });
+      registrarRutasInstancias(v1, { baseDatos, config, hoy: dependencias.hoy ?? fechaHoyLaPaz });
+      registrarRutasIntegridad(v1, baseDatos);
     },
     { prefix: '/v1' },
   );
