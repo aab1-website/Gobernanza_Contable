@@ -7,8 +7,13 @@
 # 2. Crea el rol «app» con los permisos de db/pruebas/aislamiento_y_parametros.sql y un rol de
 #    login «api_prueba» que es miembro de «app» con NOBYPASSRLS, igual que el rol «api» de la VM
 #    (infra/vm/arranque.sh).
-# 3. Corre `pnpm pruebas:integracion` (enTransaccion y la identidad de punta a punta: token firmado
-#    con una clave de prueba, usuario_por_sub, GET /empresas y X-Empresa-Id) con la conexión de ese rol y lo borra todo al terminar.
+# 3. Siembra la «Empresa Cinco» con los guiones de db/admin/ (alta_empresa.sql con la matriz de
+#    infra/gcp/matriz-empresa-prueba.json e invitar_persona.sql para tres personas, cada uno dos veces
+#    para comprobar que son idempotentes): así quedan probados contra la base real.
+# 4. Corre `pnpm pruebas:integracion` (enTransaccion, la identidad de punta a punta y los siete flujos
+#    del catálogo por la API) con la conexión de ese rol y lo borra todo al terminar. Las pruebas que
+#    cambian datos que ninguna persona puede cambiar (un parámetro global, una regla de la matriz)
+#    lo hacen con la conexión del superusuario, que llega en GC_ADMIN_PGUSER y GC_ADMIN_PGPASSWORD.
 #
 # Uso: PGHOST=… PGUSER=postgres [PGPASSWORD=…] db/pruebas/probar_api_transaccion.sh
 # SOLO sobre un servidor desechable (el contenedor del CI o uno local): crea y borra los roles
@@ -133,5 +138,28 @@ INSERT INTO regla_autoridad(empresa_id,familia,desde,hasta,rol_id,vigente_desde)
     JOIN rol r ON r.nombre = x.rol AND r.empresa_id = 'c4c4c4c4-c4c4-c4c4-c4c4-c4c4c4c4c4c4';
 SQL
 
+# Empresa Cinco (bloque 13): los siete flujos de punta a punta. Se siembra con los guiones de
+# administración del bloque 14, tal como se haría en staging: la empresa con la matriz de prueba y
+# tres personas por «sub» (el localId de Identity Platform), dos veces cada una (idempotencia).
+b64() { printf '%s' "$1" | base64 -w0; }
+MATRIZ_B64="$(base64 -w0 "$RAIZ/infra/gcp/matriz-empresa-prueba.json")"
+for _ in 1 2; do
+  psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -v razon_b64="$(b64 'Empresa Cinco')" -v nit=5 \
+    -v matriz_b64="$MATRIZ_B64" -f "$RAIZ/db/admin/alta_empresa.sql" >/dev/null
+  # sub-e2e-sol solicita y ejecuta los pasos manuales; sub-e2e-dec decide; sub-e2e-adm publica versiones.
+  psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -v sub=sub-e2e-sol -v nombre_b64="$(b64 'Sol E2E')" -v nit=5 \
+    -v roles_b64="$(b64 '["Solicitante","Compras","Almacén","Contabilidad","Tesorería","RRHH","Ventas"]')" \
+    -f "$RAIZ/db/admin/invitar_persona.sql" >/dev/null
+  psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -v sub=sub-e2e-dec -v nombre_b64="$(b64 'Dec E2E')" -v nit=5 \
+    -v roles_b64="$(b64 '["Jefe de área","Gerente financiero","Gerente general","Contabilidad"]')" \
+    -f "$RAIZ/db/admin/invitar_persona.sql" >/dev/null
+  psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -v sub=sub-e2e-adm -v nombre_b64="$(b64 'Adm E2E')" -v nit=5 \
+    -v roles_b64="$(b64 '["Administrador de la empresa"]')" \
+    -f "$RAIZ/db/admin/invitar_persona.sql" >/dev/null
+done
+
 cd "$RAIZ"
+# La conexión del superusuario, solo para las pruebas que cambian datos globales o la matriz.
+export GC_ADMIN_PGUSER="${PGUSER:-postgres}"
+export GC_ADMIN_PGPASSWORD="${PGPASSWORD:-}"
 IDP_PROYECTO="${IDP_PROYECTO:-proyecto-de-prueba}" PGDATABASE="$BASE" PGUSER=api_prueba PGPASSWORD="$CLAVE_PRUEBA" pnpm pruebas:integracion
