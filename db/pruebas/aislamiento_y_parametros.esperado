@@ -74,7 +74,7 @@ L196: ERROR:  new row for relation "clave_idempotencia" violates check constrain
 T75 un global que baja despues a 10000 rige sobre el propio de 20000 (esperado 10000): 10000
 T76 antes de esa fecha rige el propio (esperado 20000): 20000
 T77 detalle con el global mas estricto (esperado 10000 global false x): 10000 global false x
-T78 detalle con el propio mas estricto (esperado 20000 empresa true NULL): 20000 empresa true NULL
+T78 detalle con el propio mas estricto (esperado 20000 empresa NULL NULL): 20000 empresa NULL NULL
 T79 con sentido mayor_o_igual rige el mayor (esperado 10 empresa): 10 empresa
 T80 un parametro sin valor no devuelve nada (esperado NULL): NULL
 T81 detalle de un global de texto (esperado incluido global true Ley 843): incluido global true Ley 843
@@ -86,3 +86,24 @@ L235: ERROR:  La instancia conserva la versión del flujo con la que nació y no
 L237: ERROR:  La empresa de una instancia no admite cambios
 L239: ERROR:  El solicitante de una instancia no admite cambios
 T89 el estado y el paso de una instancia si cambian (esperado bloqueada 2): bloqueada 2
+L247: ERROR:  permission denied to create temporary tables in database "prueba_aislamiento"
+L261: ERROR:  El valor de conservacion_anios debe ser un número
+L263: ERROR:  El valor de umbral_bancarizacion debe ser un número
+L267: ERROR:  La bitácora exige READ COMMITTED
+L271: ERROR:  La versión 7 del flujo no puede nacer publicada: se crea, se le agregan los pasos y se publica
+L274: ERROR:  La versión 2 del flujo no puede publicarse sin pasos
+L281: ERROR:  insert or update on table "flujo_version" violates foreign key constraint "flujo_version_flujo_fk"
+L283: ERROR:  insert or update on table "instancia" violates foreign key constraint "instancia_flujo_version_fk"
+L285: ERROR:  insert or update on table "accion" violates foreign key constraint "accion_paso_fk"
+L287: ERROR:  insert or update on table "evidencia" violates foreign key constraint "evidencia_accion_fk"
+L289: ERROR:  insert or update on table "registro_unificado" violates foreign key constraint "registro_unificado_instancia_fk"
+L291: ERROR:  insert or update on table "registro_unificado" violates foreign key constraint "registro_unificado_flujo_version_fk"
+L293: ERROR:  insert or update on table "registro_unificado" violates foreign key constraint "registro_unificado_accion_cierre_fk"
+L297: ERROR:  insert or update on table "registro_linea" violates foreign key constraint "registro_linea_registro_fk"
+L299: ERROR:  insert or update on table "regla_autoridad" violates foreign key constraint "regla_autoridad_rol_fk"
+T91 con una temporal homonima la secuencia sigue siendo n+1 (esperado 4): 4
+T97 con un paso la version se publica (esperado true): true
+T105 un registro con todo de su empresa si se crea (esperado 1): 1
+T108 copiar plantillas a la empresa 6 (esperado 1): 1
+T109 la cadena de la empresa 6 es integra (esperado true 3 NULL): true 3 NULL
+T110 una huella previa alterada sola se detecta (esperado false 3 2): false 3 2

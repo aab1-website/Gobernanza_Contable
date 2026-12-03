@@ -42,7 +42,7 @@ SELECT 'T13 umbral vigente empresa 2 (esperado 50000, global): '||(parametro_vig
 SELECT 'T14 empresa 2 ve flujos (esperado 1, Compras E2): '||count(*)||' '||string_agg(nombre,',') FROM flujo;
 SELECT 'T15 empresa 2 ve parametros propios de empresa 1 (esperado 0): '||count(*) FROM parametro_empresa;
 -- bitácora inmutable
-INSERT INTO flujo_version(id,empresa_id,flujo_id,version,publicada_en) SELECT '33333333-3333-3333-3333-333333333333',empresa_id,id,1,now() FROM flujo;
+INSERT INTO flujo_version(id,empresa_id,flujo_id,version) SELECT '33333333-3333-3333-3333-333333333333',empresa_id,id,1 FROM flujo; INSERT INTO paso(empresa_id,flujo_version_id,orden,nombre,tipo) SELECT empresa_id,id,1,'Inicio','manual' FROM flujo_version WHERE id='33333333-3333-3333-3333-333333333333'; UPDATE flujo_version SET publicada_en=now() WHERE id='33333333-3333-3333-3333-333333333333';
 INSERT INTO instancia(id,empresa_id,codigo,flujo_version_id,solicitante_id,datos) VALUES ('44444444-4444-4444-4444-444444444444','22222222-2222-2222-2222-222222222222','I-1','33333333-3333-3333-3333-333333333333','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','{}');
 INSERT INTO accion(empresa_id,secuencia,instancia_id,paso_nombre,actor_tipo,resultado,huella_previa,huella) VALUES ('22222222-2222-2222-2222-222222222222',1,'44444444-4444-4444-4444-444444444444','Inicio','sistema','ok',repeat('0',64),repeat('a',64));
 \echo T16 modificar la bitacora (esperado: error solo insercion)
@@ -202,7 +202,7 @@ SET ROLE app;
 SELECT 'T75 un global que baja despues a 10000 rige sobre el propio de 20000 (esperado 10000): '||(parametro_vigente('umbral_bancarizacion','2031-01-01')->>'v');
 SELECT 'T76 antes de esa fecha rige el propio (esperado 20000): '||(parametro_vigente('umbral_bancarizacion')->>'v');
 SELECT 'T77 detalle con el global mas estricto (esperado 10000 global false x): '||(valor->>'v')||' '||origen||' '||verificado||' '||base_normativa FROM parametro_vigente_detalle('umbral_bancarizacion','2031-01-01');
-SELECT 'T78 detalle con el propio mas estricto (esperado 20000 empresa true NULL): '||(valor->>'v')||' '||origen||' '||verificado||' '||coalesce(base_normativa,'NULL') FROM parametro_vigente_detalle('umbral_bancarizacion');
+SELECT 'T78 detalle con el propio mas estricto (esperado 20000 empresa NULL NULL): '||(valor->>'v')||' '||origen||' '||coalesce(verificado::text,'NULL')||' '||coalesce(base_normativa,'NULL') FROM parametro_vigente_detalle('umbral_bancarizacion');
 RESET ROLE;
 INSERT INTO parametro_empresa(empresa_id,clave,valor,definido_por) VALUES ('11111111-1111-1111-1111-111111111111','conservacion_anios','{"v":10}','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
 SET ROLE app;
@@ -239,3 +239,76 @@ UPDATE instancia SET empresa_id='11111111-1111-1111-1111-111111111111' WHERE id=
 UPDATE instancia SET solicitante_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' WHERE id='44444444-4444-4444-4444-444444444444';
 UPDATE instancia SET estado='bloqueada', paso_actual=2 WHERE id='44444444-4444-4444-4444-444444444444';
 SELECT 'T89 el estado y el paso de una instancia si cambian (esperado bloqueada 2): '||estado||' '||paso_actual FROM instancia WHERE id='44444444-4444-4444-4444-444444444444';
+-- ===== Endurecimiento de la 0004 =====
+-- Tablas temporales: PUBLIC ya no puede crearlas, y aunque se le concedan de nuevo, la bitácora
+-- encadena sobre public.accion y no sobre una temporal homónima.
+SET ROLE app;
+\echo T90 app crea una tabla temporal (esperado: error de permiso)
+CREATE TEMP TABLE accion(empresa_id uuid, secuencia bigint, huella text);
+RESET ROLE;
+DO $$ BEGIN EXECUTE format('GRANT TEMPORARY ON DATABASE %I TO PUBLIC', current_database()); END $$;
+SET ROLE app;
+SET app.empresa_id='22222222-2222-2222-2222-222222222222'; SET app.usuario_id='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+CREATE TEMP TABLE accion(empresa_id uuid, secuencia bigint, huella text);
+INSERT INTO pg_temp.accion VALUES ('22222222-2222-2222-2222-222222222222',500,repeat('z',64));
+INSERT INTO public.accion(empresa_id,secuencia,instancia_id,paso_nombre,actor_tipo,resultado,huella_previa,huella) VALUES ('22222222-2222-2222-2222-222222222222',0,'44444444-4444-4444-4444-444444444444','Con temporal homonima','sistema','ok','','');
+SELECT 'T91 con una temporal homonima la secuencia sigue siendo n+1 (esperado 4): '||max(secuencia) FROM public.accion WHERE empresa_id='22222222-2222-2222-2222-222222222222';
+DROP TABLE pg_temp.accion;
+RESET ROLE;
+DO $$ BEGIN EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database()); END $$;
+-- Valores numéricos: «NaN» e «Infinity» como texto no pasan por numeric.
+\echo T92 conservacion_anios con "NaN" como texto (esperado: error)
+INSERT INTO parametro_empresa(empresa_id,clave,valor,definido_por,vigente_desde) VALUES ('11111111-1111-1111-1111-111111111111','conservacion_anios','{"v":"NaN"}','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','2040-01-01');
+\echo T93 umbral_bancarizacion con "Infinity" como texto (esperado: error)
+INSERT INTO parametro_empresa(empresa_id,clave,valor,definido_por,vigente_desde) VALUES ('11111111-1111-1111-1111-111111111111','umbral_bancarizacion','{"v":"Infinity"}','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','2040-01-01');
+-- La bitácora exige READ COMMITTED.
+\echo T94 insertar una accion en REPEATABLE READ (esperado: error)
+BEGIN ISOLATION LEVEL REPEATABLE READ;
+INSERT INTO accion(empresa_id,secuencia,instancia_id,paso_nombre,actor_tipo,resultado,huella_previa,huella) VALUES ('22222222-2222-2222-2222-222222222222',0,'44444444-4444-4444-4444-444444444444','Aislamiento','sistema','ok','','');
+ROLLBACK;
+-- Publicar exige pasos.
+\echo T95 insertar una version ya publicada (esperado: error)
+INSERT INTO flujo_version(empresa_id,flujo_id,version,publicada_en) SELECT empresa_id,id,7,now() FROM flujo WHERE nombre='Compras E1';
+INSERT INTO flujo_version(id,empresa_id,flujo_id,version) SELECT '88888888-8888-8888-8888-888888888882',empresa_id,id,2 FROM flujo WHERE nombre='Compras E1';
+\echo T96 publicar una version sin pasos (esperado: error)
+UPDATE flujo_version SET publicada_en=now() WHERE id='88888888-8888-8888-8888-888888888882';
+INSERT INTO paso(empresa_id,flujo_version_id,orden,nombre,tipo) VALUES ('11111111-1111-1111-1111-111111111111','88888888-8888-8888-8888-888888888882',1,'Unico','manual');
+UPDATE flujo_version SET publicada_en=now() WHERE id='88888888-8888-8888-8888-888888888882';
+SELECT 'T97 con un paso la version se publica (esperado true): '||(publicada_en IS NOT NULL) FROM flujo_version WHERE id='88888888-8888-8888-8888-888888888882';
+-- Claves foráneas compuestas: una referencia a otra empresa por cada una (como superusuario, que
+-- omite la seguridad a nivel de fila: solo la clave foránea lo impide).
+\echo T98 flujo_version de la empresa 1 sobre un flujo de la empresa 2 (esperado: error de clave foranea)
+INSERT INTO flujo_version(empresa_id,flujo_id,version) SELECT '11111111-1111-1111-1111-111111111111',id,5 FROM flujo WHERE nombre='Compras E2';
+\echo T99 instancia de la empresa 1 sobre una version de la empresa 2 (esperado: error de clave foranea)
+INSERT INTO instancia(empresa_id,codigo,flujo_version_id,solicitante_id,datos) VALUES ('11111111-1111-1111-1111-111111111111','I-Z','33333333-3333-3333-3333-333333333333','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','{}');
+\echo T100 accion de la empresa 2 con un paso de la empresa 1 (esperado: error de clave foranea)
+INSERT INTO accion(empresa_id,secuencia,instancia_id,paso_id,paso_nombre,actor_tipo,resultado,huella_previa,huella) VALUES ('22222222-2222-2222-2222-222222222222',0,'44444444-4444-4444-4444-444444444444',(SELECT id FROM paso WHERE empresa_id='11111111-1111-1111-1111-111111111111' LIMIT 1),'Cruce','sistema','ok','','');
+\echo T101 evidencia de la empresa 1 sobre una accion de la empresa 2 (esperado: error de clave foranea)
+INSERT INTO evidencia(empresa_id,accion_id,tipo,nombre,sha256,ubicacion,conservar_hasta) VALUES ('11111111-1111-1111-1111-111111111111',(SELECT id FROM accion WHERE empresa_id='22222222-2222-2222-2222-222222222222' AND secuencia=1),'factura','f.pdf',repeat('a',64),'x','2040-01-01');
+\echo T102 registro de la empresa 3 sobre una instancia de la empresa 2 (esperado: error de clave foranea)
+INSERT INTO registro_unificado(empresa_id,codigo,fecha,familia,instancia_id,flujo_version_id,concepto,contraparte,documento_tipo,moneda,importe_neto,importe_total,importe_liquido,accion_cierre_id,huella_cierre) VALUES ('55555555-5555-5555-5555-555555555555','R-1',current_date,'costo','44444444-4444-4444-4444-444444444444',(SELECT id FROM flujo_version WHERE empresa_id='55555555-5555-5555-5555-555555555555'),'c','c','Factura','BOB',1,1,1,(SELECT id FROM accion WHERE empresa_id='55555555-5555-5555-5555-555555555555' ORDER BY secuencia LIMIT 1),repeat('0',64));
+\echo T103 registro de la empresa 3 sobre una version de la empresa 2 (esperado: error de clave foranea)
+INSERT INTO registro_unificado(empresa_id,codigo,fecha,familia,instancia_id,flujo_version_id,concepto,contraparte,documento_tipo,moneda,importe_neto,importe_total,importe_liquido,accion_cierre_id,huella_cierre) VALUES ('55555555-5555-5555-5555-555555555555','R-1',current_date,'costo','99999999-9999-9999-9999-999999999999','33333333-3333-3333-3333-333333333333','c','c','Factura','BOB',1,1,1,(SELECT id FROM accion WHERE empresa_id='55555555-5555-5555-5555-555555555555' ORDER BY secuencia LIMIT 1),repeat('0',64));
+\echo T104 registro de la empresa 3 sobre una accion de la empresa 2 (esperado: error de clave foranea)
+INSERT INTO registro_unificado(empresa_id,codigo,fecha,familia,instancia_id,flujo_version_id,concepto,contraparte,documento_tipo,moneda,importe_neto,importe_total,importe_liquido,accion_cierre_id,huella_cierre) VALUES ('55555555-5555-5555-5555-555555555555','R-1',current_date,'costo','99999999-9999-9999-9999-999999999999',(SELECT id FROM flujo_version WHERE empresa_id='55555555-5555-5555-5555-555555555555'),'c','c','Factura','BOB',1,1,1,(SELECT id FROM accion WHERE empresa_id='22222222-2222-2222-2222-222222222222' AND secuencia=1),repeat('0',64));
+INSERT INTO registro_unificado(empresa_id,codigo,fecha,familia,instancia_id,flujo_version_id,concepto,contraparte,documento_tipo,moneda,importe_neto,importe_total,importe_liquido,accion_cierre_id,huella_cierre) VALUES ('55555555-5555-5555-5555-555555555555','R-1',current_date,'costo','99999999-9999-9999-9999-999999999999',(SELECT id FROM flujo_version WHERE empresa_id='55555555-5555-5555-5555-555555555555'),'c','c','Factura','BOB',1,1,1,(SELECT id FROM accion WHERE empresa_id='55555555-5555-5555-5555-555555555555' ORDER BY secuencia LIMIT 1),repeat('0',64));
+SELECT 'T105 un registro con todo de su empresa si se crea (esperado 1): '||count(*) FROM registro_unificado WHERE empresa_id='55555555-5555-5555-5555-555555555555';
+\echo T106 registro_linea de la empresa 1 sobre un registro de la empresa 3 (esperado: error de clave foranea)
+INSERT INTO registro_linea(registro_id,empresa_id,linea,cuenta,debe) VALUES ((SELECT id FROM registro_unificado WHERE empresa_id='55555555-5555-5555-5555-555555555555'),'11111111-1111-1111-1111-111111111111',1,'c',10);
+\echo T107 regla de autoridad de la empresa 1 con un rol de la empresa 2 (esperado: error de clave foranea)
+INSERT INTO regla_autoridad(empresa_id,familia,desde,rol_id) VALUES ('11111111-1111-1111-1111-111111111111','costo',0,'77777777-7777-7777-7777-777777777772');
+-- Una huella previa alterada sola (empresa 6).
+INSERT INTO empresa(id,razon_social,nit) VALUES ('66666666-6666-6666-6666-666666666666','Empresa Seis','6');
+SELECT 'T108 copiar plantillas a la empresa 6 (esperado 1): '||empresa_copiar_plantillas('66666666-6666-6666-6666-666666666666');
+INSERT INTO instancia(id,empresa_id,codigo,flujo_version_id,solicitante_id,datos) SELECT 'cccccccc-0000-0000-0000-000000000006',empresa_id,'I-1',id,'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','{}' FROM flujo_version WHERE empresa_id='66666666-6666-6666-6666-666666666666';
+INSERT INTO accion(empresa_id,secuencia,instancia_id,paso_nombre,actor_tipo,resultado,huella_previa,huella) SELECT '66666666-6666-6666-6666-666666666666',0,'cccccccc-0000-0000-0000-000000000006','Acción '||g,'sistema','ok','','' FROM generate_series(1,3) g;
+SET ROLE app;
+SET app.empresa_id='66666666-6666-6666-6666-666666666666';
+SELECT 'T109 la cadena de la empresa 6 es integra (esperado true 3 NULL): '||integra||' '||acciones||' '||coalesce(primera_alterada::text,'NULL') FROM verificar_cadena();
+RESET ROLE;
+ALTER TABLE accion DISABLE TRIGGER accion_sin_cambios;
+UPDATE accion SET huella_previa=repeat('9',64) WHERE empresa_id='66666666-6666-6666-6666-666666666666' AND secuencia=2;
+ALTER TABLE accion ENABLE TRIGGER accion_sin_cambios;
+SET ROLE app;
+SELECT 'T110 una huella previa alterada sola se detecta (esperado false 3 2): '||integra||' '||acciones||' '||coalesce(primera_alterada::text,'NULL') FROM verificar_cadena();
+RESET ROLE;
