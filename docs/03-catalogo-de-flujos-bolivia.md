@@ -4,6 +4,8 @@ Siete flujos cubren los procedimientos regulares de una empresa privada sin espe
 
 Leyenda de tipos: **M** manual, **A** automático, **D** decisión fundamentada, **R** registro.
 
+Las siete plantillas están en `packages/paquete-bo/` y se cargan con `db/semillas/0001_bolivia.sql` (solo prueba y staging). Cada paso cita su norma con el formato `Norma:edición, cláusula`, tomado de `Referencia/`. Donde `Referencia/` no da edición o artículo (RND 102100000011, DS 27874, Ley 843), la cita queda `Norma:por confirmar, por confirmar` hasta que la complete un profesional local (fase 5). La numeración de APQC 8.0 y de ISO 9001:2026 es CG según el compendio. Los pasos de pago se marcan con `configuracion.pago` y ya no por el nombre del paso, como hacía el prototipo.
+
 ## Flujos de costos
 
 ### 1. Compras a pago
@@ -31,7 +33,7 @@ Solicitud, orden, recepción, factura y pago a proveedores. Referencia APQC 4.2 
 
 Fondos a rendir y gastos menores. Referencia APQC 9.6.2.
 
-Pasos: solicitud de fondo (M) → aprobación del jefe de área (D, persona) → entrega del fondo (M, Tesorería) → rendición con respaldos (M) → validar documento (A) → calcular impuestos (A) → revisión de la rendición (D, agente con autonomía hasta Bs 2.000; sobre ese importe confirma Contabilidad) → registro (R).
+Pasos: solicitud de fondo (M) → aprobación del jefe de área (D, persona) → entrega del fondo (M, Tesorería; **no se marca como pago**, igual que el prototipo; decisión D14 a validar por un profesional) → rendición con respaldos (M) → validar documento (A) → calcular impuestos (A) → revisión de la rendición (D, agente con autonomía hasta Bs 2.000; sobre ese importe confirma Contabilidad) → registro (R).
 
 ### 3. Planillas
 
@@ -80,7 +82,7 @@ Pasos: registro del rendimiento (M, Tesorería) → validar número de extracto 
 | Regla de bancarización | Efectivo no permitido desde el umbral | Bloquea |
 | Calcular impuestos y retenciones | IVA, IT y retenciones según el paquete de país | — |
 
-Una instancia bloqueada se destraba corrigiendo los datos; la corrección queda en la bitácora con quién la hizo y qué cambió.
+Una instancia bloqueada se destraba corrigiendo los datos; la corrección queda en la bitácora con quién la hizo y qué cambió. Solo la hace el solicitante y solo toca el dato de la regla bloqueada. Si la matriz no tiene regla para el importe, la instancia se bloquea (deniega por defecto). En la fase 2 las decisiones de agente escalan siempre a una persona: los agentes llegan en la fase 6.
 
 ## Validaciones del diseño
 
@@ -91,7 +93,7 @@ El diseñador revisa cada flujo mientras se edita:
 - El rol que aprueba no es el que solicita (ISO 37001 8.3).
 - Toda decisión tiene criterios escritos.
 - Un agente con autonomía tiene límite de importe mayor a cero.
-- Los flujos de costos con pago incluyen la regla de bancarización (DS 27874).
+- Los flujos de costos con pago (`configuracion.pago`) incluyen la regla de bancarización (DS 27874); es un error que impide publicar, no un aviso.
 - Los flujos con IVA incluyen el cálculo de impuestos (Ley 843).
 - Al menos un paso exige evidencia documental (ISO 15489-1, 5.2.2).
 

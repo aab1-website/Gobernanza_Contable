@@ -4,15 +4,21 @@ Las fases están ordenadas por dependencia. No llevan fechas: dependen de la apr
 
 | Fase | Resultado | Criterio de salida |
 | --- | --- | --- |
-| 0. Diseño (actual) | Plan maestro multiempresa, esquema probado, contrato de API, catálogo de flujos, prototipo y guion del proyecto de Google Cloud | Proyecto de Google Cloud creado y plan aprobado |
-| 1. Cimientos | Repositorio con estándar DevSecOps, canalización, Terraform, VM con PostgreSQL y respaldo diario, primera migración, identidad | Prueba de aislamiento RLS en verde en la canalización; despliegue automático a Cloud Run; restauración de un respaldo comprobada |
-| 2. Motor y bitácora | Motor de flujos como paquete puro, bitácora encadenada, verificación de integridad | Los siete flujos del catálogo se ejecutan de extremo a extremo por API |
-| 3. Diseñador y ejecución | Pantallas de diseño, matriz de autoridad y bandeja de ejecución sobre la API | Un usuario diseña, publica y ejecuta un flujo sin intervención técnica |
+| 0. Diseño (terminada) | Plan maestro multiempresa, esquema probado, contrato de API, catálogo de flujos, prototipo y guion del proyecto de Google Cloud | Proyecto de Google Cloud creado y plan aprobado |
+| 1. Cimientos (terminada) | Repositorio con estándar DevSecOps, canalización, Terraform, VM con PostgreSQL y respaldo diario, primera migración, identidad | Prueba de aislamiento RLS en verde en la canalización; despliegue automático a Cloud Run; restauración de un respaldo comprobada |
+| 2. Motor y bitácora (terminada) | Motor de flujos como paquete puro, bitácora encadenada, verificación de integridad | Los siete flujos del catálogo se ejecutan de extremo a extremo por API |
+| 3. Diseñador y ejecución (siguiente) | Pantallas de diseño, matriz de autoridad y bandeja de ejecución sobre la API | Un usuario diseña, publica y ejecuta un flujo sin intervención técnica |
 | 4. Tabla unificada | Registro, asiento propuesto, trazabilidad y exportación | Un lote exportado se importa en el sistema contable elegido |
 | 5. Bolivia en producción | Validación de facturas ante el SIN, paquete de país con vigencias, evidencias con conservación | Revisión de un contador y un abogado bolivianos sobre el paquete |
 | 6. Agentes de IA | Decisiones con agente, con salida estructurada y límites | Evaluación sobre casos históricos: el agente no aprueba ningún caso que una persona rechazó |
 | 7. Salida del nivel gratuito | Cloud SQL con respaldo gestionado | Antes de cargar datos reales de la primera empresa |
 | 8. Otros países | Paquetes de país según el orden del documento de particularización | Un segundo país operando sin cambios en el núcleo |
+
+## Fases terminadas
+
+- **Fase 0:** proyecto de Google Cloud creado el 2026-11-20 y plan aprobado por Andrés, bloque por bloque.
+- **Fase 1:** prueba RLS en verde en el CI, despliegue automático a `staging`, respaldo cifrado diario con restauración comprobada e Identity Platform.
+- **Fase 2:** los siete flujos del catálogo se ejecutan de extremo a extremo por API. La prueba corre en el CI (`flujos.integracion.test.ts`) y se repitió en staging con TOTP real de Identity Platform: Compras de 18.500 Bs completada con 16 acciones, cadena íntegra y registro R-0001 con huella de cierre coincidente. Detalle en `06-cierre-fase-2.md`.
 
 ## Riesgos que conviene resolver temprano
 
@@ -25,11 +31,10 @@ Las fases están ordenadas por dependencia. No llevan fechas: dependen de la apr
 
 ## Qué requiere su intervención
 
-Cuatro puntos, todos de la fase 0:
+Puntos abiertos (los de la fase 0 están resueltos, salvo el cuarto):
 
-1. Crear el proyecto de Google Cloud, que requiere sus credenciales.
-2. Aprobar o corregir el plan maestro.
-3. Elegir proveedor de identidad (resuelto el 2026-11-27: Identity Platform).
-4. Indicar el sistema contable de destino.
+1. Indicar el sistema contable de destino (fase 4).
+2. Decidir la segregación entre pasos y la bitácora de cambios de diseño, parámetros y membresías (fase 3; ver `06-cierre-fase-2.md`).
+3. Conseguir la validación de un contador y un abogado bolivianos sobre los parámetros por confirmar (fase 5).
 
 Todo lo demás lo puedo preparar y verificar por mi cuenta.
