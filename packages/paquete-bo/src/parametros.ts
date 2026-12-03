@@ -183,7 +183,7 @@ export const CONTROLES_BO: readonly ControlObligatorio[] = [
   {
     codigo: 'limite_agente',
     descripcion: 'Un agente con autonomía tiene un límite de importe mayor a cero',
-    norma: 'ISO 37001:2025, 8.3',
+    norma: 'ISO 37001:2025, 5.3.3',
     severidad: 'error',
   },
   {

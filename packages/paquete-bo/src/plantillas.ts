@@ -185,7 +185,7 @@ export const PLANTILLAS_BO: readonly PlantillaBo[] = [
         'Planilla conciliada con novedades y contratos vigentes',
       ),
       auto('bancarizacion', DS_BANCARIZACION),
-      manual('Pago de sueldos', 'Tesorería', ISO21378('4.8'), 'Comprobante de pago', true),
+      manual('Pago de sueldos', 'Tesorería', ISO5405('4.4'), 'Comprobante de pago', true),
       registro('Sueldos y cargas sociales', 'Sueldos y cargas sociales', 'Bancos'),
     ]),
   },
