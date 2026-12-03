@@ -91,6 +91,50 @@ if [ "$errores_reales" -ne "$errores_esperados" ]; then
   fallos=$((fallos + 1))
 fi
 
+# db/verificar_cadena.sh (solo lectura) sobre las cadenas que dejó la prueba: la empresa 1 no tiene
+# acciones (íntegra, sale 0) y la 2 tiene la secuencia 2 alterada (sale 1).
+export PGDATABASE="$BASE"
+if "$RAIZ/db/verificar_cadena.sh" 11111111-1111-1111-1111-111111111111 > /dev/null; then
+  echo "OK    verificar_cadena.sh: la empresa 1 es íntegra (sale 0)"
+else
+  echo "FALLA verificar_cadena.sh: la empresa 1 debía salir 0"; fallos=$((fallos + 1))
+fi
+if "$RAIZ/db/verificar_cadena.sh" 22222222-2222-2222-2222-222222222222 > /dev/null; then
+  echo "FALLA verificar_cadena.sh: la empresa 2 está alterada y debía salir 1"; fallos=$((fallos + 1))
+else
+  estado=$?
+  if [ "$estado" -eq 1 ]; then echo "OK    verificar_cadena.sh: la empresa 2 está alterada (sale 1)"
+  else echo "FALLA verificar_cadena.sh: la empresa 2 debía salir 1 y salió $estado"; fallos=$((fallos + 1)); fi
+fi
+
+# Concurrencia: 8 sesiones paralelas insertan 5 acciones cada una en la misma empresa (con el rol app
+# y la empresa activa, como la API). El candado por empresa debe dejar la secuencia 1..40 sin huecos
+# ni repetidos y la cadena íntegra.
+EMPRESA_C=44444444-4444-4444-4444-444444444444
+psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" >/dev/null <<SQL
+INSERT INTO empresa(id,razon_social,nit) VALUES ('$EMPRESA_C','Empresa Concurrente','4');
+SELECT empresa_copiar_plantillas('$EMPRESA_C');
+INSERT INTO instancia(id,empresa_id,codigo,flujo_version_id,solicitante_id,datos)
+  SELECT 'cccccccc-0000-0000-0000-00000000000c',empresa_id,'I-1',id,'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','{}' FROM flujo_version WHERE empresa_id='$EMPRESA_C';
+SQL
+pids=()
+for sesion in 1 2 3 4 5 6 7 8; do
+  {
+    echo "SET ROLE app; SET app.empresa_id='$EMPRESA_C';"
+    for n in 1 2 3 4 5; do
+      echo "INSERT INTO accion(empresa_id,secuencia,instancia_id,paso_nombre,actor_tipo,resultado,huella_previa,huella) VALUES ('$EMPRESA_C',0,'cccccccc-0000-0000-0000-00000000000c','Sesión $sesion acción $n','sistema','ok','','');"
+    done
+  } | psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" >/dev/null &
+  pids+=("$!")
+done
+for pid in "${pids[@]}"; do wait "$pid" || { echo "FALLA concurrencia: una sesión terminó con error"; fallos=$((fallos + 1)); }; done
+resumen="$(psql -X -At -d "$BASE" -c "SELECT count(*)||' '||count(DISTINCT secuencia)||' '||min(secuencia)||' '||max(secuencia) FROM accion WHERE empresa_id='$EMPRESA_C'")"
+if [ "$resumen" = "40 40 1 40" ] && "$RAIZ/db/verificar_cadena.sh" "$EMPRESA_C" > /dev/null; then
+  echo "OK    concurrencia: 40 acciones de 8 sesiones, secuencia 1..40 sin huecos y cadena íntegra"
+else
+  echo "FALLA concurrencia: se esperaba '40 40 1 40' con cadena íntegra y hubo '$resumen'"; fallos=$((fallos + 1))
+fi
+
 if [ "$fallos" -gt 0 ]; then
   echo "Resultado: $fallos diferencias. Salida completa:"
   cat "$SALIDA"
