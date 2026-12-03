@@ -1,6 +1,6 @@
 # Plan maestro de arquitectura — Gobernanza Contable Bolivia
 
-Estado: **fases 0, 1 y 2 terminadas**; la siguiente es la fase 3 (ver `04-hoja-de-ruta.md` y `06-cierre-fase-2.md`). El plan maestro está aprobado por Andrés por bloques. La plataforma es **multiempresa** y se despliega en **Google Cloud usando solo el nivel gratuito** mientras sea suficiente (ver `05-gcp-nivel-gratuito.md`). Hay repositorio, infraestructura, API con el motor y la bitácora, y despliegue automático a `staging`. El prototipo de pantallas sigue en `prototipo/index.html` como referencia funcional.
+Estado: **fases 0, 1 y 2 terminadas**; la siguiente es la fase 3 (ver `04-hoja-de-ruta.md` y `06-cierre-fase-2.md`). El plan maestro está aprobado por Andrés (bloque por bloque desde el 2026-11-20, y en su conjunto el 2026-12-03). La plataforma es **multiempresa** y se despliega en **Google Cloud usando solo el nivel gratuito** mientras sea suficiente (ver `05-gcp-nivel-gratuito.md`). Hay repositorio, infraestructura, API con el motor y la bitácora, y despliegue automático a `staging`. El prototipo de pantallas sigue en `prototipo/index.html` como referencia funcional.
 
 ## 1. Qué es el sistema
 
@@ -103,7 +103,7 @@ flowchart LR
 - El rol de base de datos de la aplicación no es dueño de las tablas y no tiene `BYPASSRLS`. Las migraciones usan otro rol.
 - Un disparador impide que una empresa fije un parámetro global o un valor menos estricto que el global.
 
-Estas reglas ya están probadas. `db/pruebas/aislamiento_y_parametros.sql` ejecuta 59 comprobaciones con varias empresas y un rol sin privilegios, y todas dan el resultado esperado: sin empresa fijada no se ve nada, una empresa no puede leer, insertar ni modificar filas de otra, los parámetros menos estrictos se rechazan, el diseño publicado y la instancia no cambian y la bitácora no admite cambios ni borrados, y su cadena se verifica. Esa prueba debe correr en la canalización en cada cambio de esquema.
+Estas reglas ya están probadas. `db/pruebas/aislamiento_y_parametros.sql` ejecuta 109 comprobaciones (una por línea de `aislamiento_y_parametros.esperado`) con varias empresas y un rol sin privilegios, y todas dan el resultado esperado: sin empresa fijada no se ve nada, una empresa no puede leer, insertar ni modificar filas de otra, los parámetros menos estrictos se rechazan, el diseño publicado y la instancia no cambian y la bitácora no admite cambios ni borrados, y su cadena se verifica. Esa prueba debe correr en la canalización en cada cambio de esquema.
 
 ### 4.3 Control de versiones y flujo de trabajo
 

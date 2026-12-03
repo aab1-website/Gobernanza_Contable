@@ -25,7 +25,7 @@ Reglas de la API que conviene recordar:
 - La bitácora guarda una instantánea al iniciar la instancia.
 - `Instancia.datos` está expuesto.
 
-La prueba RLS (`db/pruebas/aislamiento_y_parametros.sql`) tiene ahora 59 comprobaciones.
+La prueba RLS (`db/pruebas/aislamiento_y_parametros.sql`) tiene ahora 109 comprobaciones, una por línea de `aislamiento_y_parametros.esperado`; `verificar_aislamiento.sh` agrega `verificar_cadena.sh` sobre dos empresas y la concurrencia de 8 sesiones.
 
 ## 2. Evidencia de staging (2026-12-02 y 2026-12-03)
 
@@ -42,7 +42,7 @@ La prueba RLS (`db/pruebas/aislamiento_y_parametros.sql`) tiene ahora 59 comprob
 
 ## 3. Decisiones de Andrés
 
-Las catorce de la sección 4 del plan, todas en su opción a, más una:
+Las catorce del plan de la fase 2 (sección 4, documento fuera del repositorio), todas en su opción a, más dos:
 
 1. Invitación de personas por guion del repositorio, sin ruta de administración en la API.
 2. TOTP exigido para decidir desde la fase 2, con una persona de prueba aparte en staging.
@@ -58,7 +58,8 @@ Las catorce de la sección 4 del plan, todas en su opción a, más una:
 12. Normas sin edición ni artículo en `Referencia/` se citan `Norma:por confirmar, por confirmar`.
 13. Solo el solicitante corrige una instancia bloqueada.
 14. «Entrega del fondo» en Gastos y rendiciones no se marca como pago; se anota para un profesional.
-15. Un parámetro propio solo rige desde hoy (2026-12-02).
+15. Un parámetro propio rige desde hoy o desde una fecha posterior, nunca con vigencia retroactiva (decisión del 2026-12-02).
+16. Plan maestro aprobado en su conjunto (decisión del 2026-12-03).
 
 ## 4. Lo que no se construyó, y por qué
 

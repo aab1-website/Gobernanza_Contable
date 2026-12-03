@@ -26,7 +26,7 @@ Fases 0, 1 y 2 terminadas (ver `docs/04-hoja-de-ruta.md` y `docs/06-cierre-fase-
 | `db/semillas/0001_bolivia.sql` | Parámetros, controles y plantillas de Bolivia generados desde `packages/paquete-bo`; solo para prueba y staging (los parámetros CG van con `verificado=false`) |
 | `db/verificar_cadena.sh` | Verifica la cadena de huellas de una empresa con `verificar_cadena()` |
 | `db/admin/` | SQL de administración que usan los guiones de alta: `alta_empresa.sql`, `invitar_persona.sql`, `verificar_invitacion.sql` |
-| `db/pruebas/aislamiento_y_parametros.sql` | 59 comprobaciones (las líneas de `aislamiento_y_parametros.esperado`): aislamiento, jerarquía de parámetros, `usuario_por_sub`, membresías, inmutabilidad del diseño y de la instancia, bitácora encadenada, correlativos y copia de plantillas |
+| `db/pruebas/aislamiento_y_parametros.sql` | 109 comprobaciones, una por línea de `aislamiento_y_parametros.esperado` (59 resultados, 47 errores esperados y 3 etiquetas de comando): aislamiento, jerarquía de parámetros, `usuario_por_sub`, membresías, inmutabilidad del diseño y de la instancia, bitácora encadenada, correlativos y copia de plantillas |
 | `db/pruebas/verificar_aislamiento.sh` | Aplica las migraciones en una base vacía y exige los resultados de `aislamiento_y_parametros.esperado`; lo corre el job `prueba-rls` del CI |
 | `api/openapi.yaml` | Contrato OpenAPI 3.1 |
 | `package.json`, `pnpm-workspace.yaml` | Monorepositorio pnpm con las políticas de cadena de suministro (antigüedad mínima de 7 días, sin scripts de instalación) |
@@ -87,7 +87,6 @@ Sobre un PostgreSQL 16 vacío y desechable (el script crea y borra el rol `app` 
 
 ## Pendientes que decide Andrés
 
-- Aprobación del plan maestro.
 - Sistema contable de destino, que puede variar por empresa.
 - Validación profesional de los parámetros tributarios de Bolivia.
 

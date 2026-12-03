@@ -16,7 +16,7 @@ Las fases están ordenadas por dependencia. No llevan fechas: dependen de la apr
 
 ## Fases terminadas
 
-- **Fase 0:** proyecto de Google Cloud creado el 2026-11-20 y plan aprobado por Andrés, bloque por bloque.
+- **Fase 0:** proyecto de Google Cloud creado el 2026-11-20 y plan aprobado por Andrés, bloque por bloque y en su conjunto el 2026-12-03.
 - **Fase 1:** prueba RLS en verde en el CI, despliegue automático a `staging`, respaldo cifrado diario con restauración comprobada e Identity Platform.
 - **Fase 2:** los siete flujos del catálogo se ejecutan de extremo a extremo por API. La prueba corre en el CI (`flujos.integracion.test.ts`) y se repitió en staging con TOTP real de Identity Platform: Compras de 18.500 Bs completada con 16 acciones, cadena íntegra y registro R-0001 con huella de cierre coincidente. Detalle en `06-cierre-fase-2.md`.
 

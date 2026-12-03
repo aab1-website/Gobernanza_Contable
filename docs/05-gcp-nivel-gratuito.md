@@ -175,7 +175,7 @@ Notas de operación:
   - `REVOKE TEMPORARY` en vigor en staging: ni `public` ni `app` crean tablas temporales.
 - **Sigue pendiente:**
   - Abrir la API a internet con App Check y límite de tasa por IP, persona y empresa (fase 3).
-  - Enrolar el TOTP desde el cliente web (fase 3) (hoy el enrolamiento se hace desde el guion de prueba: por confirmar).
+  - Enrolar el TOTP desde el cliente web (fase 3); hoy solo lo enrola `infra/gcp/probar-flujos-staging.sh` durante la corrida y lo retira al final.
   - Cloud SQL antes de cargar datos reales (fase 7).
   - Anclaje externo de la última huella de la bitácora (producción).
 

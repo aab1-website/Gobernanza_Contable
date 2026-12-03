@@ -20,9 +20,9 @@ El esquema completo está en `db/schema.sql`. Este documento explica la tabla un
 | `parametro_pais` | Valor global por país, con vigencia y base normativa | Bolivia, Bs 50.000, DS 27874 |
 | `parametro_empresa` | Valor propio de una empresa, con vigencia y quién lo definió | Bs 20.000 |
 
-La función `parametro_vigente(clave, fecha)` devuelve el más estricto entre el valor propio de la empresa activa y el global de su país en esa fecha (migración 0004; antes devolvía el propio aunque un global posterior fuera más estricto). Un parámetro propio solo rige desde hoy: no se fija con vigencia retroactiva (decisión de Andrés, 2026-12-02). En la ejecución, un parámetro personalizable toma el más estricto entre su valor a la fecha del documento y el de hoy.
+La función `parametro_vigente(clave, fecha)` devuelve el más estricto entre el valor propio de la empresa activa y el global de su país en esa fecha (migración 0004; antes devolvía el propio aunque un global posterior fuera más estricto). Un parámetro propio rige desde hoy o desde una fecha posterior: la API rechaza una vigencia retroactiva con 422 (`rutas/parametros.ts`); la base no lo impone (decisión de Andrés, 2026-12-02). En la ejecución, un parámetro personalizable toma el más estricto entre su valor a la fecha del documento y el de hoy.
 
-Un disparador (`parametro_empresa_valido`, que ahora comprueba `personalizable` antes de convertir a número) rechaza dos cosas: fijar un parámetro que no es personalizable y fijar un valor menos estricto que el global. Así, una empresa puede bajar su límite de pagos en efectivo de Bs 50.000 a Bs 20.000, o alargar su conservación de 8 a 10 años, pero no al revés, y no puede tocar la alícuota del IVA.
+Un disparador (`parametro_empresa_control`, cuya función `parametro_empresa_valido` ahora comprueba `personalizable` antes de convertir a número) rechaza dos cosas: fijar un parámetro que no es personalizable y fijar un valor menos estricto que el global. Así, una empresa puede bajar su límite de pagos en efectivo de Bs 50.000 a Bs 20.000, o alargar su conservación de 8 a 10 años, pero no al revés, y no puede tocar la alícuota del IVA.
 
 Parámetros previstos para Bolivia:
 
