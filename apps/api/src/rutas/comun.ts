@@ -27,3 +27,8 @@ export function validar<T extends z.ZodType>(esquema: T, entrada: unknown): z.ou
 
 // `guid` acepta cualquier UUID con forma válida (la variante estricta rechazaría ids de prueba).
 export const esquemaUuid = z.guid();
+
+/** Fecha `AAAA-MM-DD` válida con año de 1900 en adelante (PostgreSQL falla con años anteriores a 1 d. C.). */
+export const esquemaFecha = z.iso
+  .date()
+  .refine((f) => Number(f.slice(0, 4)) >= 1900, { message: 'el año debe ser 1900 o posterior' });

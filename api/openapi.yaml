@@ -111,7 +111,7 @@ paths:
       summary: Parámetros con su valor global, el propio de la empresa y el vigente
       parameters:
         - { $ref: '#/components/parameters/empresaId' }
-        - { name: fecha, in: query, schema: { type: string, format: date } }
+        - { name: fecha, in: query, description: 'Fecha de consulta (año 1900 o posterior); por defecto, hoy en La Paz.', schema: { type: string, format: date } }
       responses:
         '200':
           description: Parámetros
@@ -120,6 +120,7 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Parametro' }
+        '422': { $ref: '#/components/responses/Invalido' }
   /parametros/{clave}:
     put:
       tags: [Empresas y parámetros]
@@ -140,7 +141,13 @@ paths:
               required: [valor]
               properties:
                 valor: { type: number, minimum: 0 }
-                vigenteDesde: { type: string, format: date }
+                vigenteDesde:
+                  type: string
+                  format: date
+                  description: >
+                    Igual o posterior a hoy en La Paz (año 1900 o posterior); por defecto, hoy. Un parámetro
+                    propio solo puede regir desde hoy: el pasado no se modifica (422). El valor anterior que
+                    siga abierto se cierra donde empieza el nuevo.
       responses:
         '200':
           description: Parámetro actualizado
@@ -156,7 +163,7 @@ paths:
       summary: Quita el valor propio; vuelve a regir el global
       description: >
         Exige el rol «Administrador de la empresa». Cierra la vigencia con `vigente_hasta` de hoy (La
-        Paz); si el valor empezó hoy, borra la fila.
+        Paz); los valores que empiezan hoy o después se borran, de modo que el global queda restituido por completo.
       parameters:
         - { $ref: '#/components/parameters/empresaId' }
         - { name: clave, in: path, required: true, schema: { type: string } }
@@ -222,6 +229,7 @@ paths:
                 pasos:
                   type: array
                   minItems: 2
+                  maxItems: 100
                   items: { $ref: '#/components/schemas/Paso' }
       responses:
         '201':
@@ -551,7 +559,7 @@ components:
         nombre: { type: string, minLength: 3, maxLength: 120 }
         familia: { $ref: '#/components/schemas/Familia' }
         tratamientoFiscal: { type: string, enum: [iva, sin_iva] }
-        codigoApqc: { type: string }
+        codigoApqc: { type: string, minLength: 1, maxLength: 30 }
     Flujo:
       allOf:
         - { $ref: '#/components/schemas/FlujoEntrada' }
@@ -564,22 +572,22 @@ components:
       type: object
       required: [nombre, tipo]
       properties:
-        nombre: { type: string }
+        nombre: { type: string, minLength: 1, maxLength: 200 }
         tipo: { type: string, enum: [manual, automatico, decision, registro] }
-        rol: { type: string }
-        norma: { type: string }
-        evidenciaExigida: { type: string }
+        rol: { type: string, minLength: 1, maxLength: 120 }
+        norma: { type: string, maxLength: 300 }
+        evidenciaExigida: { type: string, minLength: 1, maxLength: 300 }
         regla: { type: string, enum: [presupuesto, contraparte, documento, expediente, bancarizacion, impuestos] }
         modo: { type: string, enum: [matriz, humano, agente] }
         autonomiaLimite: { type: number, minimum: 0 }
-        criterios: { type: string }
+        criterios: { type: string, minLength: 1, maxLength: 1000 }
         configuracion:
           type: object
           additionalProperties: false
           properties:
-            concepto: { type: string }
-            debe: { type: string }
-            haber: { type: string }
+            concepto: { type: string, minLength: 1, maxLength: 200 }
+            debe: { type: string, minLength: 1, maxLength: 120 }
+            haber: { type: string, minLength: 1, maxLength: 120 }
             pago: { type: boolean }
             autonomia: { type: string, enum: [recomienda, decide] }
     VersionPublicada:

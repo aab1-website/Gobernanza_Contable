@@ -17,6 +17,13 @@ describe('traducirErrorBd', () => {
     expect(foranea?.detalle).not.toMatch(/paso_rol_fk/);
   });
 
+  it('22007 y 22008 (fecha inválida o fuera de rango) dan 422', () => {
+    expect(
+      traducirErrorBd({ code: '22007', message: 'invalid input syntax for type date' })?.estado,
+    ).toBe(422);
+    expect(traducirErrorBd({ code: '22008', message: 'date out of range' })?.estado).toBe(422);
+  });
+
   it('cualquier otro error no se traduce', () => {
     expect(traducirErrorBd({ code: '42P01', message: 'no existe' })).toBeNull();
     expect(traducirErrorBd(new Error('x'))).toBeNull();

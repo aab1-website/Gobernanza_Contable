@@ -24,6 +24,10 @@ export function traducirErrorBd(error: unknown): ErrorHttp | null {
   if (code === 'P0001' && typeof message === 'string') {
     return new ErrorHttp(422, 'Solicitud no válida', message);
   }
+  // 22007 y 22008: fecha con formato o valor inválido (por ejemplo, un año fuera del rango).
+  if (code === '22007' || code === '22008') {
+    return new ErrorHttp(422, 'Solicitud no válida', 'La fecha indicada no es válida.');
+  }
   if (code === '23505') {
     return new ErrorHttp(422, 'Solicitud no válida', 'Ya existe un registro con esos datos.');
   }

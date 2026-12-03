@@ -8,6 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { construirApp } from '../app.js';
 import { crearBaseDatos } from '../base-datos.js';
 import { cargarConfiguracion } from '../config.js';
+import { fechaHoyLaPaz } from '../fecha.js';
+import { buscarClave, guardarClave, type Idempotencia } from '../idempotencia.js';
 import { crearVerificador } from '../identidad.js';
 import { PROYECTO_PRUEBA, crearEmisorPrueba } from '../prueba/ayuda-identidad.js';
 
@@ -40,9 +42,9 @@ async function llamar(
   empresa: string,
   metodo: 'GET' | 'POST' | 'PUT' | 'DELETE',
   url: string,
-  opciones: { cuerpo?: unknown; clave?: string } = {},
+  opciones: { cuerpo?: unknown; clave?: string; token?: string } = {},
 ) {
-  const token = await emisor.firmar({ sub });
+  const token = opciones.token ?? (await emisor.firmar({ sub }));
   return app.inject({
     method: metodo,
     url,
@@ -281,15 +283,111 @@ describe('parámetros', () => {
     expect(r.statusCode).toBe(404);
   });
 
-  it('una fecha pasada devuelve el valor propio que regía entonces', async () => {
-    await llamar(FRAN, EMPRESA_3, 'PUT', url, {
-      cuerpo: { valor: 40000, vigenteDesde: '2025-01-01' },
+  it('una vigencia pasada da 422 sin cambiar nada; hoy y el futuro dan 200', async () => {
+    const hoy = fechaHoyLaPaz();
+    expect(
+      (await llamar(FRAN, EMPRESA_3, 'PUT', url, { cuerpo: { valor: 30000 } })).statusCode,
+    ).toBe(200);
+
+    const pasada = await llamar(FRAN, EMPRESA_3, 'PUT', url, {
+      cuerpo: { valor: 10000, vigenteDesde: '2025-01-01' },
     });
-    expect(await umbral(GUS, EMPRESA_3, '2025-06-01')).toMatchObject({ valorVigente: 40000 });
-    expect(await umbral(GUS, EMPRESA_3, '2024-06-01')).toMatchObject({ valorVigente: 50000 });
-    // DELETE cierra la vigencia hoy: el valor empezó antes, así que la fila se conserva y deja de regir hoy.
-    await llamar(FRAN, EMPRESA_3, 'DELETE', url);
-    expect(await umbral(GUS, EMPRESA_3)).toMatchObject({ valorVigente: 50000 });
-    expect(await umbral(GUS, EMPRESA_3, '2025-06-01')).toMatchObject({ valorVigente: 40000 });
+    expect(pasada.statusCode).toBe(422);
+    expect(pasada.json().detail).toBe(
+      'Un parámetro propio solo puede regir desde hoy; el pasado no se modifica.',
+    );
+    expect(await umbral(GUS, EMPRESA_3)).toMatchObject({ valorVigente: 30000 });
+    expect(await umbral(GUS, EMPRESA_3, '2025-06-01')).toMatchObject({ valorVigente: 50000 });
+
+    const hoyExplicito = await llamar(FRAN, EMPRESA_3, 'PUT', url, {
+      cuerpo: { valor: 25000, vigenteDesde: hoy },
+    });
+    expect(hoyExplicito.statusCode).toBe(200);
+    expect(hoyExplicito.json()).toMatchObject({ valorVigente: 25000 });
+
+    const futuro = await llamar(FRAN, EMPRESA_3, 'PUT', url, {
+      cuerpo: { valor: 20000, vigenteDesde: '2099-01-01' },
+    });
+    expect(futuro.statusCode).toBe(200);
+    // Hoy sigue rigiendo el anterior, que se cerró donde empieza el nuevo: nunca dos vigentes.
+    expect(futuro.json()).toMatchObject({ valorVigente: 25000 });
+    expect(await umbral(GUS, EMPRESA_3, '2098-12-31')).toMatchObject({ valorVigente: 25000 });
+    expect(await umbral(GUS, EMPRESA_3, '2099-06-01')).toMatchObject({ valorVigente: 20000 });
+  });
+
+  it('DELETE borra también los valores futuros y restituye por completo el global', async () => {
+    expect((await llamar(FRAN, EMPRESA_3, 'DELETE', url)).statusCode).toBe(204);
+    for (const fecha of [undefined, '2099-06-01']) {
+      const p = await umbral(GUS, EMPRESA_3, fecha);
+      expect(p, String(fecha)).toMatchObject({ valorVigente: 50000 });
+      expect(p).not.toHaveProperty('valorEmpresa');
+    }
+  });
+
+  it('una fecha con año menor a 1900 da 422 al consultar y al fijar', async () => {
+    const consulta = await llamar(GUS, EMPRESA_3, 'GET', '/v1/parametros?fecha=0000-01-01');
+    const fijar = await llamar(FRAN, EMPRESA_3, 'PUT', url, {
+      cuerpo: { valor: 1000, vigenteDesde: '0000-01-01' },
+    });
+    expect(consulta.statusCode).toBe(422);
+    expect(fijar.statusCode).toBe(422);
+  });
+});
+
+describe('concurrencia', () => {
+  it('varios POST /flujos con la misma clave en paralelo devuelven el mismo flujo', async () => {
+    const cuerpo = { nombre: 'Flujo en carrera', familia: 'ingreso', tratamientoFiscal: 'sin_iva' };
+    const clave = 'clave-carrera-flujos-0001';
+    const respuestas = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        llamar(FRAN, EMPRESA_3, 'POST', '/v1/flujos', { cuerpo, clave }),
+      ),
+    );
+    expect(respuestas.map((r) => r.statusCode)).toEqual(Array(8).fill(201));
+    expect(new Set(respuestas.map((r) => r.json().id)).size).toBe(1);
+    const lista = await llamar(FRAN, EMPRESA_3, 'GET', '/v1/flujos');
+    const iguales = (lista.json() as { nombre: string }[]).filter(
+      (f) => f.nombre === 'Flujo en carrera',
+    );
+    expect(iguales).toHaveLength(1);
+  });
+
+  it('el candado de la clave hace que la segunda transacción vea lo que confirmó la primera', async () => {
+    const FRAN_ID = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+    const idem: Idempotencia = {
+      clave: 'clave-candado-directa-01',
+      operacion: 'prueba',
+      huella: 'a'.repeat(64),
+    };
+    let tieneCandado!: () => void;
+    const aviso = new Promise<void>((resolver) => {
+      tieneCandado = resolver;
+    });
+    const primera = base.enTransaccionDeEmpresa(EMPRESA_3, FRAN_ID, async (c) => {
+      expect(await buscarClave(c, idem)).toBeNull();
+      tieneCandado();
+      // La segunda ya está esperando el candado cuando esta guarda y confirma.
+      await new Promise((r) => setTimeout(r, 300));
+      await guardarClave(c, EMPRESA_3, FRAN_ID, idem, 201, 'flujo', 'recurso-1');
+    });
+    const segunda = aviso.then(() =>
+      base.enTransaccionDeEmpresa(EMPRESA_3, FRAN_ID, (c) => buscarClave(c, idem)),
+    );
+    const [, vista] = await Promise.all([primera, segunda]);
+    expect(vista).toMatchObject({ estadoHttp: 201, recursoId: 'recurso-1' });
+  });
+
+  it('dos publicaciones simultáneas de versión dan versiones distintas, sin 500', async () => {
+    const id = await idDeFlujo('Compras a pago');
+    const url = `/v1/flujos/${id}/versiones`;
+    const token = await emisor.firmar({ sub: FRAN });
+    const [a, b] = await Promise.all([
+      llamar(FRAN, EMPRESA_3, 'POST', url, { cuerpo: { pasos: PASOS_COMPRAS }, token }),
+      llamar(FRAN, EMPRESA_3, 'POST', url, { cuerpo: { pasos: PASOS_COMPRAS }, token }),
+    ]);
+    expect([a.statusCode, b.statusCode]).toEqual([201, 201]);
+    const versiones = [a.json().version, b.json().version] as number[];
+    expect(new Set(versiones).size).toBe(2);
+    expect(Math.abs(Number(versiones[0]) - Number(versiones[1]))).toBe(1);
   });
 });

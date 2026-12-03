@@ -5,7 +5,7 @@ import type { BaseDatos, Transaccion } from '../base-datos.js';
 import { ErrorHttp } from '../errores-bd.js';
 import { exigirEmpresaActiva } from '../empresa-activa.js';
 import { fechaHoyLaPaz } from '../fecha.js';
-import { contextoEmpresa, validar } from './comun.js';
+import { contextoEmpresa, esquemaFecha, validar } from './comun.js';
 
 // Parámetros de la empresa: global (por país) y propio, que solo puede ser más estricto (lo impone
 // el disparador de la base y su mensaje sale como 422). Leer lo puede toda persona con membresía;
@@ -66,11 +66,14 @@ async function leerParametros(
   return r.rows.map(aParametro);
 }
 
-const esquemaConsulta = z.object({ fecha: z.iso.date().optional() });
+const MENSAJE_SOLO_DESDE_HOY =
+  'Un parámetro propio solo puede regir desde hoy; el pasado no se modifica.';
+
+const esquemaConsulta = z.object({ fecha: esquemaFecha.optional() });
 const esquemaClave = z.string().min(1).max(80);
 const esquemaValor = z.object({
   valor: z.number().finite().min(0),
-  vigenteDesde: z.iso.date().optional(),
+  vigenteDesde: esquemaFecha.optional(),
 });
 
 export function registrarRutasParametros(
@@ -95,15 +98,29 @@ export function registrarRutasParametros(
       const existe = await cliente.query('SELECT 1 FROM parametro_def WHERE clave = $1', [clave]);
       if (existe.rowCount === 0) throw new ErrorHttp(404, 'No encontrado');
       const desde = cuerpo.vigenteDesde ?? hoy;
-      // Si la vigencia ya existe se reemplaza el valor. Los dos caminos pasan por el disparador
-      // `parametro_empresa_control`: un valor menos estricto que el global, o de un parámetro solo
-      // global, lo rechaza la base y sale como 422.
-      await cliente.query(
+      // El pasado no se modifica: un valor propio solo puede regir desde hoy (La Paz) en adelante.
+      if (desde < hoy) throw new ErrorHttp(422, 'Solicitud no válida', MENSAJE_SOLO_DESDE_HOY);
+      // Si la vigencia ya existe se reemplaza el valor, pero solo una que no sea del pasado. Los
+      // dos caminos pasan por el disparador `parametro_empresa_control`: un valor menos estricto
+      // que el global, o de un parámetro solo global, lo rechaza la base y sale como 422.
+      const fijado = await cliente.query(
         `INSERT INTO parametro_empresa (empresa_id, clave, valor, vigente_desde, definido_por)
          VALUES ($1, $2, $3::jsonb, $4::date, $5)
          ON CONFLICT (empresa_id, clave, vigente_desde)
-         DO UPDATE SET valor = EXCLUDED.valor, vigente_hasta = NULL, definido_por = EXCLUDED.definido_por`,
-        [empresaId, clave, JSON.stringify({ v: cuerpo.valor }), desde, usuarioId],
+         DO UPDATE SET valor = EXCLUDED.valor, vigente_hasta = NULL, definido_por = EXCLUDED.definido_por
+         WHERE parametro_empresa.vigente_desde >= $6::date
+         RETURNING id`,
+        [empresaId, clave, JSON.stringify({ v: cuerpo.valor }), desde, usuarioId, hoy],
+      );
+      if (fijado.rowCount === 0) {
+        throw new ErrorHttp(422, 'Solicitud no válida', MENSAJE_SOLO_DESDE_HOY);
+      }
+      // El valor anterior que siga abierto se cierra donde empieza el nuevo: nunca dos vigentes.
+      await cliente.query(
+        `UPDATE parametro_empresa SET vigente_hasta = $3::date
+          WHERE empresa_id = $1 AND clave = $2
+            AND vigente_desde < $3::date AND (vigente_hasta IS NULL OR vigente_hasta > $3::date)`,
+        [empresaId, clave, desde],
       );
       const [parametro] = await leerParametros(cliente, hoy, clave);
       if (parametro === undefined) throw new Error('el parámetro fijado no se pudo leer');
@@ -120,10 +137,11 @@ export function registrarRutasParametros(
       await baseDatos.enTransaccionDeEmpresa(empresaId, usuarioId, async (cliente) => {
         await exigirAdministrador(cliente, usuarioId, hoy);
         const clave = validar(esquemaClave, (solicitud.params as { clave?: unknown }).clave);
-        // El valor que empezó hoy se borra (no queda una vigencia vacía); el anterior se cierra hoy.
+        // Los valores que empiezan hoy o después se borran (no queda una vigencia vacía ni futura,
+        // y el global se restituye por completo); el anterior se cierra hoy.
         await cliente.query(
           `DELETE FROM parametro_empresa
-          WHERE empresa_id = $1 AND clave = $2 AND vigente_desde = $3::date`,
+          WHERE empresa_id = $1 AND clave = $2 AND vigente_desde >= $3::date`,
           [empresaId, clave, hoy],
         );
         await cliente.query(

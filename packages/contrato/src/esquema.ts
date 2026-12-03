@@ -117,7 +117,7 @@ export interface paths {
         post?: never;
         /**
          * Quita el valor propio; vuelve a regir el global
-         * @description Exige el rol «Administrador de la empresa». Cierra la vigencia con `vigente_hasta` de hoy (La Paz); si el valor empezó hoy, borra la fila.
+         * @description Exige el rol «Administrador de la empresa». Cierra la vigencia con `vigente_hasta` de hoy (La Paz); los valores que empiezan hoy o después se borran, de modo que el global queda restituido por completo.
          */
         delete: operations["quitarParametroEmpresa"];
         options?: never;
@@ -644,6 +644,7 @@ export interface operations {
     listarParametros: {
         parameters: {
             query?: {
+                /** @description Fecha de consulta (año 1900 o posterior); por defecto, hoy en La Paz. */
                 fecha?: string;
             };
             header: {
@@ -664,6 +665,7 @@ export interface operations {
                     "application/json": components["schemas"]["Parametro"][];
                 };
             };
+            422: components["responses"]["Invalido"];
         };
     };
     fijarParametroEmpresa: {
@@ -682,7 +684,10 @@ export interface operations {
             content: {
                 "application/json": {
                     valor: number;
-                    /** Format: date */
+                    /**
+                     * Format: date
+                     * @description Igual o posterior a hoy en La Paz (año 1900 o posterior); por defecto, hoy. Un parámetro propio solo puede regir desde hoy: el pasado no se modifica (422). El valor anterior que siga abierto se cierra donde empieza el nuevo.
+                     */
                     vigenteDesde?: string;
                 };
             };

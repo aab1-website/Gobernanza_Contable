@@ -183,6 +183,19 @@ describe('rutas de diseño y parámetros (base simulada)', () => {
     }
   });
 
+  it('una vigencia pasada o con año menor a 1900 al fijar un parámetro responde 422', async () => {
+    app = crear((sql) => (esRoles(sql) ? ADMIN : [{ '?column?': 1 }]));
+    for (const vigenteDesde of ['2020-01-01', '0000-01-01']) {
+      const r = await app.inject({
+        method: 'PUT',
+        url: '/v1/parametros/umbral_bancarizacion',
+        headers: cabeceras,
+        payload: { valor: 1000, vigenteDesde },
+      });
+      expect(r.statusCode, vigenteDesde).toBe(422);
+    }
+  });
+
   it('un parámetro desconocido responde 404', async () => {
     app = crear((sql) => (esRoles(sql) ? ADMIN : []));
     const r = await app.inject({
