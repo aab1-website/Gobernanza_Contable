@@ -1,4 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "exclude": ["src/**/*.test.ts", "src/prueba/**"]
+  "exclude": ["src/**/*.test.ts", "src/prueba/**"],
+  "references": [{ "path": "../../packages/motor" }, { "path": "../../packages/paquete-bo" }]
 }

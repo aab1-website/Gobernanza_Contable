@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "exclude": ["src/**/*.test.ts", "src/generar-semillas.ts"],
+  "references": [{ "path": "../motor" }]
+}

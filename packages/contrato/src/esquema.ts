@@ -111,11 +111,14 @@ export interface paths {
         get?: never;
         /**
          * Fija el valor propio de la empresa para un parámetro personalizable
-         * @description Se rechaza si el parámetro es solo global o si el valor es menos estricto que el global.
+         * @description Exige el rol «Administrador de la empresa». Se rechaza (422, con el mensaje de la base) si el parámetro es solo global o si el valor es menos estricto que el global.
          */
         put: operations["fijarParametroEmpresa"];
         post?: never;
-        /** Quita el valor propio; vuelve a regir el global */
+        /**
+         * Quita el valor propio; vuelve a regir el global
+         * @description Exige el rol «Administrador de la empresa». Cierra la vigencia con `vigente_hasta` de hoy (La Paz); los valores que empiezan hoy o después se borran, de modo que el global queda restituido por completo.
+         */
         delete: operations["quitarParametroEmpresa"];
         options?: never;
         head?: never;
@@ -135,7 +138,10 @@ export interface paths {
         /** Lista los flujos de la empresa */
         get: operations["listarFlujos"];
         put?: never;
-        /** Crea un flujo en borrador */
+        /**
+         * Crea un flujo en borrador
+         * @description Exige el rol «Administrador de la empresa».
+         */
         post: operations["crearFlujo"];
         delete?: never;
         options?: never;
@@ -155,7 +161,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Valida el diseño y publica una nueva versión */
+        /**
+         * Valida el diseño y publica una nueva versión
+         * @description Exige el rol «Administrador de la empresa». Un rol que no existe en la empresa, o un control obligatorio de severidad error sin cumplir, responde 422 con `errores`.
+         */
         post: operations["publicarVersion"];
         delete?: never;
         options?: never;
@@ -367,6 +376,7 @@ export interface components {
             title: string;
             status: number;
             detail?: string;
+            errores?: string[];
         };
         FlujoEntrada: {
             nombre: string;
@@ -393,7 +403,14 @@ export interface components {
             modo?: "matriz" | "humano" | "agente";
             autonomiaLimite?: number;
             criterios?: string;
-            configuracion?: Record<string, never>;
+            configuracion?: {
+                concepto?: string;
+                debe?: string;
+                haber?: string;
+                pago?: boolean;
+                /** @enum {string} */
+                autonomia?: "recomienda" | "decide";
+            };
         };
         VersionPublicada: {
             version: number;
@@ -512,6 +529,8 @@ export interface components {
         autorizacionServerless: string;
         /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
         empresaId: string;
+        /** @description Clave opcional de 16 a 128 caracteres (letras, números, guion y guion bajo) para repetir una creación sin duplicarla. Con la misma clave y la misma solicitud se devuelve el mismo recurso leído de nuevo; con la misma clave y otra solicitud, 422. Vale por persona y empresa. */
+        idempotencyKey: string;
         flujoId: string;
         instanciaId: string;
     };
@@ -625,6 +644,7 @@ export interface operations {
     listarParametros: {
         parameters: {
             query?: {
+                /** @description Fecha de consulta (año 1900 o posterior); por defecto, hoy en La Paz. */
                 fecha?: string;
             };
             header: {
@@ -645,6 +665,7 @@ export interface operations {
                     "application/json": components["schemas"]["Parametro"][];
                 };
             };
+            422: components["responses"]["Invalido"];
         };
     };
     fijarParametroEmpresa: {
@@ -663,7 +684,10 @@ export interface operations {
             content: {
                 "application/json": {
                     valor: number;
-                    /** Format: date */
+                    /**
+                     * Format: date
+                     * @description Igual o posterior a hoy en La Paz (año 1900 o posterior); por defecto, hoy. Un parámetro propio solo puede regir desde hoy: el pasado no se modifica (422). El valor anterior que siga abierto se cierra donde empieza el nuevo.
+                     */
                     vigenteDesde?: string;
                 };
             };
@@ -679,6 +703,7 @@ export interface operations {
                 };
             };
             403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
             422: components["responses"]["Invalido"];
         };
     };
@@ -703,6 +728,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            403: components["responses"]["SinPermiso"];
         };
     };
     listarFlujos: {
@@ -734,6 +760,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Clave opcional de 16 a 128 caracteres (letras, números, guion y guion bajo) para repetir una creación sin duplicarla. Con la misma clave y la misma solicitud se devuelve el mismo recurso leído de nuevo; con la misma clave y otra solicitud, 422. Vale por persona y empresa. */
+                "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
             };
             path?: never;
             cookie?: never;
@@ -753,6 +781,7 @@ export interface operations {
                     "application/json": components["schemas"]["Flujo"];
                 };
             };
+            403: components["responses"]["SinPermiso"];
             422: components["responses"]["Invalido"];
         };
     };
@@ -762,6 +791,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Clave opcional de 16 a 128 caracteres (letras, números, guion y guion bajo) para repetir una creación sin duplicarla. Con la misma clave y la misma solicitud se devuelve el mismo recurso leído de nuevo; con la misma clave y otra solicitud, 422. Vale por persona y empresa. */
+                "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
             };
             path: {
                 flujoId: components["parameters"]["flujoId"];
@@ -785,6 +816,8 @@ export interface operations {
                     "application/json": components["schemas"]["VersionPublicada"];
                 };
             };
+            403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
             422: components["responses"]["Invalido"];
         };
     };

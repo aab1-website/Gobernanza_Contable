@@ -14,10 +14,11 @@ RUN corepack enable
 COPY . .
 # Instalación reproducible y sin scripts de instalación (cadena de suministro, NPM-09 y NPM-10).
 RUN pnpm install --frozen-lockfile --ignore-scripts
-RUN pnpm --filter @gobernanza/api build
+# `@gobernanza/api...` compila la API y, antes, los paquetes de los que depende (motor y paquete-bo).
+RUN pnpm --filter "@gobernanza/api..." build
 # `pnpm deploy` copia solo lo publicable (campo `files`: dist) y las dependencias de producción.
-# pnpm 11 exige `--legacy` salvo que el espacio de trabajo use inject-workspace-packages; la API
-# no depende de otros paquetes del monorepositorio y no lo usa.
+# pnpm 11 exige `--legacy` salvo que el espacio de trabajo use inject-workspace-packages; con --legacy
+# los paquetes del espacio de trabajo (motor y paquete-bo) se copian con su `dist` a node_modules.
 RUN pnpm --filter @gobernanza/api deploy --prod --legacy /prod/api
 
 # --- Etapa 2: ejecución --------------------------------------------------------------------------

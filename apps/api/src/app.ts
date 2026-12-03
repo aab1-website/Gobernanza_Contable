@@ -1,7 +1,10 @@
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import { SinAccesoEmpresa, type BaseDatos } from './base-datos.js';
 import type { Configuracion } from './config.js';
+import { ErrorHttp, traducirErrorBd } from './errores-bd.js';
 import { registrarIdentidad, type VerificadorIdentidad } from './identidad.js';
+import { registrarRutasDiseno } from './rutas/diseno.js';
+import { registrarRutasParametros } from './rutas/parametros.js';
 
 // API REST en Fastify para Cloud Run (fase 1, bloques 5 y 6). Infraestructura pública (la raíz, la
 // salud y la versión, marcadas `config: { publica: true }`, igual que `security: []` en el
@@ -35,6 +38,7 @@ interface Problema {
   title: string;
   status: number;
   detail?: string;
+  errores?: readonly string[];
 }
 
 export function construirApp(dependencias: DependenciasApp): FastifyInstance {
@@ -84,6 +88,14 @@ export function construirApp(dependencias: DependenciasApp): FastifyInstance {
   app.setErrorHandler(async (error: FastifyError, solicitud, respuesta) => {
     if (error instanceof SinAccesoEmpresa) {
       return respuesta.code(403).type(TIPO_PROBLEMA).send(problema(403, 'Sin acceso a la empresa'));
+    }
+    // Errores de negocio (403, 404, 422 con lista) y los de la base que son una respuesta del
+    // esquema (disparadores y restricciones): 4xx con mensaje útil y sin detalle técnico.
+    const negocio = error instanceof ErrorHttp ? error : traducirErrorBd(error);
+    if (negocio !== null) {
+      const cuerpo = problema(negocio.estado, negocio.titulo, negocio.detalle);
+      if (negocio.errores !== undefined) cuerpo.errores = negocio.errores;
+      return respuesta.code(negocio.estado).type(TIPO_PROBLEMA).send(cuerpo);
     }
     const estado =
       error.statusCode !== undefined && error.statusCode >= 400 ? error.statusCode : 500;
@@ -223,6 +235,8 @@ export function construirApp(dependencias: DependenciasApp): FastifyInstance {
           });
         },
       );
+      registrarRutasDiseno(v1, { baseDatos });
+      registrarRutasParametros(v1, { baseDatos });
     },
     { prefix: '/v1' },
   );

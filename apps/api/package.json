@@ -13,6 +13,8 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
+    "@gobernanza/motor": "workspace:*",
+    "@gobernanza/paquete-bo": "workspace:*",
     "fastify": "^5.12.8",
     "jose": "6.2.18",
     "pg": "^8.23.1",

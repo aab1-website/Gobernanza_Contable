@@ -111,7 +111,7 @@ paths:
       summary: Parámetros con su valor global, el propio de la empresa y el vigente
       parameters:
         - { $ref: '#/components/parameters/empresaId' }
-        - { name: fecha, in: query, schema: { type: string, format: date } }
+        - { name: fecha, in: query, description: 'Fecha de consulta (año 1900 o posterior); por defecto, hoy en La Paz.', schema: { type: string, format: date } }
       responses:
         '200':
           description: Parámetros
@@ -120,12 +120,15 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Parametro' }
+        '422': { $ref: '#/components/responses/Invalido' }
   /parametros/{clave}:
     put:
       tags: [Empresas y parámetros]
       operationId: fijarParametroEmpresa
       summary: Fija el valor propio de la empresa para un parámetro personalizable
-      description: Se rechaza si el parámetro es solo global o si el valor es menos estricto que el global.
+      description: >
+        Exige el rol «Administrador de la empresa». Se rechaza (422, con el mensaje de la base) si el
+        parámetro es solo global o si el valor es menos estricto que el global.
       parameters:
         - { $ref: '#/components/parameters/empresaId' }
         - { name: clave, in: path, required: true, schema: { type: string } }
@@ -138,7 +141,13 @@ paths:
               required: [valor]
               properties:
                 valor: { type: number, minimum: 0 }
-                vigenteDesde: { type: string, format: date }
+                vigenteDesde:
+                  type: string
+                  format: date
+                  description: >
+                    Igual o posterior a hoy en La Paz (año 1900 o posterior); por defecto, hoy. Un parámetro
+                    propio solo puede regir desde hoy: el pasado no se modifica (422). El valor anterior que
+                    siga abierto se cierra donde empieza el nuevo.
       responses:
         '200':
           description: Parámetro actualizado
@@ -146,16 +155,21 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Parametro' }
         '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
         '422': { $ref: '#/components/responses/Invalido' }
     delete:
       tags: [Empresas y parámetros]
       operationId: quitarParametroEmpresa
       summary: Quita el valor propio; vuelve a regir el global
+      description: >
+        Exige el rol «Administrador de la empresa». Cierra la vigencia con `vigente_hasta` de hoy (La
+        Paz); los valores que empiezan hoy o después se borran, de modo que el global queda restituido por completo.
       parameters:
         - { $ref: '#/components/parameters/empresaId' }
         - { name: clave, in: path, required: true, schema: { type: string } }
       responses:
         '204': { description: Eliminado }
+        '403': { $ref: '#/components/responses/SinPermiso' }
   /flujos:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
@@ -175,6 +189,9 @@ paths:
       tags: [Diseño]
       operationId: crearFlujo
       summary: Crea un flujo en borrador
+      description: Exige el rol «Administrador de la empresa».
+      parameters:
+        - { $ref: '#/components/parameters/idempotencyKey' }
       requestBody:
         required: true
         content:
@@ -186,6 +203,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Flujo' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
         '422': { $ref: '#/components/responses/Invalido' }
   /flujos/{flujoId}/versiones:
     parameters:
@@ -194,8 +212,12 @@ paths:
       tags: [Diseño]
       operationId: publicarVersion
       summary: Valida el diseño y publica una nueva versión
+      description: >
+        Exige el rol «Administrador de la empresa». Un rol que no existe en la empresa, o un control
+        obligatorio de severidad error sin cumplir, responde 422 con `errores`.
       parameters:
         - { $ref: '#/components/parameters/flujoId' }
+        - { $ref: '#/components/parameters/idempotencyKey' }
       requestBody:
         required: true
         content:
@@ -207,6 +229,7 @@ paths:
                 pasos:
                   type: array
                   minItems: 2
+                  maxItems: 100
                   items: { $ref: '#/components/schemas/Paso' }
       responses:
         '201':
@@ -214,6 +237,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/VersionPublicada' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
         '422': { $ref: '#/components/responses/Invalido' }
   /instancias:
     parameters:
@@ -443,6 +468,15 @@ components:
       required: true
       description: Empresa activa. Debe ser una en la que la persona tenga membresía.
       schema: { type: string, format: uuid }
+    idempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: >
+        Clave opcional de 16 a 128 caracteres (letras, números, guion y guion bajo) para repetir una
+        creación sin duplicarla. Con la misma clave y la misma solicitud se devuelve el mismo recurso
+        leído de nuevo; con la misma clave y otra solicitud, 422. Vale por persona y empresa.
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,128}$' }
     flujoId: { name: flujoId, in: path, required: true, schema: { type: string, format: uuid } }
     instanciaId: { name: instanciaId, in: path, required: true, schema: { type: string, format: uuid } }
   responses:
@@ -515,6 +549,9 @@ components:
         title: { type: string }
         status: { type: integer }
         detail: { type: string }
+        errores:
+          type: array
+          items: { type: string }
     FlujoEntrada:
       type: object
       required: [nombre, familia, tratamientoFiscal]
@@ -522,7 +559,7 @@ components:
         nombre: { type: string, minLength: 3, maxLength: 120 }
         familia: { $ref: '#/components/schemas/Familia' }
         tratamientoFiscal: { type: string, enum: [iva, sin_iva] }
-        codigoApqc: { type: string }
+        codigoApqc: { type: string, minLength: 1, maxLength: 30 }
     Flujo:
       allOf:
         - { $ref: '#/components/schemas/FlujoEntrada' }
@@ -535,16 +572,24 @@ components:
       type: object
       required: [nombre, tipo]
       properties:
-        nombre: { type: string }
+        nombre: { type: string, minLength: 1, maxLength: 200 }
         tipo: { type: string, enum: [manual, automatico, decision, registro] }
-        rol: { type: string }
-        norma: { type: string }
-        evidenciaExigida: { type: string }
+        rol: { type: string, minLength: 1, maxLength: 120 }
+        norma: { type: string, maxLength: 300 }
+        evidenciaExigida: { type: string, minLength: 1, maxLength: 300 }
         regla: { type: string, enum: [presupuesto, contraparte, documento, expediente, bancarizacion, impuestos] }
         modo: { type: string, enum: [matriz, humano, agente] }
         autonomiaLimite: { type: number, minimum: 0 }
-        criterios: { type: string }
-        configuracion: { type: object }
+        criterios: { type: string, minLength: 1, maxLength: 1000 }
+        configuracion:
+          type: object
+          additionalProperties: false
+          properties:
+            concepto: { type: string, minLength: 1, maxLength: 200 }
+            debe: { type: string, minLength: 1, maxLength: 120 }
+            haber: { type: string, minLength: 1, maxLength: 120 }
+            pago: { type: boolean }
+            autonomia: { type: string, enum: [recomienda, decide] }
     VersionPublicada:
       type: object
       required: [version, avisos]
