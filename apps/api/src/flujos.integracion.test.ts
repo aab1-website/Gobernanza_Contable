@@ -22,7 +22,7 @@ const SOL = 'sub-e2e-sol'; // solicita y ejecuta los pasos manuales
 const DEC = 'sub-e2e-dec'; // decide (y declara el conflicto de interés, que es de «Jefe de área»)
 const ADM = 'sub-e2e-adm'; // «Administrador de la empresa»: publica versiones
 const SHA = 'b'.repeat(64);
-const HOY_FUTURO = '2027-02-01';
+const HOY_FUTURO = '2099-02-01';
 
 const config = cargarConfiguracion({
   ...process.env,
@@ -41,7 +41,7 @@ const flujoPorNombre = new Map<string, string>();
 beforeAll(async () => {
   const verificador = crearVerificador({ proyecto: PROYECTO_PRUEBA, jwks: emisor.jwks });
   app = construirApp({ config, baseDatos: base, verificador, nivelRegistro: 'silent' });
-  // Misma API con otro «hoy»: así un documento de 2027 no es «futuro» y la validación de fechas de
+  // Misma API con otro «hoy»: así un documento de 2099 no es «futuro» y la validación de fechas de
   // producción queda intacta (la fecha de hoy es una dependencia, no una excepción en la ruta).
   appFuturo = construirApp({
     config,
@@ -116,6 +116,7 @@ interface Accion {
   paso: string;
   resultado: string;
   fundamento?: string;
+  huellaPrevia: string;
   huella: string;
 }
 
@@ -458,7 +459,8 @@ describe('los siete flujos del catálogo, de extremo a extremo por la API', () =
 
       // La cadena de la instancia enlaza sin saltos y termina en el cierre del sistema.
       for (let i = 1; i < ultimas.length; i++) {
-        expect(ultimas[i]?.secuencia).toBeGreaterThan(ultimas[i - 1]?.secuencia ?? 0);
+        expect(ultimas[i]?.secuencia).toBe((ultimas[i - 1]?.secuencia ?? 0) + 1);
+        expect(ultimas[i]?.huellaPrevia).toBe(ultimas[i - 1]?.huella);
       }
       expect(ultimas[ultimas.length - 1]?.resultado).toMatch(/^Registro R-\d{4,} generado$/);
 
@@ -544,15 +546,15 @@ describe('versión conservada', () => {
 });
 
 describe('Ley 1733: régimen de IVA separado', () => {
-  it('con regimen_iva «separado» desde 2027-01-01, un documento de 2027-02-01 da neto = round(total/1,13)', async () => {
+  it('con regimen_iva «separado» desde 2099-01-01, un documento de 2099-02-01 da neto = round(total/1,13)', async () => {
     const caso = CASOS[0];
     if (caso === undefined) throw new Error('falta el caso de Compras');
-    // La validación de producción no se toca: con la fecha real de hoy, 2027-02-01 sigue siendo futura.
+    // La validación de producción no se toca: con la fecha real de hoy, 2099-02-01 sigue siendo futura.
     const futura = await llamar(SOL, 'POST', '/v1/instancias', {
       cuerpo: {
         flujoId: flujoId(caso.flujo),
         ...caso.datos,
-        fechaDocumento: '2027-02-01',
+        fechaDocumento: '2099-02-01',
         contraparteVerificada: true,
         dentroPresupuesto: true,
       },
@@ -562,15 +564,15 @@ describe('Ley 1733: régimen de IVA separado', () => {
     await comoAdmin((c) =>
       c.query(
         `INSERT INTO parametro_pais (pais, clave, valor, base_normativa, verificado, vigente_desde)
-         VALUES ('BO', 'regimen_iva', '{"v":"separado"}'::jsonb, 'Ley 1733 (fecha de prueba)', true, '2027-01-01')`,
+         VALUES ('BO', 'regimen_iva', '{"v":"separado"}'::jsonb, 'Ley 1733 (fecha de prueba)', true, '2099-01-01')`,
       ),
     );
     try {
-      // Con el «hoy» simulado de la API (2027-02-01), el documento de ese día es válido.
+      // Con el «hoy» simulado de la API (2099-02-01), el documento de ese día es válido.
       const inicio = await iniciar(
         caso.flujo,
         { ...caso.datos, documentoNumero: '4601' },
-        { fechaDocumento: '2027-02-01' },
+        { fechaDocumento: '2099-02-01' },
         true,
       );
       const fin = await completar(inicio.id, true);
@@ -598,7 +600,7 @@ describe('Ley 1733: régimen de IVA separado', () => {
       const anterior = await iniciar(
         caso.flujo,
         { ...caso.datos, documentoNumero: '4602' },
-        { fechaDocumento: '2026-12-31' },
+        { fechaDocumento: '2098-12-31' },
         true,
       );
       expect((await completar(anterior.id, true)).estado).toBe('completada');
@@ -610,7 +612,7 @@ describe('Ley 1733: régimen de IVA separado', () => {
     } finally {
       await comoAdmin((c) =>
         c.query(
-          "DELETE FROM parametro_pais WHERE pais = 'BO' AND clave = 'regimen_iva' AND vigente_desde = '2027-01-01'",
+          "DELETE FROM parametro_pais WHERE pais = 'BO' AND clave = 'regimen_iva' AND vigente_desde = '2099-01-01'",
         ),
       );
     }

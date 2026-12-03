@@ -34,7 +34,7 @@ export interface DependenciasApp {
   readonly verificador: VerificadorIdentidad;
   /** Nivel y destino de los registros; en las pruebas se fija a «silent». */
   readonly nivelRegistro?: string;
-  /** Fecha de hoy en La Paz (`AAAA-MM-DD`); solo las pruebas la sustituyen, para simular otro día. */
+  /** Fecha de hoy en La Paz (`AAAA-MM-DD`) de las rutas de `/instancias` (nada más la usa); solo las pruebas la sustituyen, para simular otro día. */
   readonly hoy?: () => string;
 }
 

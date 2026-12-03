@@ -15,6 +15,35 @@ interface FilaVerificacion {
 }
 
 export function registrarRutasIntegridad(v1: FastifyInstance, baseDatos: BaseDatos): void {
+  // La ruta no lleva cuerpo, pero un cliente puede enviarla con `Content-Type: application/json` y
+  // sin cuerpo, y Fastify lo rechazaría con 400. Un contexto propio acepta el cuerpo vacío; un cuerpo
+  // con contenido se interpreta como JSON igual que en el resto (y uno inválido sigue dando 400).
+  // El contexto hereda los ganchos de identidad del padre.
+  void v1.register(async (ruta) => {
+    ruta.addContentTypeParser(
+      'application/json',
+      { parseAs: 'string' },
+      (_solicitud, cuerpo, hecho) => {
+        if (cuerpo === '') {
+          hecho(null, undefined);
+          return;
+        }
+        try {
+          hecho(null, JSON.parse(cuerpo as string));
+        } catch {
+          const error = new Error('El cuerpo no es un JSON válido') as Error & {
+            statusCode: number;
+          };
+          error.statusCode = 400;
+          hecho(error, undefined);
+        }
+      },
+    );
+    registrarVerificacion(ruta, baseDatos);
+  });
+}
+
+function registrarVerificacion(v1: FastifyInstance, baseDatos: BaseDatos): void {
   v1.post(
     '/integridad/verificaciones',
     {

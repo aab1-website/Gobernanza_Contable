@@ -86,6 +86,21 @@ describe('POST /v1/integridad/verificaciones (base simulada)', () => {
     expect(r.json()).toEqual({ integra: false, acciones: 10, primeraAlterada: 7 });
   });
 
+  it('sin cuerpo y con Content-Type application/json responde 200, no 400', async () => {
+    app = crear([{ integra: true, acciones: '3', primeraAlterada: null }]);
+    const r = await app.inject({
+      method: 'POST',
+      url: '/v1/integridad/verificaciones',
+      headers: {
+        authorization: `Bearer ${await emisor.firmar()}`,
+        'x-empresa-id': EMPRESA,
+        'content-type': 'application/json',
+      },
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toEqual({ integra: true, acciones: 3, primeraAlterada: null });
+  });
+
   it('sin token: 401; sin membresía en la empresa: 403', async () => {
     app = crear([]);
     expect((await pedir(app, false)).statusCode).toBe(401);
@@ -97,7 +112,7 @@ describe('POST /v1/integridad/verificaciones (base simulada)', () => {
 
 describe('reloj inyectable de la API', () => {
   it('la fecha de hoy inyectada rige la validación de fechaDocumento', async () => {
-    app = crear([], true, [], () => '2027-02-01');
+    app = crear([], true, [], () => '2099-02-01');
     const r = await app.inject({
       method: 'POST',
       url: '/v1/instancias',
@@ -107,7 +122,7 @@ describe('reloj inyectable de la API', () => {
         descripcion: 'Compra',
         contraparte: 'Proveedor',
         importe: 100,
-        fechaDocumento: '2027-02-02',
+        fechaDocumento: '2099-02-02',
       },
     });
     expect(r.statusCode).toBe(422);
