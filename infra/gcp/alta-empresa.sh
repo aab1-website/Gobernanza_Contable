@@ -17,6 +17,8 @@
 #        bash infra/gcp/alta-empresa.sh --validar-solo --matriz archivo.json   (solo valida, sin red)
 # Variables: GC_PROYECTO, GC_NUMERO, GC_VM, GC_ZONA (ver lib-alta.sh).
 set -euo pipefail
+[[ $- == *x* ]] && { echo "No se admite xtrace (expondría secretos)." >&2; exit 2; }
+unset BASH_XTRACEFD
 umask 077
 
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -26,9 +28,9 @@ source "$AQUI/lib-alta.sh"
 RAZON="" NIT="" MATRIZ="" SOLO_VALIDAR=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --razon-social) RAZON="${2:-}"; shift 2 ;;
-    --nit) NIT="${2:-}"; shift 2 ;;
-    --matriz) MATRIZ="${2:-}"; shift 2 ;;
+    --razon-social) necesita_valor $# "$1"; RAZON="$2"; shift 2 ;;
+    --nit) necesita_valor $# "$1"; NIT="$2"; shift 2 ;;
+    --matriz) necesita_valor $# "$1"; MATRIZ="$2"; shift 2 ;;
     --validar-solo) SOLO_VALIDAR=1; shift ;;
     *) fallo "Opción desconocida: $1" ;;
   esac
@@ -48,6 +50,8 @@ jq -e 'type == "array" and length > 0 and all(.[]; type == "object"
   || fallo "La matriz no tiene la forma esperada (arreglo de {familia, desde, hasta, rol})."
 jq -e 'all(.[]; .hasta == null or .hasta > .desde)' "$MATRIZ" >/dev/null \
   || fallo "En la matriz, «hasta» debe ser mayor que «desde» o nulo."
+jq -e 'all(.[]; (.desde, .hasta) | . == null or ((. * 100 | round) / 100 == .))' "$MATRIZ" >/dev/null \
+  || fallo "Los importes de la matriz (desde y hasta) admiten 2 decimales como máximo."
 jq -e '. as $m | [range(0; length) as $i | range($i + 1; length) as $j
       | select($m[$i].familia == $m[$j].familia
                and $m[$i].desde < ($m[$j].hasta // infinite)

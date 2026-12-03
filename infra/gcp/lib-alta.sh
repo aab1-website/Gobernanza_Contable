@@ -3,16 +3,21 @@
 # no hace nada por sí sola. Lo usan alta-empresa.sh, invitar-persona.sh y probar-flujos-staging.sh.
 #
 # Reglas que cumple cada función (las mismas de crear-usuario-prueba.sh):
-#   - Ningún secreto va en argv ni se imprime: el token de acceso viaja en un archivo 600 leído con
-#     `curl --config`, y las contraseñas solo pasan por el entorno de jq.
+#   - Ningún secreto va en argv ni se imprime ni se escribe en archivos: el token de acceso vive en
+#     una variable y viaja a curl por `--config <(printf …)` (un descriptor, no un archivo), y las
+#     contraseñas solo pasan por el entorno de jq. No se admite xtrace (`set -x`), que los mostraría.
 #   - Pasa siempre --project y no cambia la configuración de gcloud.
 #   - Los valores que viajan en la línea de comandos remota se validan con una lista de caracteres
 #     permitidos (nombres y roles van en base64).
 #
 # Variables esperadas del guion que la carga (con sus valores por defecto): GC_PROYECTO, GC_NUMERO,
-# GC_VM, GC_ZONA. `iniciar_credenciales` crea $TMP y deja el trap de limpieza.
+# GC_VM, GC_ZONA. `iniciar_credenciales` crea $TMP (solo para la respuesta filtrada de `llamar`, sin
+# secretos) y lee el token de acceso; el trap que borra $TMP lo define cada guion.
 # shellcheck shell=bash
 # shellcheck disable=SC2034  # API_ADMIN y CODIGO los consumen los guiones que cargan esta biblioteca
+
+[[ $- == *x* ]] && { echo "No se admite xtrace (expondría secretos)." >&2; exit 2; }
+unset BASH_XTRACEFD
 
 GC_PROYECTO="${GC_PROYECTO:-gobernanza-contable}"
 GC_NUMERO="${GC_NUMERO:-1062033118366}"
@@ -39,16 +44,16 @@ comprobar_proyecto() {
   [ "$numero" = "$GC_NUMERO" ] || fallo "El proyecto $GC_PROYECTO tiene el número '$numero', no $GC_NUMERO."
 }
 
-# Crea $TMP (700) con el archivo curl.cfg (600): token de acceso de gcloud y proyecto de cuota.
+# Valida que una opción tenga valor: necesita_valor $# "$1" (antes de `shift 2`).
+necesita_valor() { [ "$1" -ge 2 ] || fallo "La opción $2 necesita un valor."; }
+
+# Crea $TMP (700) y lee el token de acceso de gcloud en $TOKEN_ACCESO (solo en memoria).
 iniciar_credenciales() {
   TMP="$(mktemp -d)"
   chmod 700 "$TMP"
-  (
-    umask 077
-    printf 'header = "Authorization: Bearer %s"\nheader = "x-goog-user-project: %s"\n' \
-      "$(gcloud auth print-access-token)" "$GC_PROYECTO" > "$TMP/curl.cfg"
-  )
-  chmod 600 "$TMP/curl.cfg"
+  TOKEN_ACCESO="$(gcloud auth print-access-token)" \
+    || fallo "gcloud no pudo dar el token de acceso (¿sesión vencida? Inicie sesión con gcloud)."
+  [ -n "$TOKEN_ACCESO" ] || fallo "gcloud devolvió un token de acceso vacío."
 }
 
 # llamar URL < cuerpo.json: POST con las credenciales de administrador. El código HTTP queda en
@@ -56,7 +61,9 @@ iniciar_credenciales() {
 # passwordHash y salt) nunca se guarda ni se imprime.
 llamar() {
   local salida
-  salida="$(curl --silent --show-error --config "$TMP/curl.cfg" --request POST \
+  salida="$(curl --silent --show-error \
+    --config <(printf 'header = "Authorization: Bearer %s"\nheader = "x-goog-user-project: %s"\n' "$TOKEN_ACCESO" "$GC_PROYECTO") \
+    --request POST \
     --header 'Content-Type: application/json' --data-binary @- \
     --write-out $'\n%{http_code}' "$1")" \
     || fallo "No se pudo contactar con la API de Identity Toolkit."
