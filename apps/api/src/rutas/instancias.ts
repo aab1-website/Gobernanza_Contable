@@ -14,7 +14,6 @@ import {
 } from '../ejecucion.js';
 import { ErrorHttp } from '../errores-bd.js';
 import { exigirEmpresaActiva } from '../empresa-activa.js';
-import { fechaHoyLaPaz } from '../fecha.js';
 import { buscarClave, guardarClave, leerIdempotencia, type Idempotencia } from '../idempotencia.js';
 import { contextoEmpresa, esquemaFecha, esquemaUuid, validar } from './comun.js';
 
@@ -96,7 +95,11 @@ const MAXIMO_EDAD_SESION_SEGUNDOS = 12 * 3600;
 
 export function registrarRutasInstancias(
   v1: FastifyInstance,
-  { baseDatos, config }: { baseDatos: BaseDatos; config: Configuracion },
+  {
+    baseDatos,
+    config,
+    hoy: fechaHoy,
+  }: { baseDatos: BaseDatos; config: Configuracion; hoy: () => string },
 ): void {
   const exigirVerificados = config.ambiente === 'production';
   const opciones = (bloquear: boolean, hoy: string): OpcionesContexto => ({
@@ -114,7 +117,7 @@ export function registrarRutasInstancias(
     armar: (entrada: z.output<E>, actor: Awaited<ReturnType<typeof cargarActor>>) => Evento,
   ): Promise<Record<string, unknown>> {
     const { usuarioId, empresaId } = contextoEmpresa(solicitud);
-    const hoy = fechaHoyLaPaz();
+    const hoy = fechaHoy();
     return baseDatos.enTransaccionDeEmpresa(empresaId, usuarioId, async (cliente) => {
       const instanciaId = idDeInstancia(solicitud);
       const entrada = validar(esquema, solicitud.body);
@@ -155,7 +158,7 @@ export function registrarRutasInstancias(
 
   v1.post('/instancias', { preHandler: exigirEmpresaActiva }, async (solicitud, respuesta) => {
     const { usuarioId, empresaId } = contextoEmpresa(solicitud);
-    const hoy = fechaHoyLaPaz();
+    const hoy = fechaHoy();
     const cuerpo = await baseDatos.enTransaccionDeEmpresa(empresaId, usuarioId, async (cliente) => {
       const entrada = validar(esquemaInstancia, solicitud.body);
       // La fecha del documento rige los parámetros: una fecha futura no es válida.
@@ -234,7 +237,7 @@ export function registrarRutasInstancias(
 
   v1.get('/instancias/:instanciaId', { preHandler: exigirEmpresaActiva }, async (solicitud) => {
     const { usuarioId, empresaId } = contextoEmpresa(solicitud);
-    const hoy = fechaHoyLaPaz();
+    const hoy = fechaHoy();
     return baseDatos.enTransaccionDeEmpresa(empresaId, usuarioId, async (cliente) =>
       vistaGuardada(cliente, idDeInstancia(solicitud), hoy),
     );
