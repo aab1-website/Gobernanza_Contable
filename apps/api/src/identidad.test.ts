@@ -17,7 +17,23 @@ describe('verificador de tokens de ID', () => {
     expect(await verificador.verificar(await emisor.firmar({ sub: 'persona-1' }))).toEqual({
       ok: true,
       sub: 'persona-1',
+      segundoFactor: null,
     });
+  });
+
+  it('lee el segundo factor de la reclamación firebase.sign_in_second_factor', async () => {
+    const { emisor, verificador } = await preparar();
+    const con = await emisor.firmar({
+      firebase: { identities: {}, sign_in_provider: 'password', sign_in_second_factor: 'totp' },
+    });
+    expect(await verificador.verificar(con)).toMatchObject({ ok: true, segundoFactor: 'totp' });
+    const sin = await emisor.firmar();
+    expect(await verificador.verificar(sin)).toMatchObject({ ok: true, segundoFactor: null });
+    // Un valor que no es texto no cuenta como segundo factor.
+    const raro = await emisor.firmar({
+      firebase: { identities: {}, sign_in_provider: 'password', sign_in_second_factor: 7 },
+    });
+    expect(await verificador.verificar(raro)).toMatchObject({ ok: true, segundoFactor: null });
   });
 
   it('rechaza una firma de otra clave', async () => {
