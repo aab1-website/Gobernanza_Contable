@@ -48,8 +48,9 @@ SELECT DISTINCT e.id, t.rol
  WHERE e.nit = :'nit'
 ON CONFLICT (empresa_id, nombre) DO NOTHING;
 
-INSERT INTO regla_autoridad (empresa_id, familia, desde, hasta, rol_id)
-SELECT e.id, t.familia, t.desde, t.hasta, r.id
+-- La vigencia empieza hoy en La Paz (la API compara con esa fecha; `current_date` de la base es UTC).
+INSERT INTO regla_autoridad (empresa_id, familia, desde, hasta, rol_id, vigente_desde)
+SELECT e.id, t.familia, t.desde, t.hasta, r.id, (now() AT TIME ZONE 'America/La_Paz')::date
   FROM _matriz t
   JOIN empresa e ON e.nit = :'nit'
   JOIN rol r ON r.empresa_id = e.id AND r.nombre = t.rol
