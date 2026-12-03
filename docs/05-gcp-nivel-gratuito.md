@@ -167,7 +167,17 @@ Notas de operación:
 - **Proyecto de cuota.** La API de Identity Platform rechaza credenciales de usuario sin proyecto de cuota: Terraform se corre con `USER_PROJECT_OVERRIDE=true GOOGLE_BILLING_PROJECT=gobernanza-contable`, y los guiones envían `x-goog-user-project`.
 - **Sin `sms_region_config`.** La API no guarda una lista de permitidos vacía y dejaba una diferencia perpetua. Ningún SMS puede salir porque el teléfono está apagado y el único segundo factor es TOTP; los dos están declarados en Terraform.
 - **API privada.** Cloud Run sigue exigiendo `run.invoker`; el token de Google viaja en `X-Serverless-Authorization` y el de la persona en `Authorization`. Abrirla a internet (con App Check y límite de tasa por IP) se decide en la fase 3.
-- **Pendiente para fases siguientes:** validar la empresa activa dentro de la misma transacción de cada ruta (fase 2); exigir el segundo factor en las aprobaciones (fases 2 y 3); que el dueño de `usuario_por_sub` sea un rol sin login en vez del superusuario.
+- **Resuelto en la fase 2:**
+  - La empresa activa se valida en la misma transacción de cada ruta: `enTransaccionDeEmpresa` es la única puerta para fijarla.
+  - Decidir exige un TOTP de 12 horas o menos. Se probó en staging con TOTP real: 403 sin TOTP.
+  - El dueño de `usuario_por_sub` es el rol `gc_definidor`, sin login (migración 0003).
+  - La invitación de personas y el alta de empresas son guiones del repositorio (`infra/gcp/invitar-persona.sh`, `alta-empresa.sh`) que corre Claude con el botón de Andrés; no hay ruta de administración en la API ni permisos de IAM para crear cuentas desde Cloud Run.
+  - `REVOKE TEMPORARY` en vigor en staging: ni `public` ni `app` crean tablas temporales.
+- **Sigue pendiente:**
+  - Abrir la API a internet con App Check y límite de tasa por IP, persona y empresa (fase 3).
+  - Enrolar el TOTP desde el cliente web (fase 3); hoy solo lo enrola `infra/gcp/probar-flujos-staging.sh` durante la corrida y lo retira al final.
+  - Cloud SQL antes de cargar datos reales (fase 7).
+  - Anclaje externo de la última huella de la bitácora (producción).
 
 ## Límites prácticos de la base en e2-micro
 

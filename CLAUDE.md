@@ -6,7 +6,7 @@ Cada empresa diseña sus flujos de costos e ingresos con pasos manuales, automá
 
 ## Estado
 
-Fase 1, cimientos, en curso (aprobada por Andrés el 2026-11-20, bloque por bloque). Hay documentación, esquema con migración y prueba RLS en CI, contrato de API con tipos generados, el monorepositorio con la API (`/`, `/salud`, `/version` y, con identidad de personas, `/v1/empresas`), la imagen de contenedor, el pipeline de despliegue a `staging` y un prototipo de pantallas. En Google Cloud hay red propia con subredes privadas y cortafuegos, la VM de PostgreSQL con su respaldo cifrado, el depósito de respaldos, el repositorio de imágenes, las cuentas de despliegue con identidad federada e Identity Platform (correo y contraseña, y Google; alta solo por invitación); el servicio privado de Cloud Run lo crea el despliegue desde `main`. Los recursos facturables son mínimos (centavos al mes) y el resto cae en el nivel gratuito.
+Fases 0, 1 y 2 terminadas (ver `docs/04-hoja-de-ruta.md` y `docs/06-cierre-fase-2.md`); la siguiente es la fase 3. Hay documentación, esquema con migración y prueba RLS en CI, contrato de API con tipos generados, el monorepositorio con la API (`/`, `/salud`, `/version` y, con identidad de personas, las rutas `/v1` de diseño, parámetros, ejecución, registro e integridad), el motor de flujos y el paquete de Bolivia con sus semillas, la bitácora encadenada en la base, la imagen de contenedor, el pipeline de despliegue a `staging` y un prototipo de pantallas. En Google Cloud hay red propia con subredes privadas y cortafuegos, la VM de PostgreSQL con su respaldo cifrado, el depósito de respaldos, el repositorio de imágenes, las cuentas de despliegue con identidad federada e Identity Platform (correo y contraseña, y Google; alta solo por invitación); el servicio privado de Cloud Run lo crea el despliegue desde `main`. Los recursos facturables son mínimos (centavos al mes) y el resto cae en el nivel gratuito.
 
 - Repositorio: https://github.com/aab1-website/Gobernanza_Contable.git (privado, organización `aab1-website`; estándar DevSecOps `ci-multicloud`, modo B0).
 - Nube: Google Cloud, región `us-east1`, solo nivel gratuito mientras alcance.
@@ -22,21 +22,28 @@ Fase 1, cimientos, en curso (aprobada por Andrés el 2026-11-20, bloque por bloq
 | `docs/04-hoja-de-ruta.md` | Fases y criterios de salida |
 | `docs/05-gcp-nivel-gratuito.md` | Servicios, límites del nivel gratuito y cuándo salir de él |
 | `db/schema.sql` | Esquema PostgreSQL 16 con seguridad a nivel de fila: la concatenación exacta de `db/migrations/` en orden (`cat db/migrations/[0-9]*.sql > db/schema.sql`); la prueba del esquema lo exige |
-| `db/migrations/` | Migraciones numeradas, solo hacia adelante; nunca se edita una ya aplicada. `0002` agrega `usuario_por_sub` y separa la lectura y la escritura de `membresia` |
-| `db/pruebas/aislamiento_y_parametros.sql` | 31 comprobaciones de aislamiento, de jerarquía de parámetros, de `usuario_por_sub` y de escritura de membresías |
+| `db/migrations/` | Migraciones numeradas, solo hacia adelante; nunca se edita una ya aplicada. `0002` agrega `usuario_por_sub` y separa la lectura y la escritura de `membresia`; `0003` hace dueño de `usuario_por_sub` al rol `gc_definidor` (NOLOGIN); `0004` trae la bitácora encadenada en la base, `verificar_cadena()`, claves foráneas compuestas, inmutabilidad del diseño publicado y de la instancia, correlativos, idempotencia y el parámetro más estricto |
+| `db/semillas/0001_bolivia.sql` | Parámetros, controles y plantillas de Bolivia generados desde `packages/paquete-bo`; solo para prueba y staging (los parámetros CG van con `verificado=false`) |
+| `db/verificar_cadena.sh` | Verifica la cadena de huellas de una empresa con `verificar_cadena()` |
+| `db/admin/` | SQL de administración que usan los guiones de alta: `alta_empresa.sql`, `invitar_persona.sql`, `verificar_invitacion.sql` |
+| `db/pruebas/aislamiento_y_parametros.sql` | 109 comprobaciones, una por línea de `aislamiento_y_parametros.esperado` (59 resultados, 47 errores esperados y 3 etiquetas de comando): aislamiento, jerarquía de parámetros, `usuario_por_sub`, membresías, inmutabilidad del diseño y de la instancia, bitácora encadenada, correlativos y copia de plantillas |
 | `db/pruebas/verificar_aislamiento.sh` | Aplica las migraciones en una base vacía y exige los resultados de `aislamiento_y_parametros.esperado`; lo corre el job `prueba-rls` del CI |
 | `api/openapi.yaml` | Contrato OpenAPI 3.1 |
 | `package.json`, `pnpm-workspace.yaml` | Monorepositorio pnpm con las políticas de cadena de suministro (antigüedad mínima de 7 días, sin scripts de instalación) |
 | `packages/contrato/` | Tipos generados desde `api/openapi.yaml`; su prueba falla si divergen del contrato |
-| `apps/api/` | API en Fastify para Cloud Run: `/`, `/salud`, `/version`, cabeceras de seguridad, errores `problem+json`, `pg.Pool` y `enTransaccion` (fija `app.empresa_id` y `app.usuario_id`; `DISCARD ALL` al devolver la conexión). Identidad: `identidad.ts` verifica el token de Identity Platform con `jose` (RS256, emisor y audiencia exactos, solo proveedores `password` y `google.com`, sin tenants) y deniega por defecto salvo `/`, `/salud` y `/version`; `empresa-activa.ts` valida `X-Empresa-Id`. Las rutas de negocio van bajo `/v1`. El token IAM de Cloud Run viaja en `X-Serverless-Authorization` y el de la persona en `Authorization`. Variables en `apps/api/.env.example` |
+| `apps/api/` | API en Fastify para Cloud Run: `/`, `/salud`, `/version`, cabeceras de seguridad, errores `problem+json`, `pg.Pool` y `enTransaccion` (fija `app.empresa_id` y `app.usuario_id`; `DISCARD ALL` al devolver la conexión). Identidad: `identidad.ts` verifica el token de Identity Platform con `jose` (RS256, emisor y audiencia exactos, solo proveedores `password` y `google.com`, sin tenants) y deniega por defecto salvo `/`, `/salud` y `/version`; `empresa-activa.ts` valida `X-Empresa-Id`. Las rutas de negocio van bajo `/v1`: `rutas/diseno.ts` (flujos y versiones), `rutas/parametros.ts`, `rutas/instancias.ts` (instancias, acciones, decisiones con TOTP, correcciones) y la verificación de integridad; `ejecucion.ts` une el motor con la base y `enTransaccionDeEmpresa` es la única puerta para fijar la empresa. El token IAM de Cloud Run viaja en `X-Serverless-Authorization` y el de la persona en `Authorization`. Variables en `apps/api/.env.example` |
 | `Dockerfile`, `.dockerignore` | Imagen multi-stage de la API (Node 24 fijado por digest, usuario no root con UID 10001, `pnpm deploy`); el contexto es la raíz |
 | `db/pruebas/probar_api_transaccion.sh` | Prueba de integración de `enTransaccion` contra el esquema real con el rol de la API (RLS); la corre el job `prueba-rls` |
-| `packages/motor/`, `packages/paquete-bo/`, `apps/web/` | Esqueleto: el contenido llega en el bloque o la fase que indica cada `package.json` |
+| `packages/motor/` | Motor de flujos puro, sin E/S: evalúa pasos, matriz de autoridad y límite de agentes (`motor.ts`, `matriz.ts`, `validar-flujo.ts`, `agente.ts`) |
+| `packages/paquete-bo/` | Paquete de Bolivia: impuestos, reglas, parámetros, 7 plantillas y generador de semillas |
+| `apps/web/` | Esqueleto: el contenido llega en la fase 3 |
 | `prototipo/index.html` | Prototipo autocontenido de las ocho pantallas; referencia funcional del motor |
 | `infra/gcp/crear-proyecto.sh` | Crea el proyecto de Google Cloud sin recursos facturables |
 | `infra/gcp/crear-estado-terraform.sh` | Crea el depósito del estado de Terraform (fuera de Terraform, para que un `destroy` no lo borre) |
 | `infra/gcp/borrar-red-default.sh` | Borra la red `default` si no está en uso |
 | `infra/gcp/configurar-identidad.sh` | Política de contraseñas y protección contra la enumeración de correos de Identity Platform; con `--google JSON` carga el cliente OAuth de Google sin mostrar el secreto y borra el JSON |
+| `infra/gcp/alta-empresa.sh`, `invitar-persona.sh`, `lib-alta.sh` | Alta de empresas (plantillas, matriz y roles) e invitación de personas, por guion y con botón de Andrés; `invitar-persona.sh` no reactiva en silencio (existe `--reactivar`) |
+| `infra/gcp/probar-flujos-staging.sh` | Corre los flujos de punta a punta en staging con TOTP real de Identity Platform y retira el TOTP al final |
 | `infra/gcp/crear-usuario-prueba.sh` | Persona de prueba en Identity Platform, «Empresa de prueba» y membresía en staging, y el secreto `PRUEBA_IDENTIDAD_CLAVE_STAGING` y las variables `PRUEBA_IDENTIDAD_CORREO` e `IDP_API_KEY` en GitHub |
 | `infra/terraform/base/` | Red propia (doble pila, entrada negada, salida IPv6 solo web, IAP), VM de PostgreSQL con su cuenta de servicio, depósito de respaldos, secreto de la clave de cifrado, registros de auditoría de datos, identidad federada de GitHub (lectura de la vigilancia y despliegue de la API), y en `api.tf` el repositorio de imágenes `apps`, la subred y la regla de cortafuegos de Cloud Run, las cuentas `api-runtime` y `deploy-staging` y el secreto de la contraseña del rol `api`; en `identidad_personas.tf`, Identity Platform, la clave de API `gc-identidad-web` (restringida a `identitytoolkit` y `securetoken`) y el retiro de `roles/editor` de la cuenta por defecto de Compute. El servicio de Cloud Run no está en Terraform: lo crea el despliegue. Terraform 1.17 y proveedor `google` fijado; lo aplica Claude con el botón de Andrés, nunca el CI |
 | `infra/vm/` | `arranque.sh` (configura la VM en cada arranque: PostgreSQL en la IP interna, `pg_hba`, rol `api` con su contraseña en Secret Manager y permisos de `app`), `gc-respaldo.sh` y `gc-restauracion.sh` (respaldo cifrado diario y prueba de restauración); Terraform los entrega por metadatos |
@@ -44,6 +51,7 @@ Fase 1, cimientos, en curso (aprobada por Andrés el 2026-11-20, bloque por bloq
 | `db/pruebas/probar_migrador.sh` | Prueba del migrador (idempotencia y rechazo de migraciones alteradas); la corre el job `prueba-rls` |
 | `.github/workflows/ci-multicloud.yml` | Pipeline del estándar dirigido por `.devsecops.yml`: calidad, seguridad, imagen firmada, despliegue a `staging` y humo y ZAP autenticados. Sus desvíos locales están marcados «DESVÍO LOCAL» |
 | `.github/workflows/vigilancia-respaldos.yml` | Vigilancia diaria de `estado/` del depósito de respaldos, con aviso en un issue |
+| `docs/06-cierre-fase-2.md` | Cierre de la fase 2: qué se construyó, evidencia de staging, decisiones, lo que no se construyó y huecos con dueño |
 | `Referencia/` | Investigación normativa y por país, en PDF y Markdown |
 
 ## Decisiones tomadas
@@ -79,7 +87,6 @@ Sobre un PostgreSQL 16 vacío y desechable (el script crea y borra el rol `app` 
 
 ## Pendientes que decide Andrés
 
-- Aprobación del plan maestro.
 - Sistema contable de destino, que puede variar por empresa.
 - Validación profesional de los parámetros tributarios de Bolivia.
 

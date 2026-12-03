@@ -1,6 +1,6 @@
 # Plan maestro de arquitectura — Gobernanza Contable Bolivia
 
-Estado: **propuesta pendiente de aprobación**. Dos definiciones ya están tomadas: la plataforma es **multiempresa** y se despliega en **Google Cloud usando solo el nivel gratuito** mientras sea suficiente. No hay repositorio Git ni infraestructura creados, y el proyecto de Google Cloud está preparado pero sin crear (ver `05-gcp-nivel-gratuito.md`). Lo ejecutable hoy es el prototipo de pantallas en `prototipo/index.html`.
+Estado: **fases 0, 1 y 2 terminadas**; la siguiente es la fase 3 (ver `04-hoja-de-ruta.md` y `06-cierre-fase-2.md`). El plan maestro está aprobado por Andrés (bloque por bloque desde el 2026-11-20, y en su conjunto el 2026-12-03). La plataforma es **multiempresa** y se despliega en **Google Cloud usando solo el nivel gratuito** mientras sea suficiente (ver `05-gcp-nivel-gratuito.md`). Hay repositorio, infraestructura, API con el motor y la bitácora, y despliegue automático a `staging`. El prototipo de pantallas sigue en `prototipo/index.html` como referencia funcional.
 
 ## 1. Qué es el sistema
 
@@ -87,7 +87,7 @@ flowchart LR
 - **Motor:** PostgreSQL 16. El esquema propuesto está en `db/schema.sql` y fue ejecutado sin errores en un PostgreSQL 16 local.
 - **Dos niveles:** tablas globales sin `empresa_id` (`parametro_def`, `parametro_pais`, `plantilla_flujo`, `control_obligatorio`) y tablas de empresa con `empresa_id`.
 - **Núcleo del modelo:** `flujo → flujo_version → paso` (diseño), `instancia → accion → evidencia` (ejecución) y `registro_unificado → registro_linea` (salida contable). Detalle en `02-modelo-de-datos.md`.
-- **Inmutabilidad:** `accion` es de solo inserción (disparador que rechaza `UPDATE` y `DELETE`) y cada fila guarda la huella SHA-256 de la anterior.
+- **Inmutabilidad:** `accion` es de solo inserción (disparador que rechaza `UPDATE` y `DELETE`) y cada fila guarda la huella SHA-256 de la anterior. La base asigna la secuencia, la huella previa, la hora y la huella con un candado consultivo por empresa (migración 0004); `verificar_cadena()` recorre la cadena y detecta cualquier alteración.
 - **Versionado:** una instancia apunta a la `flujo_version` con la que nació; rediseñar un flujo nunca altera instancias en curso.
 - **Reglas con vigencia:** `parametro_pais` y `parametro_empresa` llevan `vigente_desde` y `vigente_hasta`; la función `parametro_vigente` resuelve el valor aplicable. Es necesario porque la Ley 1733 cambia el cálculo del IVA en una fecha aún no fijada.
 - **Migraciones:** archivos SQL numerados, solo hacia adelante, aplicados por la canalización. Migrador propio (`db/aplicar_migraciones.sh`); Atlas se puede adoptar después.
@@ -103,7 +103,7 @@ flowchart LR
 - El rol de base de datos de la aplicación no es dueño de las tablas y no tiene `BYPASSRLS`. Las migraciones usan otro rol.
 - Un disparador impide que una empresa fije un parámetro global o un valor menos estricto que el global.
 
-Estas reglas ya están probadas. `db/pruebas/aislamiento_y_parametros.sql` ejecuta 18 comprobaciones con dos empresas y un rol sin privilegios, y todas dieron el resultado esperado: sin empresa fijada no se ve nada, una empresa no puede leer, insertar ni modificar filas de otra, los parámetros menos estrictos se rechazan y la bitácora no admite cambios ni borrados. Esa prueba debe correr en la canalización en cada cambio de esquema.
+Estas reglas ya están probadas. `db/pruebas/aislamiento_y_parametros.sql` ejecuta 109 comprobaciones (una por línea de `aislamiento_y_parametros.esperado`) con varias empresas y un rol sin privilegios, y todas dan el resultado esperado: sin empresa fijada no se ve nada, una empresa no puede leer, insertar ni modificar filas de otra, los parámetros menos estrictos se rechazan, el diseño publicado y la instancia no cambian y la bitácora no admite cambios ni borrados, y su cadena se verifica. Esa prueba debe correr en la canalización en cada cambio de esquema.
 
 ### 4.3 Control de versiones y flujo de trabajo
 
@@ -137,7 +137,7 @@ Google Cloud, región `us-east1`, solo con nivel gratuito mientras alcance. El d
 ### 4.6 Alta seguridad
 
 - **Modelo de confianza cero:** toda petición se autentica y autoriza; ninguna red interna se considera confiable.
-- **Identidad:** Identity Platform; tokens de ID de una hora verificados en la API (RS256, emisor y audiencia exactos, proveedores permitidos) y la persona activa resuelta en la base en cada petición, de modo que desactivarla corta el acceso sin esperar al vencimiento del token. Alta solo por invitación. Autenticación reforzada para aprobar: TOTP habilitado desde el bloque 6 y exigido cuando existan las aprobaciones (fases 2 y 3).
+- **Identidad:** Identity Platform; tokens de ID de una hora verificados en la API (RS256, emisor y audiencia exactos, proveedores permitidos) y la persona activa resuelta en la base en cada petición, de modo que desactivarla corta el acceso sin esperar al vencimiento del token. Alta solo por invitación. Autenticación reforzada para aprobar: TOTP habilitado desde el bloque 6 y exigido desde la fase 2 (decidir exige un TOTP de 12 horas o menos).
 - **Autorización en tres capas:** rol exigido por el paso, segregación de funciones (quien solicita no aprueba) y RLS como última barrera.
 - **Cifrado:** TLS 1.3 en tránsito; cifrado en reposo en base de datos y almacén de evidencias; secretos en un gestor de secretos.
 - **OWASP Top 10:** consultas parametrizadas, validación de esquema en toda entrada, cabeceras de seguridad y política de contenido estricta, registro de eventos de seguridad, análisis de dependencias.
@@ -216,7 +216,7 @@ Gobernanza_Contable/
 └── infra/terraform/            (al aprobar) infraestructura como código
 ```
 
-Las entradas marcadas «al aprobar» no existen todavía.
+Las entradas marcadas «al aprobar» ya existen, salvo `apps/web/`, que llega en la fase 3. La estructura real está en la tabla «Dónde está cada cosa» de `CLAUDE.md`.
 
 ## 7. Tecnologías recomendadas
 
@@ -239,11 +239,9 @@ Las entradas marcadas «al aprobar» no existen todavía.
 
 ## 8. Qué requiere su aprobación
 
-Nube y región ya están definidas: Google Cloud, `us-east1`. Quedan cuatro puntos:
+Nube y región ya están definidas: Google Cloud, `us-east1`. Estado de los cuatro puntos originales:
 
-1. **Crear el proyecto de Google Cloud.** Requiere sus credenciales; el guion está listo en `infra/gcp/crear-proyecto.sh`.
-2. **Aprobación del plan** o los cambios que quiera.
+1. **Proyecto de Google Cloud:** creado el 2026-11-20.
+2. **Aprobación del plan:** dada por Andrés, bloque por bloque.
 3. **Proveedor de identidad:** resuelto el 2026-11-27, Identity Platform (precio confirmado: 0 USD hasta 50.000 personas activas al mes; ver docs/05).
-4. **Sistema contable de destino**, para fijar el formato exacto de exportación. En un esquema multiempresa puede ser distinto por empresa.
-
-Con eso, el siguiente paso es crear el repositorio con su estándar DevSecOps y la primera migración.
+4. **Sistema contable de destino:** sigue pendiente. Fija el formato exacto de exportación (fase 4); en un esquema multiempresa puede ser distinto por empresa.
