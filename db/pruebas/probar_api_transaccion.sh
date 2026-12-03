@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Prueba de integración de enTransaccion (apps/api) contra el esquema real.
 #
-# 1. Crea una base vacía, aplica db/migrations/*.sql en orden y siembra dos empresas con un flujo
-#    cada una (como superusuario, que omite la seguridad a nivel de fila).
+# 1. Crea una base vacía, aplica db/migrations/*.sql en orden y db/semillas/*.sql (Bolivia), y siembra
+#    dos empresas con un flujo cada una y una tercera con las plantillas copiadas, sus roles y el rol
+#    «Administrador de la empresa» (como superusuario, que omite la seguridad a nivel de fila).
 # 2. Crea el rol «app» con los permisos de db/pruebas/aislamiento_y_parametros.sql y un rol de
 #    login «api_prueba» que es miembro de «app» con NOBYPASSRLS, igual que el rol «api» de la VM
 #    (infra/vm/arranque.sh).
@@ -49,6 +50,11 @@ for m in "$RAIZ"/db/migrations/[0-9][0-9][0-9][0-9]_*.sql; do
   psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -f "$m" >/dev/null
 done
 
+# Semillas de Bolivia (parámetros, controles obligatorios y plantillas de flujos; db/semillas/).
+for semilla in "$RAIZ"/db/semillas/[0-9][0-9][0-9][0-9]_*.sql; do
+  psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -f "$semilla" >/dev/null
+done
+
 psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" <<'SQL'
 -- Mismos permisos que db/pruebas/aislamiento_y_parametros.sql (líneas 7 y 8).
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app;
@@ -74,6 +80,28 @@ INSERT INTO membresia(empresa_id,usuario_id,activa) VALUES
 INSERT INTO flujo(empresa_id,nombre,familia,tratamiento_fiscal) VALUES
   ('11111111-1111-1111-1111-111111111111','Compras E1','costo','iva'),
   ('22222222-2222-2222-2222-222222222222','Compras E2','costo','iva');
+
+-- Empresa Tres: la del diseño y los parámetros (bloque 11). Copia las plantillas de Bolivia con
+-- sus roles y agrega el rol reservado «Administrador de la empresa». Fran lo tiene vigente; Gus es
+-- miembro sin él; Hugo lo tuvo y ya venció; Ivo lo tendrá en el futuro.
+INSERT INTO empresa(id,razon_social,nit) VALUES ('33333333-3333-3333-3333-333333333333','Empresa Tres','3');
+INSERT INTO usuario(id,sub_idp,nombre,activo) VALUES
+  ('ffffffff-ffff-ffff-ffff-ffffffffffff','sub-f','Fran',true),
+  ('99999999-9999-9999-9999-999999999999','sub-g','Gus',true),
+  ('88888888-8888-8888-8888-888888888888','sub-h','Hugo',true),
+  ('77777777-7777-7777-7777-777777777777','sub-i','Ivo',true);
+INSERT INTO membresia(empresa_id,usuario_id,activa) VALUES
+  ('33333333-3333-3333-3333-333333333333','ffffffff-ffff-ffff-ffff-ffffffffffff',true),
+  ('33333333-3333-3333-3333-333333333333','99999999-9999-9999-9999-999999999999',true),
+  ('33333333-3333-3333-3333-333333333333','88888888-8888-8888-8888-888888888888',true),
+  ('33333333-3333-3333-3333-333333333333','77777777-7777-7777-7777-777777777777',true);
+SELECT empresa_copiar_plantillas('33333333-3333-3333-3333-333333333333');
+INSERT INTO rol(id,empresa_id,nombre) VALUES
+  ('a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0','33333333-3333-3333-3333-333333333333','Administrador de la empresa');
+INSERT INTO usuario_rol(empresa_id,usuario_id,rol_id,desde,hasta) VALUES
+  ('33333333-3333-3333-3333-333333333333','ffffffff-ffff-ffff-ffff-ffffffffffff','a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0','2020-01-01',NULL),
+  ('33333333-3333-3333-3333-333333333333','88888888-8888-8888-8888-888888888888','a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0','2020-01-01','2021-01-01'),
+  ('33333333-3333-3333-3333-333333333333','77777777-7777-7777-7777-777777777777','a0a0a0a0-a0a0-a0a0-a0a0-a0a0a0a0a0a0','2099-01-01',NULL);
 SQL
 
 cd "$RAIZ"
