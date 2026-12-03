@@ -12,3 +12,11 @@
 !apps/api/tsconfig.build.json
 !apps/api/src/**
 apps/api/src/**/*.test.ts
+# Paquetes del espacio de trabajo de los que depende la API (se compilan con `@gobernanza/api...`).
+!packages/motor/tsconfig.json
+!packages/motor/tsconfig.build.json
+!packages/motor/src/**
+!packages/paquete-bo/tsconfig.json
+!packages/paquete-bo/tsconfig.build.json
+!packages/paquete-bo/src/**
+packages/*/src/**/*.test.ts

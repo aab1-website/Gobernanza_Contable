@@ -10,7 +10,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -b tsconfig.json",
+    "build": "tsc -b tsconfig.build.json",
     "semillas:generar": "tsc -b tsconfig.json && node dist/generar-semillas.js"
   },
   "dependencies": {
