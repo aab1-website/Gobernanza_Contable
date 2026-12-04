@@ -322,6 +322,10 @@ INSERT INTO regla_autoridad(empresa_id,familia,desde,hasta,rol_id,vigente_desde,
 SELECT 'T113 superpuesto con la vigencia anterior cerrada se crea (esperado 1): '||count(*) FROM regla_autoridad WHERE empresa_id='11111111-1111-1111-1111-111111111111' AND familia='costo' AND desde=500;
 INSERT INTO regla_autoridad(empresa_id,familia,desde,hasta,rol_id,vigente_desde) VALUES ('22222222-2222-2222-2222-222222222222','costo',0,1000,'77777777-7777-7777-7777-777777777772','2030-01-01');
 SELECT 'T114 la superposicion con otra empresa no cuenta (esperado 1): '||count(*) FROM regla_autoridad WHERE empresa_id='22222222-2222-2222-2222-222222222222' AND familia='costo';
+-- Sesión nueva: sin planes en caché, los límites invertidos no deben fallar en el disparador (22000).
+\c
+\echo T115b hasta menor que desde en una sesion nueva (esperado: error regla_autoridad_check)
+INSERT INTO regla_autoridad(empresa_id,familia,desde,hasta,rol_id,vigente_desde) VALUES ('11111111-1111-1111-1111-111111111111','ingreso',1000,500,'77777777-7777-7777-7777-777777777771','2032-01-01');
 \echo T115 vigente_hasta anterior a vigente_desde (esperado: error de CHECK)
 INSERT INTO regla_autoridad(empresa_id,familia,desde,hasta,rol_id,vigente_desde,vigente_hasta) VALUES ('11111111-1111-1111-1111-111111111111','ingreso',5000,6000,'77777777-7777-7777-7777-777777777771','2031-01-01','2030-12-31');
 -- ---------- Bloque 17: cambios de gobernanza en la cadena ----------
@@ -349,10 +353,26 @@ INSERT INTO cupo_tasa(ambito,clave,ventana_inicio,cuenta) VALUES ('usuario','aaa
 SELECT 'T122a segunda llamada con limite 2 admitida (esperado 0): '||consumir_cupos('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111',false,2,2,2);
 SELECT 'T122 tercera llamada con limite 2 espera de 1 a 60 (esperado true): '||(r BETWEEN 1 AND 60) FROM (SELECT consumir_cupos('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111',false,2,2,2) AS r) x;
 RESET ROLE;
-SELECT 'T123a persona sin membresia en la empresa 7 (esperado 0 o mas): '||(consumir_cupos('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','77777777-0000-0000-0000-000000000007',false,5,5,5) >= 0);
-SELECT 'T123 sin membresia la empresa 7 no se conto (esperado 0): '||count(*) FROM cupo_tasa WHERE ambito='empresa' AND clave='77777777-0000-0000-0000-000000000007';
+SELECT 'T127 control positivo: la empresa 1 se conto en las 3 llamadas de una persona con membresia (esperado 3): '||cuenta FROM cupo_tasa WHERE ambito='empresa' AND clave='11111111-1111-1111-1111-111111111111';
+SELECT 'T123a persona sin membresia en la empresa 7, admitida (esperado 0): '||consumir_cupos('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','77777777-0000-0000-0000-000000000007',false,5,5,5);
+SELECT 'T123 sin membresia la empresa 7 no se conto y la persona si (esperado 0 1): '||(SELECT count(*) FROM cupo_tasa WHERE ambito='empresa' AND clave='77777777-0000-0000-0000-000000000007')||' '||(SELECT cuenta FROM cupo_tasa WHERE ambito='usuario' AND clave='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
 SELECT 'T124 duenio gc_definidor y SECURITY DEFINER (esperado gc_definidor true): '||pg_get_userbyid(proowner)||' '||prosecdef FROM pg_proc WHERE proname='consumir_cupos';
 SET ROLE gc_definidor;
 \echo T125 gc_definidor lee membresia.desde (esperado: error de permiso)
 SELECT desde FROM membresia LIMIT 1;
 RESET ROLE;
+\echo T126 alta de un tramo en REPEATABLE READ (esperado: error READ COMMITTED)
+BEGIN ISOLATION LEVEL REPEATABLE READ;
+INSERT INTO regla_autoridad(empresa_id,familia,desde,hasta,rol_id,vigente_desde) VALUES ('11111111-1111-1111-1111-111111111111','ingreso',9000,9500,'77777777-7777-7777-7777-777777777771','2033-01-01');
+ROLLBACK;
+SELECT 'T128 el ambito decision no se conto sin p_decision (esperado 0): '||count(*) FROM cupo_tasa WHERE ambito='decision';
+SELECT 'T128a llamada con p_decision admitida (esperado 0): '||consumir_cupos('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111',true,100,100,100);
+SELECT 'T128b con p_decision el ambito decision se conto una vez (esperado 1): '||cuenta FROM cupo_tasa WHERE ambito='decision' AND clave='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+INSERT INTO membresia(empresa_id,usuario_id,activa) VALUES ('22222222-2222-2222-2222-222222222222','cccccccc-cccc-cccc-cccc-cccccccccccc',false);
+SELECT 'T129a persona con membresia inactiva en la empresa 2, admitida (esperado 0): '||consumir_cupos('cccccccc-cccc-cccc-cccc-cccccccccccc','22222222-2222-2222-2222-222222222222',false,5,5,5);
+SELECT 'T129 una membresia inactiva no cuenta la empresa (esperado 0): '||count(*) FROM cupo_tasa WHERE ambito='empresa' AND clave='22222222-2222-2222-2222-222222222222';
+SELECT 'T129b una persona con membresia activa en la empresa 2, admitida (esperado 0): '||consumir_cupos('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','22222222-2222-2222-2222-222222222222',false,5,5,5);
+SELECT 'T129c la membresia activa si cuenta la empresa (esperado 1): '||cuenta FROM cupo_tasa WHERE ambito='empresa' AND clave='22222222-2222-2222-2222-222222222222';
+UPDATE cupo_tasa SET ventana_inicio = clock_timestamp() - interval '120 seconds' WHERE clave IN ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111');
+SELECT 'T130a con la ventana vencida se admite aunque la cuenta pasaba el limite (esperado 0): '||consumir_cupos('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111',false,2,2,2);
+SELECT 'T130 la cuenta de persona y de empresa reiniciaron (esperado 1 1): '||(SELECT cuenta FROM cupo_tasa WHERE ambito='usuario' AND clave='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')||' '||(SELECT cuenta FROM cupo_tasa WHERE ambito='empresa' AND clave='11111111-1111-1111-1111-111111111111');

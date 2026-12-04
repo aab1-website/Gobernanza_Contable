@@ -111,18 +111,30 @@ L318: ERROR:  El tramo de Bs 500.00 a 2000.00 se superpone con el tramo de Bs 0.
 T112 el mismo tramo en la otra familia se crea (esperado 1): 1
 T113 superpuesto con la vigencia anterior cerrada se crea (esperado 1): 1
 T114 la superposicion con otra empresa no cuenta (esperado 1): 1
-L326: ERROR:  new row for relation "regla_autoridad" violates check constraint "regla_autoridad_vigencia_ck"
+L328: ERROR:  new row for relation "regla_autoridad" violates check constraint "regla_autoridad_check"
+L330: ERROR:  new row for relation "regla_autoridad" violates check constraint "regla_autoridad_vigencia_ck"
 T0 copiar plantillas a la empresa 7 (esperado 1): 1
 T116 accion sin instancia con objeto se inserta y encadena (esperado 2 true): 2 true
-L335: ERROR:  new row for relation "accion" violates check constraint "accion_instancia_o_cambio_ck"
-L337: ERROR:  new row for relation "accion" violates check constraint "accion_instancia_o_cambio_ck"
+L339: ERROR:  new row for relation "accion" violates check constraint "accion_instancia_o_cambio_ck"
+L341: ERROR:  new row for relation "accion" violates check constraint "accion_instancia_o_cambio_ck"
 T119 cadena mixta integra (esperado true 3 NULL): true 3 NULL
 T120a primera llamada admitida (esperado 0): 0
 T120 app ve 0 filas de cupo_tasa tras usar la funcion (esperado 0): 0
-L348: ERROR:  new row violates row-level security policy for table "cupo_tasa"
+L352: ERROR:  new row violates row-level security policy for table "cupo_tasa"
 T122a segunda llamada con limite 2 admitida (esperado 0): 0
 T122 tercera llamada con limite 2 espera de 1 a 60 (esperado true): true
-T123a persona sin membresia en la empresa 7 (esperado 0 o mas): true
-T123 sin membresia la empresa 7 no se conto (esperado 0): 0
+T127 control positivo: la empresa 1 se conto en las 3 llamadas de una persona con membresia (esperado 3): 3
+T123a persona sin membresia en la empresa 7, admitida (esperado 0): 0
+T123 sin membresia la empresa 7 no se conto y la persona si (esperado 0 1): 0 1
 T124 duenio gc_definidor y SECURITY DEFINER (esperado gc_definidor true): gc_definidor true
-L357: ERROR:  permission denied for table membresia
+L362: ERROR:  permission denied for table membresia
+L366: ERROR:  La matriz de autoridad exige READ COMMITTED
+T128 el ambito decision no se conto sin p_decision (esperado 0): 0
+T128a llamada con p_decision admitida (esperado 0): 0
+T128b con p_decision el ambito decision se conto una vez (esperado 1): 1
+T129a persona con membresia inactiva en la empresa 2, admitida (esperado 0): 0
+T129 una membresia inactiva no cuenta la empresa (esperado 0): 0
+T129b una persona con membresia activa en la empresa 2, admitida (esperado 0): 0
+T129c la membresia activa si cuenta la empresa (esperado 1): 1
+T130a con la ventana vencida se admite aunque la cuenta pasaba el limite (esperado 0): 0
+T130 la cuenta de persona y de empresa reiniciaron (esperado 1 1): 1 1

@@ -939,7 +939,16 @@ SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
   r regla_autoridad%ROWTYPE;
 BEGIN
-  PERFORM pg_advisory_xact_lock(7306, hashtext(NEW.empresa_id::text || ':' || NEW.familia::text));
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'La matriz de autoridad exige READ COMMITTED';
+  END IF;
+  -- Con límites invertidos, numrange y daterange fallan (22000) antes de que actúen los CHECK de la
+  -- tabla; se deja pasar la fila para que el CHECK correspondiente dé su error de siempre.
+  IF (NEW.hasta IS NOT NULL AND NEW.hasta < NEW.desde)
+     OR (NEW.vigente_hasta IS NOT NULL AND NEW.vigente_hasta < NEW.vigente_desde) THEN
+    RETURN NEW;
+  END IF;
+  PERFORM pg_advisory_xact_lock(7306,hashtext(NEW.empresa_id::text || ':' || NEW.familia::text));
   SELECT * INTO r FROM regla_autoridad o
    WHERE o.empresa_id = NEW.empresa_id AND o.familia = NEW.familia AND o.id <> NEW.id
      AND numrange(o.desde, o.hasta, '[)') && numrange(NEW.desde, NEW.hasta, '[)')
