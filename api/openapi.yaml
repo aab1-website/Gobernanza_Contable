@@ -15,6 +15,13 @@ info:
     la capa IAM de Cloud Run viaja aparte, en `X-Serverless-Authorization: Bearer`; Cloud Run lo valida,
     lo retira y deja `Authorization` intacta para la aplicación. La aplicación no usa nunca esa
     cabecera para identificar a la persona.
+
+    Escrituras de administración (bloque 19): crear flujos, publicar versiones, fijar o quitar
+    parámetros, y las escrituras de roles, personas y matriz exigen el rol «Administrador de la empresa» y
+    haber iniciado sesión con un segundo factor TOTP de 12 horas o menos (`firebase.sign_in_second_factor`
+    y `auth_time` del token). Sin TOTP, 403 «Se requiere verificación en dos pasos»; con una sesión más
+    antigua, 403 «Vuelva a verificar en dos pasos». Cada una de ellas deja una acción de cambio, sin
+    instancia, en la misma cadena de la bitácora (`GET /cambios`).
 servers:
   - url: https://api.example.invalid/v1
 security:
@@ -23,6 +30,7 @@ tags:
   - name: Plataforma
   - name: Empresas y parámetros
   - name: Diseño
+  - name: Gobernanza
   - name: Ejecución
   - name: Tabla unificada
   - name: Integridad
@@ -208,12 +216,30 @@ paths:
   /flujos/{flujoId}/versiones:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+    get:
+      tags: [Diseño]
+      operationId: listarVersiones
+      summary: Versiones publicadas de un flujo, de la primera a la última
+      description: Toda persona con membresía activa. `publicadaPor` es el nombre de quien publicó.
+      parameters:
+        - { $ref: '#/components/parameters/flujoId' }
+      responses:
+        '200':
+          description: Versiones
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/VersionResumen' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
     post:
       tags: [Diseño]
       operationId: publicarVersion
       summary: Valida el diseño y publica una nueva versión
       description: >
-        Exige el rol «Administrador de la empresa». Un rol que no existe en la empresa, o un control
+        Exige el rol «Administrador de la empresa» y un segundo factor reciente (ver «Escrituras de
+        administración»). Deja una acción de cambio en la bitácora con la huella SHA-256 del diseño
+        (`huellaDiseno`). Un rol que no existe en la empresa, o un control
         obligatorio de severidad error sin cumplir, responde 422 con `errores`.
       parameters:
         - { $ref: '#/components/parameters/flujoId' }
@@ -239,6 +265,238 @@ paths:
               schema: { $ref: '#/components/schemas/VersionPublicada' }
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /flujos/{flujoId}/versiones/{version}:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+    get:
+      tags: [Diseño]
+      operationId: obtenerVersionFlujo
+      summary: Detalle de una versión publicada, con sus pasos en la forma del contrato
+      description: >
+        Toda persona con membresía activa. Los importes van en Bs y los campos nulos se omiten. Una
+        versión que no existe o no está publicada responde 404.
+      parameters:
+        - { $ref: '#/components/parameters/flujoId' }
+        - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Versión
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VersionDetalle' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /yo:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+    get:
+      tags: [Gobernanza]
+      operationId: obtenerYo
+      summary: La persona autenticada en la empresa activa
+      responses:
+        '200':
+          description: Persona, roles vigentes hoy y segundo factor del token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Yo' }
+  /controles:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+    get:
+      tags: [Gobernanza]
+      operationId: listarControles
+      summary: Controles obligatorios que valida el diseño
+      responses:
+        '200':
+          description: Controles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ControlObligatorio' }
+  /roles:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+    get:
+      tags: [Gobernanza]
+      operationId: listarRoles
+      summary: Roles de la empresa
+      responses:
+        '200':
+          description: Roles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Rol' }
+    post:
+      tags: [Gobernanza]
+      operationId: crearRol
+      summary: Crea un rol en la empresa
+      description: >
+        Exige el rol «Administrador de la empresa» y un segundo factor reciente (ver «Escrituras de
+        administración»). Un nombre repetido responde 422. Deja una acción de cambio en la bitácora.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RolEntrada' }
+      responses:
+        '201':
+          description: Rol creado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Rol' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /personas:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+    get:
+      tags: [Gobernanza]
+      operationId: listarPersonas
+      summary: Personas de la empresa con sus roles vigentes o futuros
+      description: Invitar personas se hace por guion de administración, no por esta API.
+      responses:
+        '200':
+          description: Personas
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Persona' }
+  /personas/{usuarioId}:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/usuarioId' }
+    patch:
+      tags: [Gobernanza]
+      operationId: cambiarMembresia
+      summary: Activa o desactiva la membresía de una persona en la empresa
+      description: >
+        Exige el rol «Administrador de la empresa» y un segundo factor reciente (ver «Escrituras de
+        administración»). Nadie cambia su propia membresía (422). Desactivar a quien deja a la empresa
+        sin «Administrador de la empresa» vigente responde 422. Repetir el estado actual no deja acción.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MembresiaEntrada' }
+      responses:
+        '200':
+          description: Persona actualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Persona' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /personas/{usuarioId}/roles:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/usuarioId' }
+    post:
+      tags: [Gobernanza]
+      operationId: asignarRol
+      summary: Asigna un rol a una persona desde hoy
+      description: >
+        Exige el rol «Administrador de la empresa» y un segundo factor reciente (ver «Escrituras de
+        administración»). Responde 422 si es la propia persona, si no es miembro activo de la empresa, si el
+        rol no existe o si ya lo tiene vigente. Deja una acción de cambio en la bitácora.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AsignacionRolEntrada' }
+      responses:
+        '201':
+          description: Rol asignado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AsignacionRol' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /personas/{usuarioId}/roles/{rolId}:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/usuarioId' }
+      - { name: rolId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [Gobernanza]
+      operationId: retirarRol
+      summary: Retira un rol a una persona desde hoy
+      description: >
+        Exige el rol «Administrador de la empresa» y un segundo factor reciente (ver «Escrituras de
+        administración»). Cierra las asignaciones vigentes con `hasta` de hoy; si no había ninguna, 404. Nadie
+        se retira un rol a sí mismo (422). Retirar el último «Administrador de la empresa» vigente con
+        membresía activa responde 422.
+      responses:
+        '204': { description: Rol retirado }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /matriz:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+    get:
+      tags: [Gobernanza]
+      operationId: obtenerMatriz
+      summary: Matriz de autoridad vigente hoy, por familia y tramo
+      responses:
+        '200':
+          description: Tramos vigentes
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Tramo' }
+  /matriz/{familia}:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+      - { name: familia, in: path, required: true, schema: { $ref: '#/components/schemas/Familia' } }
+    put:
+      tags: [Gobernanza]
+      operationId: reemplazarMatriz
+      summary: Reemplaza la matriz de una familia desde hoy
+      description: >
+        Exige el rol «Administrador de la empresa» y un segundo factor reciente (ver «Escrituras de
+        administración»). Cierra los tramos vigentes de la familia con `vigente_hasta` de hoy y abre los
+        nuevos desde hoy; nunca se borran filas. Tramos superpuestos o un rol que no existe responden 422 con
+        `errores`. Los vacíos se aceptan y se informan en `avisos`. Deja una acción de cambio en la bitácora.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MatrizEntrada' }
+      responses:
+        '200':
+          description: Matriz vigente de la familia y avisos
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatrizResultado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /cambios:
+    parameters:
+      - { $ref: '#/components/parameters/empresaId' }
+    get:
+      tags: [Gobernanza]
+      operationId: listarCambios
+      summary: Cambios de gobernanza de la cadena de la bitácora, del más reciente al más antiguo
+      description: >
+        Acciones sin instancia: diseño, roles, membresías, matriz y parámetros, hechos por una persona o por
+        un guion de alta (actor «Sistema»). El cursor es la secuencia de la última acción devuelta.
+      parameters:
+        - { name: cursor, in: query, schema: { type: string, pattern: '^[0-9]{1,15}$' } }
+        - { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: Página de cambios
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaCambios' }
         '422': { $ref: '#/components/responses/Invalido' }
   /instancias:
     parameters:
@@ -551,6 +809,7 @@ components:
       schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,128}$' }
     flujoId: { name: flujoId, in: path, required: true, schema: { type: string, format: uuid } }
     instanciaId: { name: instanciaId, in: path, required: true, schema: { type: string, format: uuid } }
+    usuarioId: { name: usuarioId, in: path, required: true, schema: { type: string, format: uuid } }
   responses:
     Invalido:
       description: La solicitud no cumple el esquema o la validación de diseño
@@ -789,3 +1048,145 @@ components:
         estado: { type: string, enum: [listo, exportado, contabilizado, revertido] }
         instanciaId: { type: string, format: uuid }
         huellaCierre: { type: string, pattern: '^[0-9a-f]{64}$' }
+    Yo:
+      type: object
+      required: [usuarioId, nombre, roles, esAdministrador, segundoFactor]
+      properties:
+        usuarioId: { type: string, format: uuid }
+        nombre: { type: string }
+        roles: { type: array, items: { type: string }, description: Roles vigentes hoy en La Paz }
+        esAdministrador: { type: boolean }
+        segundoFactor: { type: [string, 'null'], description: 'Segundo factor del token (`totp`) o nulo' }
+    ControlObligatorio:
+      type: object
+      required: [codigo, descripcion, norma, severidad]
+      properties:
+        codigo: { type: string }
+        descripcion: { type: string }
+        norma: { type: string }
+        severidad: { type: string, enum: [error, aviso] }
+    RolEntrada:
+      type: object
+      additionalProperties: false
+      required: [nombre]
+      properties:
+        nombre: { type: string, minLength: 2, maxLength: 120, description: Se recortan los espacios de los extremos }
+    Rol:
+      type: object
+      required: [id, nombre, reservado]
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+        reservado: { type: boolean, description: 'Verdadero para «Administrador de la empresa»' }
+    AsignacionRolEntrada:
+      type: object
+      additionalProperties: false
+      required: [rolId]
+      properties:
+        rolId: { type: string, format: uuid }
+    AsignacionRol:
+      type: object
+      required: [rolId, rol, desde, hasta]
+      properties:
+        rolId: { type: string, format: uuid }
+        rol: { type: string }
+        desde: { type: string, format: date }
+        hasta: { type: [string, 'null'], format: date }
+    MembresiaEntrada:
+      type: object
+      additionalProperties: false
+      required: [activa]
+      properties:
+        activa: { type: boolean }
+    Persona:
+      type: object
+      required: [usuarioId, nombre, activa, desde, roles]
+      properties:
+        usuarioId: { type: string, format: uuid }
+        nombre: { type: string }
+        activa: { type: boolean, description: Membresía activa en la empresa }
+        desde: { type: string, format: date }
+        roles:
+          type: array
+          description: Asignaciones vigentes o futuras (`hasta` vacío o posterior a hoy)
+          items: { $ref: '#/components/schemas/AsignacionRol' }
+    Tramo:
+      type: object
+      required: [id, familia, desde, hasta, rol, vigenteDesde]
+      properties:
+        id: { type: string, format: uuid }
+        familia: { $ref: '#/components/schemas/Familia' }
+        desde: { type: number, minimum: 0 }
+        hasta: { type: [number, 'null'] }
+        rol: { type: string }
+        vigenteDesde: { type: string, format: date }
+    TramoEntrada:
+      type: object
+      additionalProperties: false
+      required: [desde, hasta, rol]
+      properties:
+        desde: { type: number, minimum: 0, description: En Bs, con hasta 2 decimales }
+        hasta: { type: [number, 'null'], description: 'Nulo = sin límite; si no, mayor que `desde`, con hasta 2 decimales' }
+        rol: { type: string, minLength: 1, maxLength: 120 }
+    MatrizEntrada:
+      type: object
+      additionalProperties: false
+      required: [tramos]
+      properties:
+        tramos:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { $ref: '#/components/schemas/TramoEntrada' }
+    MatrizResultado:
+      type: object
+      required: [tramos, avisos]
+      properties:
+        tramos:
+          type: array
+          items: { $ref: '#/components/schemas/Tramo' }
+        avisos:
+          type: array
+          description: Vacíos en `[0, ∞)`; las instancias de ese importe se bloquean hasta que exista una regla
+          items: { type: string }
+    VersionResumen:
+      type: object
+      required: [version, publicadaEn, publicadaPor]
+      properties:
+        version: { type: integer }
+        publicadaEn: { type: string, format: date-time }
+        publicadaPor: { type: [string, 'null'] }
+    VersionDetalle:
+      type: object
+      required: [version, publicadaEn, pasos]
+      properties:
+        version: { type: integer }
+        publicadaEn: { type: string, format: date-time }
+        pasos:
+          type: array
+          items: { $ref: '#/components/schemas/Paso' }
+    Cambio:
+      type: object
+      required: [secuencia, objeto, resultado, actor, creadoEn, datos]
+      properties:
+        secuencia: { type: integer }
+        objeto: { type: string, enum: [empresa, flujo, flujo_version, rol, usuario_rol, membresia, regla_autoridad, parametro_empresa] }
+        resultado: { type: string }
+        actor: { type: string, description: 'Nombre de la persona, o «Sistema» para un guion de alta' }
+        creadoEn: { type: string, format: date-time }
+        datos:
+          type: object
+          required: [objeto, id]
+          properties:
+            objeto: { type: string }
+            id: { type: string }
+            antes: {}
+            despues: {}
+    PaginaCambios:
+      type: object
+      required: [elementos, siguienteCursor]
+      properties:
+        elementos:
+          type: array
+          items: { $ref: '#/components/schemas/Cambio' }
+        siguienteCursor: { type: [string, 'null'] }

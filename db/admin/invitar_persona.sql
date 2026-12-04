@@ -72,25 +72,57 @@ ON CONFLICT (sub_idp) DO UPDATE
   SET nombre = EXCLUDED.nombre,
       activo = usuario.activo OR current_setting('gc.reactivar') = 'si';
 
-INSERT INTO membresia (empresa_id, usuario_id, activa)
-SELECT e.id, u.id, true FROM empresa e, usuario u
- WHERE e.nit = :'nit' AND u.sub_idp = :'sub'
-ON CONFLICT (empresa_id, usuario_id) DO UPDATE
-  SET activa = membresia.activa OR current_setting('gc.reactivar') = 'si';
+-- Una membresía que pasa a estar activa (nueva o reactivada) deja una acción sin instancia en la
+-- cadena (decisión D-b), con actor «sistema» y paso «Alta por guion»; repetir el guion no agrega otra.
+WITH previa AS (
+  SELECT m.activa FROM membresia m
+    JOIN empresa e ON e.id = m.empresa_id AND e.nit = :'nit'
+    JOIN usuario u ON u.id = m.usuario_id AND u.sub_idp = :'sub'
+), nueva AS (
+  INSERT INTO membresia (empresa_id, usuario_id, activa)
+  SELECT e.id, u.id, true FROM empresa e, usuario u
+   WHERE e.nit = :'nit' AND u.sub_idp = :'sub'
+  ON CONFLICT (empresa_id, usuario_id) DO UPDATE
+    SET activa = membresia.activa OR current_setting('gc.reactivar') = 'si'
+  RETURNING empresa_id, usuario_id, activa
+)
+INSERT INTO accion (empresa_id, secuencia, instancia_id, paso_id, paso_nombre, actor_tipo, usuario_id,
+                    rol_nombre, resultado, fundamento, norma, datos, huella_previa, huella)
+SELECT n.empresa_id, 0, NULL, NULL, 'Alta por guion', 'sistema', NULL, NULL,
+       'Membresía activada', NULL, 'ISO/IEC 27001:2022, A.5.18',
+       jsonb_build_object('objeto', 'membresia', 'id', n.usuario_id,
+                          'antes', (SELECT jsonb_build_object('activa', p.activa) FROM previa p),
+                          'despues', jsonb_build_object('activa', true)),
+       repeat('0', 64), repeat('0', 64)
+  FROM nueva n
+ WHERE n.activa AND NOT coalesce((SELECT p.activa FROM previa p), false);
 
 -- Un rol vigente es el que no tiene `hasta` o lo tiene en el futuro. Si ese mismo día se revocó y
 -- se vuelve a dar, se reabre la fila (la clave primaria incluye `desde`).
 -- Las fechas son las de La Paz, no `current_date` de la base (UTC).
-INSERT INTO usuario_rol (empresa_id, usuario_id, rol_id, desde)
-SELECT e.id, u.id, r.id, (now() AT TIME ZONE 'America/La_Paz')::date
-  FROM _roles t
-  JOIN empresa e ON e.nit = :'nit'
-  JOIN usuario u ON u.sub_idp = :'sub'
-  JOIN rol r ON r.empresa_id = e.id AND r.nombre = t.nombre
- WHERE NOT EXISTS (SELECT 1 FROM usuario_rol x
-                    WHERE x.usuario_id = u.id AND x.rol_id = r.id
-                      AND (x.hasta IS NULL OR x.hasta > (now() AT TIME ZONE 'America/La_Paz')::date))
-ON CONFLICT (usuario_id, rol_id, desde) DO UPDATE SET hasta = NULL;
+-- Si se asignó algún rol, queda una sola acción de cambio con los roles asignados.
+WITH asignados AS (
+  INSERT INTO usuario_rol (empresa_id, usuario_id, rol_id, desde)
+  SELECT e.id, u.id, r.id, (now() AT TIME ZONE 'America/La_Paz')::date
+    FROM _roles t
+    JOIN empresa e ON e.nit = :'nit'
+    JOIN usuario u ON u.sub_idp = :'sub'
+    JOIN rol r ON r.empresa_id = e.id AND r.nombre = t.nombre
+   WHERE NOT EXISTS (SELECT 1 FROM usuario_rol x
+                      WHERE x.usuario_id = u.id AND x.rol_id = r.id
+                        AND (x.hasta IS NULL OR x.hasta > (now() AT TIME ZONE 'America/La_Paz')::date))
+  ON CONFLICT (usuario_id, rol_id, desde) DO UPDATE SET hasta = NULL
+  RETURNING empresa_id, usuario_id, rol_id
+)
+INSERT INTO accion (empresa_id, secuencia, instancia_id, paso_id, paso_nombre, actor_tipo, usuario_id,
+                    rol_nombre, resultado, fundamento, norma, datos, huella_previa, huella)
+SELECT a.empresa_id, 0, NULL, NULL, 'Alta por guion', 'sistema', NULL, NULL,
+       'Rol asignado', NULL, 'ISO/IEC 27001:2022, A.5.18',
+       jsonb_build_object('objeto', 'usuario_rol', 'id', a.usuario_id, 'antes', NULL,
+                          'despues', jsonb_build_object('roles', jsonb_agg(r.nombre ORDER BY r.nombre))),
+       repeat('0', 64), repeat('0', 64)
+  FROM asignados a JOIN rol r ON r.id = a.rol_id
+ GROUP BY a.empresa_id, a.usuario_id;
 COMMIT;
 
 SELECT m.activa AS membresia_activa,

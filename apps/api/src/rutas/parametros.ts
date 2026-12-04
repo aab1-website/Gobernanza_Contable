@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { exigirAdministrador } from '../autorizacion.js';
+import { NORMA_PARAMETROS, registrarCambio } from '../bitacora-cambios.js';
+import { exigirSegundoFactorReciente } from '../segundo-factor.js';
 import type { BaseDatos, Transaccion } from '../base-datos.js';
 import { ErrorHttp } from '../errores-bd.js';
 import { exigirEmpresaActiva } from '../empresa-activa.js';
@@ -89,6 +91,7 @@ export function registrarRutasParametros(
   });
 
   v1.put('/parametros/:clave', { preHandler: exigirEmpresaActiva }, async (solicitud) => {
+    exigirSegundoFactorReciente(solicitud);
     const { usuarioId, empresaId } = contextoEmpresa(solicitud);
     const hoy = fechaHoyLaPaz();
     return baseDatos.enTransaccionDeEmpresa(empresaId, usuarioId, async (cliente) => {
@@ -97,6 +100,7 @@ export function registrarRutasParametros(
       const cuerpo = validar(esquemaValor, solicitud.body);
       const existe = await cliente.query('SELECT 1 FROM parametro_def WHERE clave = $1', [clave]);
       if (existe.rowCount === 0) throw new ErrorHttp(404, 'No encontrado');
+      const [anterior] = await leerParametros(cliente, hoy, clave);
       const desde = cuerpo.vigenteDesde ?? hoy;
       // El pasado no se modifica: un valor propio solo puede regir desde hoy (La Paz) en adelante.
       if (desde < hoy) throw new ErrorHttp(422, 'Solicitud no válida', MENSAJE_SOLO_DESDE_HOY);
@@ -122,6 +126,14 @@ export function registrarRutasParametros(
             AND vigente_desde < $3::date AND (vigente_hasta IS NULL OR vigente_hasta > $3::date)`,
         [empresaId, clave, desde],
       );
+      await registrarCambio(cliente, empresaId, usuarioId, {
+        objeto: 'parametro_empresa',
+        id: clave,
+        resultado: 'Parámetro fijado',
+        norma: NORMA_PARAMETROS,
+        antes: { valor: anterior?.valorEmpresa ?? null },
+        despues: { valor: cuerpo.valor, vigenteDesde: desde },
+      });
       const [parametro] = await leerParametros(cliente, hoy, clave);
       if (parametro === undefined) throw new Error('el parámetro fijado no se pudo leer');
       return parametro;
@@ -132,24 +144,37 @@ export function registrarRutasParametros(
     '/parametros/:clave',
     { preHandler: exigirEmpresaActiva },
     async (solicitud, respuesta) => {
+      exigirSegundoFactorReciente(solicitud);
       const { usuarioId, empresaId } = contextoEmpresa(solicitud);
       const hoy = fechaHoyLaPaz();
       await baseDatos.enTransaccionDeEmpresa(empresaId, usuarioId, async (cliente) => {
         await exigirAdministrador(cliente, usuarioId, hoy);
         const clave = validar(esquemaClave, (solicitud.params as { clave?: unknown }).clave);
+        const [anterior] = await leerParametros(cliente, hoy, clave);
         // Los valores que empiezan hoy o después se borran (no queda una vigencia vacía ni futura,
         // y el global se restituye por completo); el anterior se cierra hoy.
-        await cliente.query(
+        const borrados = await cliente.query(
           `DELETE FROM parametro_empresa
           WHERE empresa_id = $1 AND clave = $2 AND vigente_desde >= $3::date`,
           [empresaId, clave, hoy],
         );
-        await cliente.query(
+        const cerrados = await cliente.query(
           `UPDATE parametro_empresa SET vigente_hasta = $3::date
           WHERE empresa_id = $1 AND clave = $2
             AND vigente_desde < $3::date AND (vigente_hasta IS NULL OR vigente_hasta > $3::date)`,
           [empresaId, clave, hoy],
         );
+        // Solo deja huella si de verdad había un valor propio que retirar.
+        if ((borrados.rowCount ?? 0) + (cerrados.rowCount ?? 0) > 0) {
+          await registrarCambio(cliente, empresaId, usuarioId, {
+            objeto: 'parametro_empresa',
+            id: clave,
+            resultado: 'Parámetro retirado',
+            norma: NORMA_PARAMETROS,
+            antes: { valor: anterior?.valorEmpresa ?? null },
+            despues: null,
+          });
+        }
       });
       return respuesta.code(204).send();
     },

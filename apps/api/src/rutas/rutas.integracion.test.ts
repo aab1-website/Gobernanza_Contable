@@ -44,7 +44,13 @@ async function llamar(
   url: string,
   opciones: { cuerpo?: unknown; clave?: string; token?: string } = {},
 ) {
-  const token = opciones.token ?? (await emisor.firmar({ sub }));
+  // Toda escritura de administración exige un segundo factor reciente (D-e3): las pruebas lo envían siempre.
+  const token =
+    opciones.token ??
+    (await emisor.firmar({
+      sub,
+      firebase: { identities: {}, sign_in_provider: 'password', sign_in_second_factor: 'totp' },
+    }));
   return app.inject({
     method: metodo,
     url,
@@ -380,7 +386,10 @@ describe('concurrencia', () => {
   it('dos publicaciones simultáneas de versión dan versiones distintas, sin 500', async () => {
     const id = await idDeFlujo('Compras a pago');
     const url = `/v1/flujos/${id}/versiones`;
-    const token = await emisor.firmar({ sub: FRAN });
+    const token = await emisor.firmar({
+      sub: FRAN,
+      firebase: { identities: {}, sign_in_provider: 'password', sign_in_second_factor: 'totp' },
+    });
     const [a, b] = await Promise.all([
       llamar(FRAN, EMPRESA_3, 'POST', url, { cuerpo: { pasos: PASOS_COMPRAS }, token }),
       llamar(FRAN, EMPRESA_3, 'POST', url, { cuerpo: { pasos: PASOS_COMPRAS }, token }),

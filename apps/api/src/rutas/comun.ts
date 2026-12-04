@@ -25,8 +25,10 @@ export function validar<T extends z.ZodType>(esquema: T, entrada: unknown): z.ou
   throw new ErrorHttp(422, 'Solicitud no válida', 'La solicitud no cumple el esquema.', errores);
 }
 
-// `guid` acepta cualquier UUID con forma válida (la variante estricta rechazaría ids de prueba).
-export const esquemaUuid = z.guid();
+// `guid` acepta cualquier UUID con forma válida (la variante estricta rechazaría ids de prueba). Se
+// normaliza a minúsculas: las comparaciones de identidad (por ejemplo, «no es la propia persona»)
+// no pueden depender de cómo escribió el UUID quien llama.
+export const esquemaUuid = z.guid().transform((s) => s.toLowerCase());
 
 /** Fecha `AAAA-MM-DD` válida con año de 1900 en adelante (PostgreSQL falla con años anteriores a 1 d. C.). */
 export const esquemaFecha = z.iso

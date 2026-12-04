@@ -583,6 +583,7 @@ describe('versión conservada', () => {
       .map(pasoAContrato);
     const publicada = await llamar(ADM, 'POST', `/v1/flujos/${flujoId(caso.flujo)}/versiones`, {
       cuerpo: { pasos },
+      totp: true,
     });
     expect(publicada.statusCode, publicada.body).toBe(201);
     expect(publicada.json<{ version: number }>().version).toBe(2);

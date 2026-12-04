@@ -38,5 +38,14 @@ export function traducirErrorBd(error: unknown): ErrorHttp | null {
       'El dato hace referencia a algo que no existe.',
     );
   }
+  // 40P01 (interbloqueo) y 40001 (fallo de serialización): dos solicitudes simultáneas se cruzaron;
+  // la base ya revirtió ésta y la persona puede repetirla.
+  if (code === '40P01' || code === '40001') {
+    return new ErrorHttp(
+      409,
+      'Conflicto',
+      'Otra operación simultánea afectó el mismo dato; vuelva a intentarlo.',
+    );
+  }
   return null;
 }

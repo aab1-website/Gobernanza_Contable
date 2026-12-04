@@ -159,13 +159,271 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Versiones publicadas de un flujo, de la primera a la última
+         * @description Toda persona con membresía activa. `publicadaPor` es el nombre de quien publicó.
+         */
+        get: operations["listarVersiones"];
         put?: never;
         /**
          * Valida el diseño y publica una nueva versión
-         * @description Exige el rol «Administrador de la empresa». Un rol que no existe en la empresa, o un control obligatorio de severidad error sin cumplir, responde 422 con `errores`.
+         * @description Exige el rol «Administrador de la empresa» y un segundo factor reciente (ver «Escrituras de administración»). Deja una acción de cambio en la bitácora con la huella SHA-256 del diseño (`huellaDiseno`). Un rol que no existe en la empresa, o un control obligatorio de severidad error sin cumplir, responde 422 con `errores`.
          */
         post: operations["publicarVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flujos/{flujoId}/versiones/{version}": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Detalle de una versión publicada, con sus pasos en la forma del contrato
+         * @description Toda persona con membresía activa. Los importes van en Bs y los campos nulos se omiten. Una versión que no existe o no está publicada responde 404.
+         */
+        get: operations["obtenerVersionFlujo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/yo": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** La persona autenticada en la empresa activa */
+        get: operations["obtenerYo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/controles": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** Controles obligatorios que valida el diseño */
+        get: operations["listarControles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/roles": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** Roles de la empresa */
+        get: operations["listarRoles"];
+        put?: never;
+        /**
+         * Crea un rol en la empresa
+         * @description Exige el rol «Administrador de la empresa» y un segundo factor reciente (ver «Escrituras de administración»). Un nombre repetido responde 422. Deja una acción de cambio en la bitácora.
+         */
+        post: operations["crearRol"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/personas": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Personas de la empresa con sus roles vigentes o futuros
+         * @description Invitar personas se hace por guion de administración, no por esta API.
+         */
+        get: operations["listarPersonas"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/personas/{usuarioId}": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path: {
+                usuarioId: components["parameters"]["usuarioId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Activa o desactiva la membresía de una persona en la empresa
+         * @description Exige el rol «Administrador de la empresa» y un segundo factor reciente (ver «Escrituras de administración»). Nadie cambia su propia membresía (422). Desactivar a quien deja a la empresa sin «Administrador de la empresa» vigente responde 422. Repetir el estado actual no deja acción.
+         */
+        patch: operations["cambiarMembresia"];
+        trace?: never;
+    };
+    "/personas/{usuarioId}/roles": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path: {
+                usuarioId: components["parameters"]["usuarioId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asigna un rol a una persona desde hoy
+         * @description Exige el rol «Administrador de la empresa» y un segundo factor reciente (ver «Escrituras de administración»). Responde 422 si es la propia persona, si no es miembro activo de la empresa, si el rol no existe o si ya lo tiene vigente. Deja una acción de cambio en la bitácora.
+         */
+        post: operations["asignarRol"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/personas/{usuarioId}/roles/{rolId}": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path: {
+                usuarioId: components["parameters"]["usuarioId"];
+                rolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Retira un rol a una persona desde hoy
+         * @description Exige el rol «Administrador de la empresa» y un segundo factor reciente (ver «Escrituras de administración»). Cierra las asignaciones vigentes con `hasta` de hoy; si no había ninguna, 404. Nadie se retira un rol a sí mismo (422). Retirar el último «Administrador de la empresa» vigente con membresía activa responde 422.
+         */
+        delete: operations["retirarRol"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/matriz": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** Matriz de autoridad vigente hoy, por familia y tramo */
+        get: operations["obtenerMatriz"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/matriz/{familia}": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path: {
+                familia: components["schemas"]["Familia"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reemplaza la matriz de una familia desde hoy
+         * @description Exige el rol «Administrador de la empresa» y un segundo factor reciente (ver «Escrituras de administración»). Cierra los tramos vigentes de la familia con `vigente_hasta` de hoy y abre los nuevos desde hoy; nunca se borran filas. Tramos superpuestos o un rol que no existe responden 422 con `errores`. Los vacíos se aceptan y se informan en `avisos`. Deja una acción de cambio en la bitácora.
+         */
+        put: operations["reemplazarMatriz"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cambios": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cambios de gobernanza de la cadena de la bitácora, del más reciente al más antiguo
+         * @description Acciones sin instancia: diseño, roles, membresías, matriz y parámetros, hechos por una persona o por un guion de alta (actor «Sistema»). El cursor es la secuencia de la última acción devuelta.
+         */
+        get: operations["listarCambios"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -568,6 +826,118 @@ export interface components {
             instanciaId?: string;
             huellaCierre: string;
         };
+        Yo: {
+            /** Format: uuid */
+            usuarioId: string;
+            nombre: string;
+            /** @description Roles vigentes hoy en La Paz */
+            roles: string[];
+            esAdministrador: boolean;
+            /** @description Segundo factor del token (`totp`) o nulo */
+            segundoFactor: string | null;
+        };
+        ControlObligatorio: {
+            codigo: string;
+            descripcion: string;
+            norma: string;
+            /** @enum {string} */
+            severidad: "error" | "aviso";
+        };
+        RolEntrada: {
+            /** @description Se recortan los espacios de los extremos */
+            nombre: string;
+        };
+        Rol: {
+            /** Format: uuid */
+            id: string;
+            nombre: string;
+            /** @description Verdadero para «Administrador de la empresa» */
+            reservado: boolean;
+        };
+        AsignacionRolEntrada: {
+            /** Format: uuid */
+            rolId: string;
+        };
+        AsignacionRol: {
+            /** Format: uuid */
+            rolId: string;
+            rol: string;
+            /** Format: date */
+            desde: string;
+            /** Format: date */
+            hasta: string | null;
+        };
+        MembresiaEntrada: {
+            activa: boolean;
+        };
+        Persona: {
+            /** Format: uuid */
+            usuarioId: string;
+            nombre: string;
+            /** @description Membresía activa en la empresa */
+            activa: boolean;
+            /** Format: date */
+            desde: string;
+            /** @description Asignaciones vigentes o futuras (`hasta` vacío o posterior a hoy) */
+            roles: components["schemas"]["AsignacionRol"][];
+        };
+        Tramo: {
+            /** Format: uuid */
+            id: string;
+            familia: components["schemas"]["Familia"];
+            desde: number;
+            hasta: number | null;
+            rol: string;
+            /** Format: date */
+            vigenteDesde: string;
+        };
+        TramoEntrada: {
+            /** @description En Bs */
+            desde: number;
+            /** @description Nulo = sin límite; si no, mayor que `desde`, con hasta 2 decimales */
+            hasta: number | null;
+            rol: string;
+        };
+        MatrizEntrada: {
+            tramos: components["schemas"]["TramoEntrada"][];
+        };
+        MatrizResultado: {
+            tramos: components["schemas"]["Tramo"][];
+            /** @description Vacíos en `[0, ∞)`; las instancias de ese importe se bloquean hasta que exista una regla */
+            avisos: string[];
+        };
+        VersionResumen: {
+            version: number;
+            /** Format: date-time */
+            publicadaEn: string;
+            publicadaPor: string | null;
+        };
+        VersionDetalle: {
+            version: number;
+            /** Format: date-time */
+            publicadaEn: string;
+            pasos: components["schemas"]["Paso"][];
+        };
+        Cambio: {
+            secuencia: number;
+            /** @enum {string} */
+            objeto: "empresa" | "flujo" | "flujo_version" | "rol" | "usuario_rol" | "membresia" | "regla_autoridad" | "parametro_empresa";
+            resultado: string;
+            /** @description Nombre de la persona, o «Sistema» para un guion de alta */
+            actor: string;
+            /** Format: date-time */
+            creadoEn: string;
+            datos: {
+                objeto: string;
+                id: string;
+                antes?: unknown;
+                despues?: unknown;
+            };
+        };
+        PaginaCambios: {
+            elementos: components["schemas"]["Cambio"][];
+            siguienteCursor: string | null;
+        };
     };
     responses: {
         /** @description La solicitud no cumple el esquema o la validación de diseño */
@@ -616,6 +986,7 @@ export interface components {
         idempotencyKey: string;
         flujoId: string;
         instanciaId: string;
+        usuarioId: string;
     };
     requestBodies: never;
     headers: never;
@@ -868,6 +1239,32 @@ export interface operations {
             422: components["responses"]["Invalido"];
         };
     };
+    listarVersiones: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path: {
+                flujoId: components["parameters"]["flujoId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Versiones */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResumen"][];
+                };
+            };
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
     publicarVersion: {
         parameters: {
             query?: never;
@@ -901,6 +1298,327 @@ export interface operations {
             };
             403: components["responses"]["SinPermiso"];
             404: components["responses"]["NoEncontrado"];
+            422: components["responses"]["Invalido"];
+        };
+    };
+    obtenerVersionFlujo: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path: {
+                flujoId: components["parameters"]["flujoId"];
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Versión */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionDetalle"];
+                };
+            };
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    obtenerYo: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Persona, roles vigentes hoy y segundo factor del token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Yo"];
+                };
+            };
+        };
+    };
+    listarControles: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Controles */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlObligatorio"][];
+                };
+            };
+        };
+    };
+    listarRoles: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Roles */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rol"][];
+                };
+            };
+        };
+    };
+    crearRol: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RolEntrada"];
+            };
+        };
+        responses: {
+            /** @description Rol creado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rol"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            422: components["responses"]["Invalido"];
+        };
+    };
+    listarPersonas: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Personas */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Persona"][];
+                };
+            };
+        };
+    };
+    cambiarMembresia: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path: {
+                usuarioId: components["parameters"]["usuarioId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MembresiaEntrada"];
+            };
+        };
+        responses: {
+            /** @description Persona actualizada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Persona"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
+            422: components["responses"]["Invalido"];
+        };
+    };
+    asignarRol: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path: {
+                usuarioId: components["parameters"]["usuarioId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AsignacionRolEntrada"];
+            };
+        };
+        responses: {
+            /** @description Rol asignado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AsignacionRol"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
+            422: components["responses"]["Invalido"];
+        };
+    };
+    retirarRol: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path: {
+                usuarioId: components["parameters"]["usuarioId"];
+                rolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rol retirado */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
+            422: components["responses"]["Invalido"];
+        };
+    };
+    obtenerMatriz: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tramos vigentes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tramo"][];
+                };
+            };
+        };
+    };
+    reemplazarMatriz: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path: {
+                familia: components["schemas"]["Familia"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatrizEntrada"];
+            };
+        };
+        responses: {
+            /** @description Matriz vigente de la familia y avisos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatrizResultado"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            404: components["responses"]["NoEncontrado"];
+            422: components["responses"]["Invalido"];
+        };
+    };
+    listarCambios: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limite?: number;
+            };
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de cambios */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaCambios"];
+                };
+            };
             422: components["responses"]["Invalido"];
         };
     };

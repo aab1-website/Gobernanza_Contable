@@ -5,6 +5,9 @@ import { ErrorHttp, traducirErrorBd } from './errores-bd.js';
 import { registrarIdentidad, type VerificadorIdentidad } from './identidad.js';
 import { fechaHoyLaPaz } from './fecha.js';
 import { registrarRutasDiseno } from './rutas/diseno.js';
+import { registrarRutasGobernanza } from './rutas/gobernanza.js';
+import { registrarRutasMatriz } from './rutas/matriz.js';
+import { registrarRutasPersonas } from './rutas/personas.js';
 import { registrarRutasIntegridad } from './rutas/integridad.js';
 import { registrarRutasInstancias } from './rutas/instancias.js';
 import { registrarRutasParametros } from './rutas/parametros.js';
@@ -242,6 +245,9 @@ export function construirApp(dependencias: DependenciasApp): FastifyInstance {
       );
       registrarRutasDiseno(v1, { baseDatos });
       registrarRutasParametros(v1, { baseDatos });
+      registrarRutasGobernanza(v1, { baseDatos });
+      registrarRutasPersonas(v1, { baseDatos });
+      registrarRutasMatriz(v1, { baseDatos });
       registrarRutasInstancias(v1, { baseDatos, config, hoy: dependencias.hoy ?? fechaHoyLaPaz });
       registrarRutasIntegridad(v1, baseDatos);
     },
