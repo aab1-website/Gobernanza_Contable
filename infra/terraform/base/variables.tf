@@ -89,3 +89,9 @@ variable "deposito_respaldos" {
   type        = string
   default     = "gobernanza-contable-respaldos"
 }
+
+variable "clave_web_con_referentes" {
+  description = "Restringe la clave de API del cliente web a los referentes del sitio (web.app, firebaseapp.com y localhost:5173). Se enciende cuando los llamadores del CI ya envían Referer (fase 3, sección 7, paso 11)."
+  type        = bool
+  default     = false
+}
