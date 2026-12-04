@@ -127,7 +127,7 @@ INSERT INTO usuario_rol(empresa_id,usuario_id,rol_id,desde)
   SELECT 'c4c4c4c4-c4c4-c4c4-c4c4-c4c4c4c4c4c4', u.id, r.id, '2020-01-01'
     FROM (VALUES ('sub-sol','Solicitante'),('sub-sol','Compras'),('sub-sol','Almacén'),('sub-sol','Contabilidad'),
                  ('sub-sol','Tesorería'),('sub-sol','Gerente financiero'),('sub-gina','Gerente financiero'),
-                 ('sub-gael','Gerente general'),('sub-otto','Compras')) AS x(sub, rol)
+                 ('sub-gael','Gerente general'),('sub-otto','Compras'),('sub-otto','Tesorería')) AS x(sub, rol)
     JOIN usuario u ON u.sub_idp = x.sub
     JOIN rol r ON r.nombre = x.rol AND r.empresa_id = 'c4c4c4c4-c4c4-c4c4-c4c4-c4c4c4c4c4c4';
 INSERT INTO regla_autoridad(empresa_id,familia,desde,hasta,rol_id,vigente_desde)
@@ -140,18 +140,22 @@ SQL
 
 # Empresa Cinco (bloque 13): los siete flujos de punta a punta. Se siembra con los guiones de
 # administración del bloque 14, tal como se haría en staging: la empresa con la matriz de prueba y
-# tres personas por «sub» (el localId de Identity Platform), dos veces cada una (idempotencia).
+# cuatro personas por «sub» (el localId de Identity Platform), dos veces cada una (idempotencia).
 b64() { printf '%s' "$1" | base64 -w0; }
 MATRIZ_B64="$(base64 -w0 "$RAIZ/infra/gcp/matriz-empresa-prueba.json")"
 for _ in 1 2; do
   psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -v razon_b64="$(b64 'Empresa Cinco')" -v nit=5 \
     -v matriz_b64="$MATRIZ_B64" -f "$RAIZ/db/admin/alta_empresa.sql" >/dev/null
-  # sub-e2e-sol solicita y ejecuta los pasos manuales; sub-e2e-dec decide; sub-e2e-adm publica versiones.
+  # sub-e2e-sol solicita y ejecuta los pasos manuales; sub-e2e-dec decide; sub-e2e-adm publica versiones;
+  # sub-e2e-pag (Tesorería) ejecuta los pagos: la segregación impide que paguen quien solicita o aprueba.
   psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -v sub=sub-e2e-sol -v nombre_b64="$(b64 'Sol E2E')" -v nit=5 \
     -v roles_b64="$(b64 '["Solicitante","Compras","Almacén","Contabilidad","Tesorería","RRHH","Ventas"]')" \
     -f "$RAIZ/db/admin/invitar_persona.sql" >/dev/null
   psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -v sub=sub-e2e-dec -v nombre_b64="$(b64 'Dec E2E')" -v nit=5 \
-    -v roles_b64="$(b64 '["Jefe de área","Gerente financiero","Gerente general","Contabilidad"]')" \
+    -v roles_b64="$(b64 '["Jefe de área","Gerente financiero","Gerente general","Contabilidad","Tesorería"]')" \
+    -f "$RAIZ/db/admin/invitar_persona.sql" >/dev/null
+  psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -v sub=sub-e2e-pag -v nombre_b64="$(b64 'Pag E2E')" -v nit=5 \
+    -v roles_b64="$(b64 '["Tesorería"]')" \
     -f "$RAIZ/db/admin/invitar_persona.sql" >/dev/null
   psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -v sub=sub-e2e-adm -v nombre_b64="$(b64 'Adm E2E')" -v nit=5 \
     -v roles_b64="$(b64 '["Administrador de la empresa"]')" \

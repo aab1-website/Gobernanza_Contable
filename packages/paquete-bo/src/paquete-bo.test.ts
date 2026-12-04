@@ -197,8 +197,8 @@ describe('reglas de Bolivia', () => {
   it('expediente', () => {
     const ev = { tipo: 't', nombre: 'n', sha256: 'a'.repeat(64) };
     const acciones: AccionPrevia[] = [
-      { pasoOrden: 1, resultado: 'Ejecutado', evidencias: [ev] },
-      { pasoOrden: 2, resultado: 'Conforme', evidencias: [] },
+      { pasoOrden: 1, resultado: 'Ejecutado', usuarioId: null, evidencias: [ev] },
+      { pasoOrden: 2, resultado: 'Conforme', usuarioId: null, evidencias: [] },
     ];
     expect(evalua('expediente', ctx({}, {}, acciones)).fundamento).toBe(
       '1 evidencias registradas en los pasos previos; expediente completo.',
