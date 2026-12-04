@@ -22,6 +22,13 @@ info:
     y `auth_time` del token). Sin TOTP, 403 «Se requiere verificación en dos pasos»; con una sesión más
     antigua, 403 «Vuelva a verificar en dos pasos». Cada una de ellas deja una acción de cambio, sin
     instancia, en la misma cadena de la bitácora (`GET /cambios`).
+
+    Borde de la API (bloque 20): toda ruta de negocio puede exigir un token de Firebase App Check en
+    `X-Firebase-AppCheck` (modo `APPCHECK_MODO`: `apagado`, `observar` o `exigir`; con `exigir`, sin un
+    token válido responde 401 sin detalle, antes de verificar la identidad). Los límites de tasa
+    responden 429 con `Retry-After`: por IP (30 respuestas 401 por minuto), por persona (300 por
+    minuto), por empresa (3.000 por minuto) y por decisiones y pagos (20 por minuto y persona). La
+    raíz, la salud y la versión no los tienen.
 servers:
   - url: https://api.example.invalid/v1
 security:
@@ -99,6 +106,7 @@ paths:
       description: Única operación que no exige la cabecera X-Empresa-Id.
       parameters:
         - { $ref: '#/components/parameters/autorizacionServerless' }
+        - { $ref: '#/components/parameters/appCheck' }
       responses:
         '200':
           description: Empresas
@@ -119,6 +127,7 @@ paths:
       summary: Parámetros con su valor global, el propio de la empresa y el vigente
       parameters:
         - { $ref: '#/components/parameters/empresaId' }
+        - { $ref: '#/components/parameters/appCheck' }
         - { name: fecha, in: query, description: 'Fecha de consulta (año 1900 o posterior); por defecto, hoy en La Paz.', schema: { type: string, format: date } }
       responses:
         '200':
@@ -139,6 +148,7 @@ paths:
         parámetro es solo global o si el valor es menos estricto que el global.
       parameters:
         - { $ref: '#/components/parameters/empresaId' }
+        - { $ref: '#/components/parameters/appCheck' }
         - { name: clave, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
@@ -174,6 +184,7 @@ paths:
         Paz); los valores que empiezan hoy o después se borran, de modo que el global queda restituido por completo.
       parameters:
         - { $ref: '#/components/parameters/empresaId' }
+        - { $ref: '#/components/parameters/appCheck' }
         - { name: clave, in: path, required: true, schema: { type: string } }
       responses:
         '204': { description: Eliminado }
@@ -181,6 +192,7 @@ paths:
   /flujos:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
     get:
       tags: [Diseño]
       operationId: listarFlujos
@@ -216,6 +228,7 @@ paths:
   /flujos/{flujoId}/versiones:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
     get:
       tags: [Diseño]
       operationId: listarVersiones
@@ -269,6 +282,7 @@ paths:
   /flujos/{flujoId}/versiones/{version}:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
     get:
       tags: [Diseño]
       operationId: obtenerVersionFlujo
@@ -289,6 +303,7 @@ paths:
   /yo:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
     get:
       tags: [Gobernanza]
       operationId: obtenerYo
@@ -302,6 +317,7 @@ paths:
   /controles:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
     get:
       tags: [Gobernanza]
       operationId: listarControles
@@ -317,6 +333,7 @@ paths:
   /roles:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
     get:
       tags: [Gobernanza]
       operationId: listarRoles
@@ -352,6 +369,7 @@ paths:
   /personas:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
     get:
       tags: [Gobernanza]
       operationId: listarPersonas
@@ -368,6 +386,7 @@ paths:
   /personas/{usuarioId}:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
       - { $ref: '#/components/parameters/usuarioId' }
     patch:
       tags: [Gobernanza]
@@ -394,6 +413,7 @@ paths:
   /personas/{usuarioId}/roles:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
       - { $ref: '#/components/parameters/usuarioId' }
     post:
       tags: [Gobernanza]
@@ -420,6 +440,7 @@ paths:
   /personas/{usuarioId}/roles/{rolId}:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
       - { $ref: '#/components/parameters/usuarioId' }
       - { name: rolId, in: path, required: true, schema: { type: string, format: uuid } }
     delete:
@@ -439,6 +460,7 @@ paths:
   /matriz:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
     get:
       tags: [Gobernanza]
       operationId: obtenerMatriz
@@ -454,6 +476,7 @@ paths:
   /matriz/{familia}:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
       - { name: familia, in: path, required: true, schema: { $ref: '#/components/schemas/Familia' } }
     put:
       tags: [Gobernanza]
@@ -481,6 +504,7 @@ paths:
   /cambios:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
     get:
       tags: [Gobernanza]
       operationId: listarCambios
@@ -501,6 +525,37 @@ paths:
   /instancias:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
+    get:
+      tags: [Ejecución]
+      operationId: listarInstancias
+      summary: Bandeja de la empresa
+      description: >
+        Todos los miembros activos de la empresa ven todas sus instancias. `vista=pendientes` (por defecto)
+        trae las que están en curso o bloqueadas y a las que la persona podría actuar ahora
+        (`meCorresponde`), de la más antigua a la más reciente; `vista=todas` trae todas, de la más reciente
+        a la más antigua, y admite el filtro `estado`. `meCorresponde` es indicativo: el servidor decide al
+        ejecutar el paso. El cursor es opaco; uno que no se obtuvo de esta lista da 422. `totales` cuenta
+        todas las instancias de la empresa por estado, sin importar la vista ni el filtro.
+      parameters:
+        - name: vista
+          in: query
+          schema: { type: string, enum: [pendientes, todas], default: pendientes }
+        - name: estado
+          in: query
+          description: Solo con `vista=todas`; con `pendientes` da 422.
+          schema: { type: string, enum: [en_curso, bloqueada, rechazada, completada] }
+        - { name: cursor, in: query, schema: { type: string, minLength: 1, maxLength: 200, pattern: '^[A-Za-z0-9_-]+$' } }
+        - { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: Página de la bandeja
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaInstancias' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '422': { $ref: '#/components/responses/Invalido' }
+        '429': { $ref: '#/components/responses/DemasiadasSolicitudes' }
     post:
       tags: [Ejecución]
       operationId: iniciarInstancia
@@ -528,6 +583,7 @@ paths:
   /instancias/{instanciaId}:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
     get:
       tags: [Ejecución]
       operationId: obtenerInstancia
@@ -545,6 +601,7 @@ paths:
   /instancias/{instanciaId}/acciones:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
     get:
       tags: [Ejecución]
       operationId: listarAcciones
@@ -593,9 +650,11 @@ paths:
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '409': { $ref: '#/components/responses/Conflicto' }
         '422': { $ref: '#/components/responses/Invalido' }
+        '429': { $ref: '#/components/responses/DemasiadasSolicitudes' }
   /instancias/{instanciaId}/decisiones:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
     post:
       tags: [Ejecución]
       operationId: decidir
@@ -630,9 +689,11 @@ paths:
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '409': { $ref: '#/components/responses/Conflicto' }
         '422': { $ref: '#/components/responses/Invalido' }
+        '429': { $ref: '#/components/responses/DemasiadasSolicitudes' }
   /instancias/{instanciaId}/correcciones:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
     post:
       tags: [Ejecución]
       operationId: corregirInstancia
@@ -677,6 +738,7 @@ paths:
   /registros:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
     get:
       tags: [Tabla unificada]
       operationId: listarRegistros
@@ -702,6 +764,7 @@ paths:
   /registros/{registroId}/traza:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
     get:
       tags: [Tabla unificada]
       operationId: trazarRegistro
@@ -728,6 +791,7 @@ paths:
   /exportaciones/libro-mayor:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
     post:
       tags: [Tabla unificada]
       operationId: exportarLibroMayor
@@ -755,6 +819,7 @@ paths:
   /integridad/verificaciones:
     parameters:
       - { $ref: '#/components/parameters/empresaId' }
+      - { $ref: '#/components/parameters/appCheck' }
     post:
       tags: [Integridad]
       operationId: verificarCadena
@@ -798,6 +863,17 @@ components:
       required: true
       description: Empresa activa. Debe ser una en la que la persona tenga membresía.
       schema: { type: string, format: uuid }
+    appCheck:
+      name: X-Firebase-AppCheck
+      in: header
+      required: false
+      description: >
+        Token de Firebase App Check de la app web. Se verifica con RS256, el emisor
+        `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya
+        `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves
+        están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`;
+        con `observar` solo se registra el resultado. Nunca se registra el token.
+      schema: { type: string, maxLength: 4096 }
     idempotencyKey:
       name: Idempotency-Key
       in: header
@@ -823,6 +899,15 @@ components:
           schema: { $ref: '#/components/schemas/Problema' }
     SinPermiso:
       description: El usuario no tiene el rol exigido o infringe la segregación de funciones
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    DemasiadasSolicitudes:
+      description: Se superó un límite de tasa (IP, persona, empresa o decisiones); reintente tras `Retry-After`
+      headers:
+        Retry-After:
+          description: Segundos que faltan para poder reintentar
+          schema: { type: integer, minimum: 1, maximum: 60 }
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problema' }
@@ -978,20 +1063,65 @@ components:
             tipoCompra: { type: [string, 'null'], enum: [bien, servicio, null] }
         pendiente:
           description: Quién debe actuar ahora; `null` si la instancia no espera a nadie.
+          oneOf:
+            - { $ref: '#/components/schemas/Pendiente' }
+            - { type: 'null' }
+    Pendiente:
+      type: object
+      required: [tipo, pasoOrden, rolExigido, origen, recomendacionAgente, bloqueo]
+      properties:
+        tipo: { type: string, enum: [manual, decision] }
+        pasoOrden: { type: integer }
+        rolExigido: { type: [string, 'null'] }
+        origen: { type: string, enum: [rol, matriz, agente] }
+        recomendacionAgente: { type: [string, 'null'] }
+        bloqueo:
           type: [object, 'null']
-          required: [tipo, pasoOrden, rolExigido, origen, recomendacionAgente, bloqueo]
+          required: [motivo, mensaje]
           properties:
-            tipo: { type: string, enum: [manual, decision] }
-            pasoOrden: { type: integer }
-            rolExigido: { type: [string, 'null'] }
-            origen: { type: string, enum: [rol, matriz, agente] }
-            recomendacionAgente: { type: [string, 'null'] }
-            bloqueo:
-              type: [object, 'null']
-              required: [motivo, mensaje]
-              properties:
-                motivo: { type: string, enum: [sin_regla, matriz_ambigua, sin_modo, sin_rol] }
-                mensaje: { type: string }
+            motivo: { type: string, enum: [sin_regla, matriz_ambigua, sin_modo, sin_rol] }
+            mensaje: { type: string }
+    InstanciaResumen:
+      type: object
+      required: [id, codigo, flujoId, flujo, version, estado, pasoActual, pasoNombre, descripcion, contraparte, importe, solicitante, esSolicitante, creadoEn, pendiente, meCorresponde]
+      properties:
+        id: { type: string, format: uuid }
+        codigo: { type: string }
+        flujoId: { type: string, format: uuid }
+        flujo: { type: string, description: Nombre del flujo }
+        version: { type: integer }
+        estado: { type: string, enum: [en_curso, bloqueada, rechazada, completada] }
+        pasoActual: { type: integer }
+        pasoNombre: { type: string, description: 'Nombre del paso actual; vacío si la versión ya no lo tiene' }
+        descripcion: { type: string }
+        contraparte: { type: string }
+        importe: { type: string, pattern: '^[0-9]+\.[0-9]{2}$', description: Importe en Bs como texto con 2 decimales }
+        solicitante: { type: string, description: Nombre de la persona que la inició }
+        esSolicitante: { type: boolean, description: La persona autenticada es quien la inició }
+        creadoEn: { type: string, format: date-time, description: Con microsegundos, UTC }
+        pendiente:
+          oneOf:
+            - { $ref: '#/components/schemas/Pendiente' }
+            - { type: 'null' }
+        meCorresponde:
+          type: boolean
+          description: Indicativo. Verdadero si es un paso manual de un rol de la persona sin bloqueo; una decisión de un rol de la persona que no es el solicitante, sin bloqueo; o una instancia bloqueada que la persona solicitó.
+    PaginaInstancias:
+      type: object
+      required: [elementos, siguienteCursor, totales]
+      properties:
+        elementos:
+          type: array
+          items: { $ref: '#/components/schemas/InstanciaResumen' }
+        siguienteCursor: { type: [string, 'null'] }
+        totales:
+          type: object
+          required: [enCurso, bloqueadas, rechazadas, completadas]
+          properties:
+            enCurso: { type: integer, minimum: 0 }
+            bloqueadas: { type: integer, minimum: 0 }
+            rechazadas: { type: integer, minimum: 0 }
+            completadas: { type: integer, minimum: 0 }
     Evidencia:
       type: object
       required: [tipo, nombre, sha256]

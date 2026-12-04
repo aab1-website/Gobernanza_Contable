@@ -131,6 +131,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -155,6 +157,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -182,6 +186,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -205,6 +211,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -225,6 +233,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -245,6 +255,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -269,6 +281,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -292,6 +306,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path: {
                 usuarioId: components["parameters"]["usuarioId"];
@@ -317,6 +333,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path: {
                 usuarioId: components["parameters"]["usuarioId"];
@@ -342,6 +360,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path: {
                 usuarioId: components["parameters"]["usuarioId"];
@@ -368,6 +388,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -388,6 +410,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path: {
                 familia: components["schemas"]["Familia"];
@@ -413,6 +437,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -436,11 +462,17 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Bandeja de la empresa
+         * @description Todos los miembros activos de la empresa ven todas sus instancias. `vista=pendientes` (por defecto) trae las que están en curso o bloqueadas y a las que la persona podría actuar ahora (`meCorresponde`), de la más antigua a la más reciente; `vista=todas` trae todas, de la más reciente a la más antigua, y admite el filtro `estado`. `meCorresponde` es indicativo: el servidor decide al ejecutar el paso. El cursor es opaco; uno que no se obtuvo de esta lista da 422. `totales` cuenta todas las instancias de la empresa por estado, sin importar la vista ni el filtro.
+         */
+        get: operations["listarInstancias"];
         put?: never;
         /**
          * Inicia una instancia de la versión vigente de un flujo
@@ -459,6 +491,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -479,6 +513,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -500,6 +536,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -523,6 +561,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -546,6 +586,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -566,6 +608,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -586,6 +630,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -606,6 +652,8 @@ export interface paths {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -759,20 +807,62 @@ export interface components {
                 tipoCompra: "bien" | "servicio" | null;
             };
             /** @description Quién debe actuar ahora; `null` si la instancia no espera a nadie. */
-            pendiente?: {
+            pendiente?: components["schemas"]["Pendiente"] | null;
+        };
+        Pendiente: {
+            /** @enum {string} */
+            tipo: "manual" | "decision";
+            pasoOrden: number;
+            rolExigido: string | null;
+            /** @enum {string} */
+            origen: "rol" | "matriz" | "agente";
+            recomendacionAgente: string | null;
+            bloqueo: {
                 /** @enum {string} */
-                tipo: "manual" | "decision";
-                pasoOrden: number;
-                rolExigido: string | null;
-                /** @enum {string} */
-                origen: "rol" | "matriz" | "agente";
-                recomendacionAgente: string | null;
-                bloqueo: {
-                    /** @enum {string} */
-                    motivo: "sin_regla" | "matriz_ambigua" | "sin_modo" | "sin_rol";
-                    mensaje: string;
-                } | null;
+                motivo: "sin_regla" | "matriz_ambigua" | "sin_modo" | "sin_rol";
+                mensaje: string;
             } | null;
+        };
+        InstanciaResumen: {
+            /** Format: uuid */
+            id: string;
+            codigo: string;
+            /** Format: uuid */
+            flujoId: string;
+            /** @description Nombre del flujo */
+            flujo: string;
+            version: number;
+            /** @enum {string} */
+            estado: "en_curso" | "bloqueada" | "rechazada" | "completada";
+            pasoActual: number;
+            /** @description Nombre del paso actual; vacío si la versión ya no lo tiene */
+            pasoNombre: string;
+            descripcion: string;
+            contraparte: string;
+            /** @description Importe en Bs como texto con 2 decimales */
+            importe: string;
+            /** @description Nombre de la persona que la inició */
+            solicitante: string;
+            /** @description La persona autenticada es quien la inició */
+            esSolicitante: boolean;
+            /**
+             * Format: date-time
+             * @description Con microsegundos
+             */
+            creadoEn: string;
+            pendiente: components["schemas"]["Pendiente"] | null;
+            /** @description Indicativo. Verdadero si es un paso manual de un rol de la persona sin bloqueo; una decisión de un rol de la persona que no es el solicitante, sin bloqueo; o una instancia bloqueada que la persona solicitó. */
+            meCorresponde: boolean;
+        };
+        PaginaInstancias: {
+            elementos: components["schemas"]["InstanciaResumen"][];
+            siguienteCursor: string | null;
+            totales: {
+                enCurso: number;
+                bloqueadas: number;
+                rechazadas: number;
+                completadas: number;
+            };
         };
         Evidencia: {
             tipo: string;
@@ -967,6 +1057,17 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problema"];
             };
         };
+        /** @description Se superó un límite de tasa (IP, persona, empresa o decisiones); reintente tras `Retry-After` */
+        DemasiadasSolicitudes: {
+            headers: {
+                /** @description Segundos que faltan para poder reintentar */
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problema"];
+            };
+        };
         /** @description La instancia no está en el paso esperado */
         Conflicto: {
             headers: {
@@ -982,6 +1083,8 @@ export interface components {
         autorizacionServerless: string;
         /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
         empresaId: string;
+        /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+        appCheck: string;
         /** @description Clave opcional de 16 a 128 caracteres (letras, números, guion y guion bajo) para repetir una creación sin duplicarla. Con la misma clave y la misma solicitud se devuelve el mismo recurso leído de nuevo; con la misma clave y otra solicitud, 422. Vale por persona y empresa. */
         idempotencyKey: string;
         flujoId: string;
@@ -1069,6 +1172,8 @@ export interface operations {
             header?: {
                 /** @description Token de identidad de Google para la capa IAM de Cloud Run mientras el servicio sea privado (`Bearer <id_token>`). Lo consume Cloud Run; la aplicación no lo interpreta ni lo registra. */
                 "X-Serverless-Authorization"?: components["parameters"]["autorizacionServerless"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -1104,6 +1209,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -1128,6 +1235,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path: {
                 clave: string;
@@ -1167,6 +1276,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path: {
                 clave: string;
@@ -1191,6 +1302,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -1214,6 +1327,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
                 /** @description Clave opcional de 16 a 128 caracteres (letras, números, guion y guion bajo) para repetir una creación sin duplicarla. Con la misma clave y la misma solicitud se devuelve el mismo recurso leído de nuevo; con la misma clave y otra solicitud, 422. Vale por persona y empresa. */
                 "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
             };
@@ -1245,6 +1360,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path: {
                 flujoId: components["parameters"]["flujoId"];
@@ -1271,6 +1388,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
                 /** @description Clave opcional de 16 a 128 caracteres (letras, números, guion y guion bajo) para repetir una creación sin duplicarla. Con la misma clave y la misma solicitud se devuelve el mismo recurso leído de nuevo; con la misma clave y otra solicitud, 422. Vale por persona y empresa. */
                 "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
             };
@@ -1307,6 +1426,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path: {
                 flujoId: components["parameters"]["flujoId"];
@@ -1334,6 +1455,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -1357,6 +1480,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -1380,6 +1505,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -1403,6 +1530,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -1432,6 +1561,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -1455,6 +1586,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path: {
                 usuarioId: components["parameters"]["usuarioId"];
@@ -1487,6 +1620,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path: {
                 usuarioId: components["parameters"]["usuarioId"];
@@ -1519,6 +1654,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path: {
                 usuarioId: components["parameters"]["usuarioId"];
@@ -1546,6 +1683,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -1569,6 +1708,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path: {
                 familia: components["schemas"]["Familia"];
@@ -1604,6 +1745,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -1622,12 +1765,48 @@ export interface operations {
             422: components["responses"]["Invalido"];
         };
     };
+    listarInstancias: {
+        parameters: {
+            query?: {
+                vista?: "pendientes" | "todas";
+                /** @description Solo con `vista=todas`; con `pendientes` da 422. */
+                estado?: "en_curso" | "bloqueada" | "rechazada" | "completada";
+                cursor?: string;
+                limite?: number;
+            };
+            header: {
+                /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
+                "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de la bandeja */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaInstancias"];
+                };
+            };
+            403: components["responses"]["SinPermiso"];
+            422: components["responses"]["Invalido"];
+            429: components["responses"]["DemasiadasSolicitudes"];
+        };
+    };
     iniciarInstancia: {
         parameters: {
             query?: never;
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
                 /** @description Clave opcional de 16 a 128 caracteres (letras, números, guion y guion bajo) para repetir una creación sin duplicarla. Con la misma clave y la misma solicitud se devuelve el mismo recurso leído de nuevo; con la misma clave y otra solicitud, 422. Vale por persona y empresa. */
                 "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
             };
@@ -1660,6 +1839,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path: {
                 instanciaId: components["parameters"]["instanciaId"];
@@ -1687,6 +1868,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path: {
                 instanciaId: components["parameters"]["instanciaId"];
@@ -1714,6 +1897,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
                 /** @description Clave opcional de 16 a 128 caracteres (letras, números, guion y guion bajo) para repetir una creación sin duplicarla. Con la misma clave y la misma solicitud se devuelve el mismo recurso leído de nuevo; con la misma clave y otra solicitud, 422. Vale por persona y empresa. */
                 "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
             };
@@ -1745,6 +1930,7 @@ export interface operations {
             404: components["responses"]["NoEncontrado"];
             409: components["responses"]["Conflicto"];
             422: components["responses"]["Invalido"];
+            429: components["responses"]["DemasiadasSolicitudes"];
         };
     };
     decidir: {
@@ -1753,6 +1939,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
                 /** @description Clave opcional de 16 a 128 caracteres (letras, números, guion y guion bajo) para repetir una creación sin duplicarla. Con la misma clave y la misma solicitud se devuelve el mismo recurso leído de nuevo; con la misma clave y otra solicitud, 422. Vale por persona y empresa. */
                 "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
             };
@@ -1783,6 +1971,7 @@ export interface operations {
             404: components["responses"]["NoEncontrado"];
             409: components["responses"]["Conflicto"];
             422: components["responses"]["Invalido"];
+            429: components["responses"]["DemasiadasSolicitudes"];
         };
     };
     corregirInstancia: {
@@ -1791,6 +1980,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
                 /** @description Clave opcional de 16 a 128 caracteres (letras, números, guion y guion bajo) para repetir una creación sin duplicarla. Con la misma clave y la misma solicitud se devuelve el mismo recurso leído de nuevo; con la misma clave y otra solicitud, 422. Vale por persona y empresa. */
                 "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
             };
@@ -1840,6 +2031,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -1866,6 +2059,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path: {
                 registroId: string;
@@ -1896,6 +2091,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
@@ -1931,6 +2128,8 @@ export interface operations {
             header: {
                 /** @description Empresa activa. Debe ser una en la que la persona tenga membresía. */
                 "X-Empresa-Id": components["parameters"]["empresaId"];
+                /** @description Token de Firebase App Check de la app web. Se verifica con RS256, el emisor `https://firebaseappcheck.googleapis.com/<número del proyecto>`, una audiencia que incluya `projects/<número del proyecto>` y un `sub` igual al identificador de una app admitida; las claves están en https://firebaseappcheck.googleapis.com/v1/jwks. Obligatorio con `APPCHECK_MODO=exigir`; con `observar` solo se registra el resultado. Nunca se registra el token. */
+                "X-Firebase-AppCheck"?: components["parameters"]["appCheck"];
             };
             path?: never;
             cookie?: never;
