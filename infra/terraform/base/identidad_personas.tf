@@ -105,8 +105,8 @@ resource "google_apikeys_key" "identidad_web" {
     }
     # El SDK de App Check intercambia el token de reCAPTCHA Enterprise por uno de App Check con
     # POST firebaseappcheck.googleapis.com/v1/projects/*/apps/*:exchangeRecaptchaEnterpriseToken y
-    # esta misma clave (la de la app web). POR VERIFICAR en la consola de red del canal de vista
-    # previa (bloque 25); si la llamada no usara la clave, se retira.
+    # esta misma clave (la de la app web). Confirmado en código oficial: firebase-js-sdk,
+    # packages/app-check/src/client.ts:135 (usa ?key=apiKey contra content-firebaseappcheck.googleapis.com).
     api_targets {
       service = "firebaseappcheck.googleapis.com"
     }

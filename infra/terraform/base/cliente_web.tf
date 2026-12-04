@@ -65,7 +65,7 @@ resource "google_firebase_app_check_recaptcha_enterprise_config" "gc_web" {
 
 # AMPLÍA IAM (aprobación de Andrés en el PR). Justificación: el despliegue del cliente al sitio de
 # Firebase Hosting (`firebase deploy --only hosting`, bloque 25) crea versiones, sube archivos y las
-# publica, y ningún rol más estrecho cubre esas acciones en el sitio por defecto. Alcance: el
+# publica, y ningún rol predefinido más estrecho cubre esas acciones en el sitio por defecto. Alcance: el
 # proyecto, porque Hosting no admite IAM por sitio con un rol predefinido. Riesgo acotado: la
 # cuenta solo la asumen los workflows del Environment `staging` por identidad federada (api.tf), y
 # no concede acceso a datos, a Cloud Run ni a IAM. Deshacer: borrar este recurso.

@@ -13,12 +13,18 @@
 # Endpoints de Identity Toolkit (descubrimiento REST oficial v1, consultado el 2026-12-03,
 # https://identitytoolkit.googleapis.com/$discovery/rest?version=v1):
 #   POST v1/projects/{id}/accounts:lookup  {email: [correo]} -> users[].localId y users[].mfaInfo[]
-#   POST v1/projects/{id}/accounts:update  {localId, mfa: {}}
+#   POST v1/projects/{id}/accounts:update  {localId, mfa: {}, validSince: <segundos actuales>}
 #     SetAccountInfoRequest.mfa: «This will overwrite any previous multi-factor related
 #     information on the account. Specifying this field requires a Google OAuth 2.0 credential»;
 #     localId: «Specifying this field requires a Google OAuth 2.0 credential».
-#   POR VERIFICAR con una cuenta real (no se pudo escribir al construir el bloque): que `mfa: {}`
-#   deje `mfaInfo` vacío. El guion lo comprueba con una segunda consulta y falla si no es así.
+#     validSince (int64, segundos): «minimum timestamp in seconds for an ID token to be considered
+#     valid»; con la hora actual revoca los tokens de refresco de la persona.
+#   Confirmado en código oficial: firebase-admin-node, src/auth/auth-api-request.ts:1527-1529 envía
+#   `mfa = {}` para quitar todos los segundos factores. El guion además lo comprueba con una
+#   segunda consulta y falla si queda algún TOTP.
+# Si el dispositivo fue ROBADO (no solo perdido), antes de que la persona reinscriba el TOTP se
+# fuerza también el cambio de contraseña (p. ej. invitar-persona.sh --reenviar-correo), porque quien
+# tenga el dispositivo podría conocer la contraseña.
 # No usa accounts/mfaEnrollment:withdraw de la v2: ese método es del propio usuario con su idToken.
 #
 # Ningún secreto en argv ni en la salida: el token viaja a curl por `--config <(…)` y de las
@@ -92,7 +98,7 @@ if [ "$CONFIRMAR" = 0 ]; then
 fi
 
 info "Retirando el TOTP"
-consultar "${API_ADMIN}/accounts:update" '{error}' < <(jq -n --arg id "$LOCAL_ID" '{localId: $id, mfa: {}}')
+consultar "${API_ADMIN}/accounts:update" '{error}' < <(jq -n --arg id "$LOCAL_ID" --arg ahora "$(date +%s)" '{localId: $id, mfa: {}, validSince: ($ahora | tostring)}')
 [ "$CODIGO" = 200 ] || fallo "accounts:update devolvió $CODIGO: $(mensaje_error)"
 
 buscar
