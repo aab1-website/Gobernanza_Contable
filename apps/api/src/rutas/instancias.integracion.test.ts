@@ -17,7 +17,7 @@ const EMPRESA_4 = 'c4c4c4c4-c4c4-c4c4-c4c4-c4c4c4c4c4c4';
 const SOL = 'sub-sol'; // solicitante; ejecuta los pasos manuales y también es «Gerente financiero»
 const GINA = 'sub-gina'; // Gerente financiero
 const GAEL = 'sub-gael'; // Gerente general
-const OTTO = 'sub-otto'; // solo «Compras»
+const OTTO = 'sub-otto'; // «Compras» y «Tesorería»: paga (quien solicita o aprueba no puede)
 const ANA = 'sub-a'; // miembro de las empresas 1 y 2
 const BETO = 'sub-b'; // miembro de la Empresa Dos
 const SOL_ID = 'a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1';
@@ -142,8 +142,8 @@ async function ver(id: string): Promise<VistaInstancia> {
 
 const evidencias = [{ tipo: 'documento', nombre: 'respaldo.pdf', sha256: SHA }];
 
-async function ejecutarManual(id: string) {
-  return llamar(SOL, 'POST', `/v1/instancias/${id}/acciones`, {
+async function ejecutarManual(id: string, quien = SOL) {
+  return llamar(quien, 'POST', `/v1/instancias/${id}/acciones`, {
     cuerpo: { nota: 'Paso ejecutado', evidencias },
     clave: clave(),
   });
@@ -166,7 +166,7 @@ async function avanzarHasta(id: string, detenerEnPaso?: number): Promise<VistaIn
     if (v.pendiente === null)
       throw new Error(`la instancia en curso no espera a nadie (paso ${v.pasoActual})`);
     if (v.pendiente.tipo === 'manual') {
-      const r = await ejecutarManual(id);
+      const r = await ejecutarManual(id, v.pendiente.rolExigido === 'Tesorería' ? OTTO : SOL);
       expect(r.statusCode, r.body).toBe(201);
     } else {
       const decisor = v.pendiente.rolExigido === 'Gerente general' ? GAEL : GINA;
@@ -575,7 +575,7 @@ describe('ambiente de producción: parámetros sin validación profesional', () 
       if (v.estado !== 'en_curso') break;
       const esManual = v.pendiente?.tipo === 'manual';
       const paso = await llamar(
-        esManual ? SOL : GINA,
+        esManual ? (v.pendiente?.rolExigido === 'Tesorería' ? OTTO : SOL) : GINA,
         'POST',
         `/v1/instancias/${id}/${esManual ? 'acciones' : 'decisiones'}`,
         {

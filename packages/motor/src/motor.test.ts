@@ -274,6 +274,7 @@ const aPrevia = (a: AccionNueva): AccionPrevia => {
   return {
     pasoOrden: a.pasoOrden,
     resultado: a.resultado,
+    usuarioId: a.usuarioId,
     evidencias: Array.isArray(ev) ? (ev as AccionPrevia['evidencias']) : [],
   };
 };
@@ -673,6 +674,78 @@ describe('errores del motor', () => {
       en,
     );
     expect(rechazo(r)).toBe('segregacion_funciones');
+  });
+
+  describe('segregación del pago (bloque 18)', () => {
+    const enPago = (p: Pendiente): boolean => p.tipo === 'manual' && p.rolExigido === 'Tesorería';
+    const pagar = (e: Estado, quien: Actor, previas = e.previas): ResultadoMotor =>
+      aplicar(
+        comprasAPago,
+        e.instancia,
+        previas,
+        { tipo: 'ejecutar_manual', actor: quien, nota: null, evidencias: [EVIDENCIA] },
+        en,
+      );
+    const alPago = (): Estado => correr(comprasAPago, datos(18500), en, enPago);
+
+    it('el solicitante no ejecuta el pago, aunque tenga el rol', () => {
+      const e = alPago();
+      expect(e.pendiente?.pasoOrden).toBe(
+        comprasAPago.pasos.find((x) => x.configuracion.pago === true)?.orden,
+      );
+      const r = pagar(e, actor('u-sol', ['Tesorería']));
+      expect(rechazo(r)).toBe('segregacion_funciones');
+      expect(r.ok ? '' : r.mensaje).toContain('quien solicita no ejecuta el pago');
+    });
+
+    it('quien aprobó una decisión de la instancia no ejecuta el pago', () => {
+      const e = alPago();
+      const aprobador = e.previas.find((a) => a.resultado === 'Aprobado');
+      expect(aprobador?.usuarioId).toBeTruthy();
+      const r = pagar(e, actor(aprobador?.usuarioId ?? '', ['Tesorería']));
+      expect(rechazo(r)).toBe('segregacion_funciones');
+      expect(r.ok ? '' : r.mensaje).toContain('quien aprobó una decisión');
+    });
+
+    it('un tercero con el rol paga y la instancia avanza', () => {
+      const e = alPago();
+      const r = pagar(e, actor('u-tercero', ['Tesorería']));
+      expect(r.ok).toBe(true);
+    });
+
+    it('un rechazo previo, o una aprobación en un paso que no es decisión, no impide pagar', () => {
+      const e = alPago();
+      const decisionOrden = comprasAPago.pasos.find((x) => x.tipo === 'decision')?.orden ?? 0;
+      const previas: AccionPrevia[] = [
+        ...e.previas,
+        { pasoOrden: decisionOrden, resultado: 'Rechazado', usuarioId: 'u-pag', evidencias: [] },
+        { pasoOrden: null, resultado: 'Aprobado', usuarioId: 'u-pag', evidencias: [] },
+        { pasoOrden: 1, resultado: 'Aprobado', usuarioId: 'u-pag', evidencias: [] },
+      ];
+      expect(pagar(e, actor('u-pag', ['Tesorería']), previas).ok).toBe(true);
+    });
+
+    it('un paso manual sin pago (Entrega del fondo de Gastos) no se ve afectado', () => {
+      const e = correr(
+        gastos,
+        datos(18500),
+        en,
+        (p) => p.tipo === 'manual' && p.rolExigido === 'Tesorería',
+      );
+      const r = aplicar(
+        gastos,
+        e.instancia,
+        e.previas,
+        {
+          tipo: 'ejecutar_manual',
+          actor: actor('u-sol', ['Tesorería']),
+          nota: null,
+          evidencias: [EVIDENCIA],
+        },
+        en,
+      );
+      expect(r.ok).toBe(true);
+    });
   });
 
   it('evidencia_faltante', () => {

@@ -59,6 +59,7 @@ export interface Evidencia {
 export interface AccionPrevia {
   pasoOrden: number | null;
   resultado: string;
+  usuarioId: string | null;
   evidencias: readonly Evidencia[];
 }
 

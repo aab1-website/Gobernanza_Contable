@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 # Gobernanza Contable — prueba de un flujo de punta a punta en staging (bloque 14, D2 opción a).
 #
-# Corre UN flujo («Compras a pago») por la API privada de Cloud Run, con dos personas de prueba
-# NUEVAS (solicitante y aprobador), distintas de la del CI: si la persona del CI tuviera TOTP,
+# Corre UN flujo («Compras a pago») por la API privada de Cloud Run, con tres personas de prueba
+# NUEVAS (solicitante, aprobador y pagador), distintas de la del CI: si la persona del CI tuviera TOTP,
 # `signInWithPassword` dejaría de devolver el token y rompería el job `prueba-identidad`.
 #
 #  1. Alta de la «Empresa de prueba de flujos» (NIT PRUEBA-0000002) con la matriz de prueba, por
-#     alta-empresa.sh, y de las dos personas con db/admin/invitar_persona.sql (por IAP).
+#     alta-empresa.sh, y de las tres personas con db/admin/invitar_persona.sql (por IAP).
 #  2. Contraseñas generadas en memoria (se rotan en cada corrida) y nunca impresas ni guardadas.
 #  3. TOTP del aprobador enrolado durante la corrida: el secreto solo vive en una variable y los
 #     códigos se calculan con Node (RFC 6238); no se muestra ni se escribe en archivos.
 #  4. El flujo: el solicitante inicia la instancia y ejecuta los pasos manuales; el aprobador decide
-#     (con segundo factor) cuando hay una decisión pendiente. Cada llamada lleva el token IAM de
+#     (con segundo factor) cuando hay una decisión pendiente; el pagador (rol «Tesorería», sin TOTP)
+#     ejecuta el paso de pago, porque quien solicita o aprueba no puede pagar (bloque 18). Cada llamada lleva el token IAM de
 #     Cloud Run en `X-Serverless-Authorization` y el de la persona en `Authorization`.
 #  5. Al terminar (también si falla) retira el TOTP del aprobador.
 #
@@ -55,8 +56,11 @@ NIT_PRUEBA="PRUEBA-0000002"
 RAZON_PRUEBA="Empresa de prueba de flujos"
 CORREO_SOLICITANTE="prueba-flujos-solicitante@gobernanza-contable.invalid"
 CORREO_APROBADOR="prueba-flujos-aprobador@gobernanza-contable.invalid"
+CORREO_PAGADOR="prueba-flujos-pagador@gobernanza-contable.invalid"
 ROLES_SOLICITANTE='["Solicitante","Compras","Almacén","Contabilidad","Tesorería"]'
 ROLES_APROBADOR='["Gerente financiero"]'
+ROLES_PAGADOR='["Tesorería"]'
+ROL_PAGO="Tesorería" # rol de los pasos de pago: los ejecuta el pagador
 
 # ---------------------------------------------------------------------------------------------
 # Contrato del bloque 12 (POR VERIFICAR cuando exista la implementación). Todo lo que dependa de
@@ -95,6 +99,7 @@ TIPO_DECISION="decision"
 # la API exige el segundo factor antes de evaluar la decisión.
 RE_DETALLE_403_SOLICITANTE='dos pasos|segregaci'
 RE_DETALLE_403_SIN_TOTP='dos pasos'
+RE_DETALLE_403_PAGO='segregaci'
 
 cuerpo_instancia() { # FLUJO_ID
   jq -n --arg flujo "$1" --arg fecha "$(TZ=America/La_Paz date +%F)" --argjson importe "$IMPORTE" '{
@@ -123,10 +128,10 @@ requerir_comandos jq curl gcloud openssl node base64 sha256sum
 
 # Estado que la limpieza final necesita.
 TMP=""
-CLAVE_SOL="" CLAVE_APR="" ID_SOL="" ID_APR=""
+CLAVE_SOL="" CLAVE_APR="" CLAVE_PAG="" ID_SOL="" ID_APR="" ID_PAG=""
 SECRETO_TOTP="" TOTP_PERIODO=30 TOTP_DIGITOS=6 TOTP_ALGORITMO=SHA1 ULTIMO_CTR="" CODIGO_TOTP=""
 ENROLADO=0 ID_ENROLAMIENTO=""
-RESP="" TOKEN_IAM="" TOKEN_SOL="" TOKEN_APR="" TOKEN_APR_SIN_TOTP="" EMPRESA_ID="" CLAVE_API=""
+RESP="" TOKEN_IAM="" TOKEN_SOL="" TOKEN_APR="" TOKEN_PAG="" TOKEN_APR_SIN_TOTP="" EMPRESA_ID="" CLAVE_API=""
 
 limpieza() {
   local rc=$?
@@ -143,7 +148,7 @@ limpieza() {
     fi
   fi
   [ -z "$TMP" ] || rm -rf "$TMP"
-  unset CLAVE_SOL CLAVE_APR SECRETO_TOTP TOKEN_IAM TOKEN_SOL TOKEN_APR TOKEN_APR_SIN_TOTP RESP CLAVE_API TOKEN_ACCESO
+  unset CLAVE_SOL CLAVE_APR CLAVE_PAG SECRETO_TOTP TOKEN_IAM TOKEN_SOL TOKEN_APR TOKEN_PAG TOKEN_APR_SIN_TOTP RESP CLAVE_API TOKEN_ACCESO
   exit "$rc"
 }
 trap limpieza EXIT
@@ -352,15 +357,21 @@ bash "$AQUI/alta-empresa.sh" --razon-social "$RAZON_PRUEBA" --nit "$NIT_PRUEBA" 
 info "Personas de prueba"
 asegurar_cuenta "$CORREO_SOLICITANTE" "Solicitante de prueba (flujos)" CLAVE_SOL ID_SOL
 asegurar_cuenta "$CORREO_APROBADOR" "Aprobador de prueba (flujos)" CLAVE_APR ID_APR
+asegurar_cuenta "$CORREO_PAGADOR" "Pagador de prueba (flujos)" CLAVE_PAG ID_PAG
 sql_remoto "$AQUI/../../db/admin/invitar_persona.sql" \
   "sub=$ID_SOL" "nombre_b64=$(b64 'Solicitante de prueba (flujos)')" "nit=$NIT_PRUEBA" "roles_b64=$(b64 "$ROLES_SOLICITANTE")"
 sql_remoto "$AQUI/../../db/admin/invitar_persona.sql" \
   "sub=$ID_APR" "nombre_b64=$(b64 'Aprobador de prueba (flujos)')" "nit=$NIT_PRUEBA" "roles_b64=$(b64 "$ROLES_APROBADOR")"
+sql_remoto "$AQUI/../../db/admin/invitar_persona.sql" \
+  "sub=$ID_PAG" "nombre_b64=$(b64 'Pagador de prueba (flujos)')" "nit=$NIT_PRUEBA" "roles_b64=$(b64 "$ROLES_PAGADOR")"
 
-info "Sesiones: solicitante (contraseña) y aprobador (contraseña y TOTP)"
+info "Sesiones: solicitante y pagador (contraseña) y aprobador (contraseña y TOTP)"
 primer_factor "$CORREO_SOLICITANTE" "$CLAVE_SOL"
 TOKEN_SOL="$(dato '.idToken')"
 [ -n "$TOKEN_SOL" ] && [ -z "$(dato '.mfaPendingCredential')" ] || fallo "El solicitante no obtuvo un token directo."
+primer_factor "$CORREO_PAGADOR" "$CLAVE_PAG"
+TOKEN_PAG="$(dato '.idToken')"
+[ -n "$TOKEN_PAG" ] && [ -z "$(dato '.mfaPendingCredential')" ] || fallo "El pagador no obtuvo un token directo."
 enrolar_totp
 sesion_aprobador
 echo "Sesiones listas."
@@ -386,6 +397,7 @@ INSTANCIA_ID="$(jq -r "$J_ID" "$TMP/cuerpo.json")"
 echo "Instancia $(jq -r "$J_CODIGO" "$TMP/cuerpo.json") iniciada."
 
 COMPROBO_NEGATIVOS=0
+COMPROBO_PAGO=0
 ESTADO=""
 decidir_esperando_403() { # TOKEN ERE_DETALLE DESCRIPCION: la decisión debe dar 403 y un detail que cumpla el ERE
   api POST "$(ruta_de "$RUTA_DECISIONES" "$INSTANCIA_ID")" "$1" "$(uuid)" < <(cuerpo_decision)
@@ -415,8 +427,23 @@ for ((vuelta = 1; vuelta <= MAX_PASOS; vuelta++)); do
       api POST "$(ruta_de "$RUTA_DECISIONES" "$INSTANCIA_ID")" "$TOKEN_APR" "$(uuid)" < <(cuerpo_decision)
       [ "$CODIGO" = 201 ] || fallo "La decisión del aprobador devolvió $CODIGO: $(detalle)" ;;
     "$TIPO_MANUAL")
-      echo "Paso $PASO: manual, lo ejecuta el solicitante."
-      api POST "$(ruta_de "$RUTA_ACCIONES" "$INSTANCIA_ID")" "$TOKEN_SOL" "$(uuid)" < <(cuerpo_paso)
+      ROL_PASO="$(jq -r "$J_PENDIENTE_ROL" "$TMP/cuerpo.json")"
+      if [ "$ROL_PASO" = "$ROL_PAGO" ]; then
+        if [ "$COMPROBO_PAGO" = 0 ]; then
+          # Control negativo, solo con el primer pago: quien solicitó no puede pagar (bloque 18).
+          api POST "$(ruta_de "$RUTA_ACCIONES" "$INSTANCIA_ID")" "$TOKEN_SOL" "$(uuid)" < <(cuerpo_paso)
+          [ "$CODIGO" = 403 ] || fallo "El solicitante no debía poder pagar: se esperaba 403 y hubo $CODIGO."
+          detalle | grep -Eiq "$RE_DETALLE_403_PAGO" || fallo "El 403 del pago no trae el detalle esperado: $(detalle)"
+          echo "OK    el solicitante no puede pagar: 403"
+          COMPROBO_PAGO=1
+        fi
+        echo "Paso $PASO: manual (pago), lo ejecuta el pagador."
+        QUIEN="$TOKEN_PAG"
+      else
+        echo "Paso $PASO: manual, lo ejecuta el solicitante."
+        QUIEN="$TOKEN_SOL"
+      fi
+      api POST "$(ruta_de "$RUTA_ACCIONES" "$INSTANCIA_ID")" "$QUIEN" "$(uuid)" < <(cuerpo_paso)
       [ "$CODIGO" = 201 ] || fallo "El paso manual devolvió $CODIGO: $(detalle)" ;;
     *) fallo "Tipo de paso pendiente desconocido o ausente («$TIPO») en el paso $PASO." ;;
   esac

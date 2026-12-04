@@ -245,9 +245,10 @@ export async function cargarContexto(
   const a = await cliente.query<{
     pasoOrden: number | null;
     resultado: string;
+    usuarioId: string | null;
     evidencias: unknown;
   }>(
-    `SELECT p.orden AS "pasoOrden", a.resultado, a.datos -> 'evidencias' AS evidencias
+    `SELECT p.orden AS "pasoOrden", a.resultado, a.usuario_id AS "usuarioId", a.datos -> 'evidencias' AS evidencias
        FROM accion a LEFT JOIN paso p ON p.id = a.paso_id AND p.empresa_id = a.empresa_id
       WHERE a.instancia_id = $1 AND a.empresa_id = empresa_actual()
       ORDER BY a.secuencia`,
@@ -256,6 +257,7 @@ export async function cargarContexto(
   const previas: AccionPrevia[] = a.rows.map((f) => ({
     pasoOrden: f.pasoOrden,
     resultado: f.resultado,
+    usuarioId: f.usuarioId,
     evidencias: Array.isArray(f.evidencias) ? (f.evidencias as AccionPrevia['evidencias']) : [],
   }));
 
