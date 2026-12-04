@@ -545,6 +545,29 @@ describe('segregación del pago (bloque 18)', () => {
   });
 });
 
+describe('segregación del pago: pasos sin pago', () => {
+  it('SOL, con rol Tesorería, ejecuta «Entrega del fondo» de Gastos (sin pago) y recibe 201', async () => {
+    const inicio = await iniciar('Gastos y rendiciones', {
+      descripcion: 'Viáticos para visita a cliente en Cochabamba',
+      contraparte: 'Varios proveedores',
+      importe: 900,
+      documentoNumero: '5521',
+    });
+    let v = await ver(inicio.id);
+    // Se avanza con las personas habituales hasta el primer paso de Tesorería (la entrega del fondo).
+    while (v.pendiente !== null && v.pendiente.rolExigido !== 'Tesorería') {
+      await darUnPaso(v, false);
+      v = await ver(inicio.id);
+    }
+    expect(v.pendiente?.rolExigido).toBe('Tesorería');
+    const r = await llamar(SOL, 'POST', `/v1/instancias/${inicio.id}/acciones`, {
+      cuerpo: { nota: 'Entrega del fondo', evidencias },
+      clave: clave(),
+    });
+    expect(r.statusCode, r.body).toBe(201);
+  });
+});
+
 describe('versión conservada', () => {
   it('Compras v2 con una instancia viva en la v1: la instancia termina con los pasos de la v1', async () => {
     const caso = CASOS[0];

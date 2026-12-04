@@ -686,6 +686,13 @@ describe('errores del motor', () => {
         { tipo: 'ejecutar_manual', actor: quien, nota: null, evidencias: [EVIDENCIA] },
         en,
       );
+    const aprueba: EvaluadorAgente = {
+      evaluar: () => ({
+        tipo: 'aprobar',
+        fundamento: 'Sin factores de riesgo.',
+        modelo: 'modelo-x',
+      }),
+    };
     const alPago = (): Estado => correr(comprasAPago, datos(18500), en, enPago);
 
     it('el solicitante no ejecuta el pago, aunque tenga el rol', () => {
@@ -723,6 +730,32 @@ describe('errores del motor', () => {
         { pasoOrden: 1, resultado: 'Aprobado', usuarioId: 'u-pag', evidencias: [] },
       ];
       expect(pagar(e, actor('u-pag', ['Tesorería']), previas).ok).toBe(true);
+    });
+
+    it('la aprobación autónoma del agente (usuarioId null) no impide que un tercero pague', () => {
+      const conAgente: FlujoDef = {
+        ...comprasAPago,
+        pasos: comprasAPago.pasos.map((x) =>
+          x.tipo === 'decision' ? { ...x, autonomia: 'decide', autonomiaLimite: 100000000 } : x,
+        ),
+      };
+      const enA = entorno({ agente: aprueba });
+      const e = correr(conAgente, datos(18500), enA, enPago);
+      const delAgente = e.acciones.find((x) => x.actorTipo === 'agente');
+      expect(delAgente).toMatchObject({ resultado: 'Aprobado', usuarioId: null });
+      const r = aplicar(
+        conAgente,
+        e.instancia,
+        e.previas,
+        {
+          tipo: 'ejecutar_manual',
+          actor: actor('u-tercero', ['Tesorería']),
+          nota: null,
+          evidencias: [EVIDENCIA],
+        },
+        enA,
+      );
+      expect(r.ok).toBe(true);
     });
 
     it('un paso manual sin pago (Entrega del fondo de Gastos) no se ve afectado', () => {
