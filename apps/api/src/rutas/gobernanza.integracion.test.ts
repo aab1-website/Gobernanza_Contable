@@ -5,7 +5,7 @@
 import { PLANTILLAS_BO, pasoAContrato } from '@gobernanza/paquete-bo';
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { construirApp } from '../app.js';
 import { crearBaseDatos } from '../base-datos.js';
 import { huellaDe } from '../bitacora-cambios.js';
@@ -113,10 +113,24 @@ interface Persona {
   roles: { rolId: string; rol: string; desde: string; hasta: string | null }[];
 }
 
+/**
+ * Cuerpo JSON de una respuesta que debe ser exitosa. Si la API respondió un error (por ejemplo, 403
+ * porque quien consulta ya no es miembro), falla con el estado y el cuerpo en vez de un «no es una
+ * función» al tratar un problem+json como arreglo.
+ */
+function leer<T>(r: { statusCode: number; body: string; json: <U>() => U }, esperado = 200): T {
+  if (r.statusCode !== esperado) {
+    throw new Error(
+      `se esperaba ${String(esperado)} y la API respondió ${String(r.statusCode)}: ${r.body}`,
+    );
+  }
+  return r.json<T>();
+}
+
+// Las lecturas de estado las hace MIE (el miembro sin rol de administrador), que ninguna carrera
+// toca; así el resultado de una prueba no depende de quién ganó en otra.
 async function cambios(): Promise<Cambio[]> {
-  const r = await llamar(ADM1, 'GET', '/v1/cambios?limite=50');
-  expect(r.statusCode).toBe(200);
-  return r.json<{ elementos: Cambio[] }>().elementos;
+  return leer<{ elementos: Cambio[] }>(await llamar(MIE, 'GET', '/v1/cambios?limite=50')).elementos;
 }
 /** Total de acciones de cambio (sin instancia) de la empresa, contado por SQL: no depende de la paginación. */
 async function totalCambios(): Promise<number> {
@@ -129,7 +143,7 @@ async function totalCambios(): Promise<number> {
   return Number(r.rows[0]?.n);
 }
 async function personas(): Promise<Persona[]> {
-  return (await llamar(ADM1, 'GET', '/v1/personas')).json<Persona[]>();
+  return leer<Persona[]>(await llamar(MIE, 'GET', '/v1/personas'));
 }
 async function persona(nombre: string): Promise<Persona> {
   const p = (await personas()).find((x) => x.nombre === nombre);
@@ -137,15 +151,45 @@ async function persona(nombre: string): Promise<Persona> {
   return p;
 }
 async function rolId(nombre: string): Promise<string> {
-  const r = (await llamar(ADM1, 'GET', '/v1/roles')).json<{ id: string; nombre: string }[]>();
+  const r = leer<{ id: string; nombre: string }[]>(await llamar(MIE, 'GET', '/v1/roles'));
   const f = r.find((x) => x.nombre === nombre);
   if (f === undefined) throw new Error(`no existe el rol ${nombre}`);
   return f.id;
 }
 async function integridad() {
-  const r = await llamar(ADM1, 'POST', '/v1/integridad/verificaciones');
-  expect(r.statusCode).toBe(200);
-  return r.json<{ integra: boolean; acciones: number; primeraAlterada: number | null }>();
+  return leer<{ integra: boolean; acciones: number; primeraAlterada: number | null }>(
+    await llamar(MIE, 'POST', '/v1/integridad/verificaciones'),
+  );
+}
+
+/** Deja a los dos administradores activos y con el rol vigente, sea cual sea el resultado de una carrera. */
+async function restaurarAdministradores(): Promise<void> {
+  await comoAdmin(async (c) => {
+    await c.query('UPDATE membresia SET activa = true WHERE empresa_id = $1', [empresa]);
+    await c.query(
+      `UPDATE usuario_rol SET hasta = NULL
+        WHERE empresa_id = $1 AND hasta IS NOT NULL
+          AND rol_id = (SELECT id FROM rol WHERE empresa_id = $1 AND nombre = 'Administrador de la empresa')`,
+      [empresa],
+    );
+  });
+}
+
+/** Administradores con membresía activa y el rol vigente hoy, leídos por SQL. */
+async function administradoresVigentes(): Promise<string[]> {
+  const r = await comoAdmin((c) =>
+    c.query<{ nombre: string }>(
+      `SELECT DISTINCT u.nombre
+         FROM usuario_rol ur
+         JOIN rol ro ON ro.id = ur.rol_id AND ro.nombre = 'Administrador de la empresa'
+         JOIN membresia m ON m.empresa_id = ur.empresa_id AND m.usuario_id = ur.usuario_id AND m.activa
+         JOIN usuario u ON u.id = ur.usuario_id
+        WHERE ur.empresa_id = $1 AND ur.desde <= $2::date AND (ur.hasta IS NULL OR ur.hasta > $2::date)
+        ORDER BY u.nombre`,
+      [empresa, hoy],
+    ),
+  );
+  return r.rows.map((f) => f.nombre);
 }
 
 beforeAll(async () => {
@@ -417,8 +461,14 @@ describe('identidad propia en mayúsculas (D-e2)', () => {
   });
 
   it('un UUID ajeno en mayúsculas sí funciona (se normaliza) y reactivar deja los roles que se recuperan', async () => {
-    const mie = await persona('Miembro G6');
-    const mayus = mie.usuarioId.toUpperCase();
+    // Con «Baja G6»: MIE es quien lee el estado en todas las pruebas y no se puede desactivar.
+    const baja = await persona('Baja G6');
+    const mayus = baja.usuarioId.toUpperCase();
+    const compras = await rolId('Compras');
+    const asigna = await llamar(ADM1, 'POST', `/v1/personas/${mayus}/roles`, {
+      cuerpo: { rolId: compras },
+    });
+    expect(asigna.statusCode, asigna.body).toBe(201);
     const d = await llamar(ADM1, 'PATCH', `/v1/personas/${mayus}`, { cuerpo: { activa: false } });
     expect(d.statusCode).toBe(200);
     expect((await cambios())[0]).toMatchObject({
@@ -430,7 +480,7 @@ describe('identidad propia en mayúsculas (D-e2)', () => {
     const ultima = (await cambios())[0];
     expect(ultima?.resultado).toBe('Membresía activada');
     expect(ultima?.datos.despues).toMatchObject({ activa: true });
-    expect((ultima?.datos.despues as { roles: string[] }).roles).toContain('Solicitante');
+    expect((ultima?.datos.despues as { roles: string[] }).roles).toEqual(['Compras']);
   });
 });
 
@@ -808,45 +858,64 @@ describe('concurrencia', () => {
 });
 
 describe('último administrador', () => {
+  // Cada prueba deja el estado como lo encontró, gane quien gane: la carrera se repite con las dos
+  // órdenes de llegada y se verifica por SQL, no con la persona que pudo quedar fuera.
+  beforeEach(restaurarAdministradores);
+  afterEach(restaurarAdministradores);
+
   it('dos administradores que se desactivan a la vez: ninguno da 500 y la empresa conserva uno', async () => {
     const uno = await persona('Adm Uno G6');
     const dos = await persona('Adm Dos G6');
-    const [a, b] = await Promise.all([
-      llamar(ADM1, 'PATCH', `/v1/personas/${dos.usuarioId}`, { cuerpo: { activa: false } }),
-      llamar(ADM2, 'PATCH', `/v1/personas/${uno.usuarioId}`, { cuerpo: { activa: false } }),
-    ]);
-    // Uno puede ganar y el otro recibir 403 (ya no es miembro), 409 (interbloqueo revertido) o 422.
-    for (const r of [a, b]) expect([200, 403, 409, 422], r.body).toContain(r.statusCode);
-    const activos = (await personas()).filter(
-      (p) => p.activa && p.roles.some((x) => x.rol === 'Administrador de la empresa'),
-    );
-    expect(activos.length).toBeGreaterThanOrEqual(1);
-    // Se restablece la membresía de ambos para las pruebas siguientes.
-    await comoAdmin((c) =>
-      c.query('UPDATE membresia SET activa = true WHERE empresa_id = $1', [empresa]),
-    );
-  });
+    const resultados = new Set<string>();
+    for (let i = 0; i < 4; i++) {
+      const desactivarDos = () =>
+        llamar(ADM1, 'PATCH', `/v1/personas/${dos.usuarioId}`, { cuerpo: { activa: false } });
+      const desactivarUno = () =>
+        llamar(ADM2, 'PATCH', `/v1/personas/${uno.usuarioId}`, { cuerpo: { activa: false } });
+      // Se alterna cuál sale primero para cubrir las dos órdenes.
+      const [a, b] =
+        i % 2 === 0
+          ? await Promise.all([desactivarDos(), desactivarUno()])
+          : (await Promise.all([desactivarUno(), desactivarDos()])).reverse();
+      if (a === undefined || b === undefined) throw new Error('faltó una respuesta');
+      // Uno gana (200); el otro puede recibir 403 (ya no es miembro), 409 (interbloqueo
+      // revertido) o 422 (último administrador).
+      for (const r of [a, b]) expect([200, 403, 409, 422], r.body).toContain(r.statusCode);
+      expect([a.statusCode, b.statusCode], `${a.body} ${b.body}`).toContain(200);
+      resultados.add([a.statusCode, b.statusCode].join('/'));
+      expect((await administradoresVigentes()).length).toBeGreaterThanOrEqual(1);
+      await restaurarAdministradores();
+    }
+    // Informativo para quien lea el registro: qué combinaciones se vieron.
+    expect(resultados.size).toBeGreaterThanOrEqual(1);
+    // Cada interbloqueo tarda ~1 s en detectarse (deadlock_timeout): margen amplio.
+  }, 60_000);
 
   it('dos administradores que se retiran el rol a la vez: uno lo logra y la empresa conserva uno', async () => {
     const admin = await rolId('Administrador de la empresa');
     const uno = await persona('Adm Uno G6');
     const dos = await persona('Adm Dos G6');
-    const [a, b] = await Promise.all([
-      llamar(ADM1, 'DELETE', `/v1/personas/${dos.usuarioId}/roles/${admin}`),
-      llamar(ADM2, 'DELETE', `/v1/personas/${uno.usuarioId}/roles/${admin}`),
-    ]);
-    const estados = [a.statusCode, b.statusCode].sort();
-    expect(estados[0]).toBe(204);
-    expect([403, 422]).toContain(estados[1]);
-    const quedan = (await personas()).filter((p) =>
-      p.roles.some((x) => x.rol === 'Administrador de la empresa'),
-    );
-    expect(quedan).toHaveLength(1);
-    const perdedor = a.statusCode === 204 ? b : a;
-    if (perdedor.statusCode === 422) {
-      expect(perdedor.json<{ detail: string }>().detail).toBe(
-        'La empresa debe conservar al menos una persona con el rol «Administrador de la empresa».',
-      );
+    for (let i = 0; i < 4; i++) {
+      const quitarDos = () =>
+        llamar(ADM1, 'DELETE', `/v1/personas/${dos.usuarioId}/roles/${admin}`);
+      const quitarUno = () =>
+        llamar(ADM2, 'DELETE', `/v1/personas/${uno.usuarioId}/roles/${admin}`);
+      const [a, b] =
+        i % 2 === 0
+          ? await Promise.all([quitarDos(), quitarUno()])
+          : (await Promise.all([quitarUno(), quitarDos()])).reverse();
+      if (a === undefined || b === undefined) throw new Error('faltó una respuesta');
+      const estados = [a.statusCode, b.statusCode].sort();
+      expect(estados[0], `${a.body} ${b.body}`).toBe(204);
+      expect([403, 409, 422], `${a.body} ${b.body}`).toContain(estados[1]);
+      expect(await administradoresVigentes()).toHaveLength(1);
+      const perdedor = a.statusCode === 204 ? b : a;
+      if (perdedor.statusCode === 422) {
+        expect(perdedor.json<{ detail: string }>().detail).toBe(
+          'La empresa debe conservar al menos una persona con el rol «Administrador de la empresa».',
+        );
+      }
+      await restaurarAdministradores();
     }
-  });
+  }, 60_000);
 });
