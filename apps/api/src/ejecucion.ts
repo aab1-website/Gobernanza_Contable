@@ -180,7 +180,7 @@ export async function cargarParametros(
   };
 }
 
-async function cargarMatriz(cliente: Transaccion, hoy: string): Promise<ReglaAutoridad[]> {
+export async function cargarMatriz(cliente: Transaccion, hoy: string): Promise<ReglaAutoridad[]> {
   const r = await cliente.query<{
     familia: 'costo' | 'ingreso';
     desde: string;

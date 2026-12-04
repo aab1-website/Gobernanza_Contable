@@ -40,6 +40,7 @@ function crear(
     enTransaccionDeEmpresa: (_e, _u, fn) =>
       acceso ? fn(cliente) : Promise.reject(new SinAccesoEmpresa()),
     usuarioPorSub: () => Promise.resolve(USUARIO),
+    consumirCupos: () => Promise.resolve(0),
     cerrar: () => Promise.resolve(),
   };
   return construirApp({

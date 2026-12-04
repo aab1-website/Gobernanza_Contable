@@ -63,3 +63,70 @@ describe('cargarConfiguracion', () => {
     ).toThrow(/PGSSLMODE/);
   });
 });
+
+describe('App Check y límites de tasa (bloque 20)', () => {
+  const appCheck = {
+    APPCHECK_PROYECTO_NUMERO: '1062033118366',
+    APPCHECK_APP_IDS: '1:1062033118366:web:aaa',
+  };
+
+  it('por defecto: App Check apagado, límites activos y un salto de proxy', () => {
+    expect(cargarConfiguracion(base)).toMatchObject({
+      appCheck: { modo: 'apagado', proyectoNumero: null, appIds: [] },
+      limitesTasa: true,
+      ipSaltosProxy: 1,
+    });
+  });
+
+  it('observar y exigir piden el número del proyecto y al menos una app', () => {
+    for (const modo of ['observar', 'exigir']) {
+      expect(() => cargarConfiguracion({ ...base, APPCHECK_MODO: modo })).toThrow(
+        /APPCHECK_PROYECTO_NUMERO, APPCHECK_APP_IDS/,
+      );
+    }
+    const c = cargarConfiguracion({
+      ...base,
+      APPCHECK_MODO: 'observar',
+      APPCHECK_PROYECTO_NUMERO: '1062033118366',
+      APPCHECK_APP_IDS: '1:1062033118366:web:aaa, 1:1062033118366:web:bbb,',
+    });
+    expect(c.appCheck).toEqual({
+      modo: 'observar',
+      proyectoNumero: '1062033118366',
+      appIds: ['1:1062033118366:web:aaa', '1:1062033118366:web:bbb'],
+    });
+  });
+
+  it('rechaza un número de proyecto que no son dígitos y un modo desconocido', () => {
+    expect(() =>
+      cargarConfiguracion({
+        ...base,
+        APPCHECK_MODO: 'observar',
+        APPCHECK_PROYECTO_NUMERO: 'gobernanza-contable',
+        APPCHECK_APP_IDS: 'a',
+      }),
+    ).toThrow(/APPCHECK_PROYECTO_NUMERO/);
+    expect(() => cargarConfiguracion({ ...base, APPCHECK_MODO: 'quizas' })).toThrow(
+      /APPCHECK_MODO/,
+    );
+  });
+
+  it('producción rechaza App Check apagado y admite exigir', () => {
+    expect(() => cargarConfiguracion({ ...base, APP_ENV: 'production' })).toThrow(/APPCHECK_MODO/);
+    expect(
+      cargarConfiguracion({ ...base, ...appCheck, APP_ENV: 'production', APPCHECK_MODO: 'exigir' })
+        .appCheck.modo,
+    ).toBe('exigir');
+  });
+
+  it('LIMITES_TASA e IP_SALTOS_PROXY: valores válidos y rangos', () => {
+    expect(cargarConfiguracion({ ...base, LIMITES_TASA: 'apagado' }).limitesTasa).toBe(false);
+    expect(() => cargarConfiguracion({ ...base, LIMITES_TASA: 'no' })).toThrow(/LIMITES_TASA/);
+    expect(cargarConfiguracion({ ...base, IP_SALTOS_PROXY: '0' }).ipSaltosProxy).toBe(0);
+    expect(cargarConfiguracion({ ...base, IP_SALTOS_PROXY: '3' }).ipSaltosProxy).toBe(3);
+    expect(() => cargarConfiguracion({ ...base, IP_SALTOS_PROXY: '4' })).toThrow(/IP_SALTOS_PROXY/);
+    expect(() => cargarConfiguracion({ ...base, IP_SALTOS_PROXY: '-1' })).toThrow(
+      /IP_SALTOS_PROXY/,
+    );
+  });
+});

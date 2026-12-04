@@ -257,9 +257,11 @@ export function registrarRutasInstancias(
     },
   );
 
+  // `config.limite: 'decision'` cuenta la solicitud contra el límite de «Decisiones y pagos» (20 por
+  // minuto y persona, src/limites.ts).
   v1.post(
     '/instancias/:instanciaId/acciones',
-    { preHandler: exigirEmpresaActiva },
+    { preHandler: exigirEmpresaActiva, config: { limite: 'decision' } },
     async (solicitud, respuesta) => {
       const cuerpo = await escribirAccion(
         solicitud,
@@ -278,7 +280,7 @@ export function registrarRutasInstancias(
 
   v1.post(
     '/instancias/:instanciaId/decisiones',
-    { preHandler: exigirEmpresaActiva },
+    { preHandler: exigirEmpresaActiva, config: { limite: 'decision' } },
     async (solicitud, respuesta) => {
       // D2: decidir exige un segundo factor TOTP reciente (12 h). Se comprueba antes de tocar la
       // base: sin él, ni siquiera se evalúa la decisión.

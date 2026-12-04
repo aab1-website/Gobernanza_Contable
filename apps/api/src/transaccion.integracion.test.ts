@@ -16,6 +16,8 @@ const config = cargarConfiguracion({
   ...process.env,
   IDP_PROYECTO: 'proyecto-de-prueba',
   APP_ENV: 'test',
+  // Los cupos de la base se prueban en bandeja.integracion.test.ts; aquí no se comparten.
+  LIMITES_TASA: 'apagado',
   PGSSLMODE: 'disable',
 });
 const base = crearBaseDatos(config);
