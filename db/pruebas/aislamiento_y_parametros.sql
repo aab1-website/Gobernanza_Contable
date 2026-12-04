@@ -312,3 +312,47 @@ ALTER TABLE accion ENABLE TRIGGER accion_sin_cambios;
 SET ROLE app;
 SELECT 'T110 una huella previa alterada sola se detecta (esperado false 3 2): '||integra||' '||acciones||' '||coalesce(primera_alterada::text,'NULL') FROM verificar_cadena();
 RESET ROLE;
+-- ---------- Bloque 17 (migración 0005): matriz sin superposición ----------
+INSERT INTO regla_autoridad(empresa_id,familia,desde,hasta,rol_id,vigente_desde) VALUES ('11111111-1111-1111-1111-111111111111','costo',0,1000,'77777777-7777-7777-7777-777777777771','2030-01-01');
+\echo T111 tramo superpuesto en la misma familia y vigencia (esperado: error se superpone)
+INSERT INTO regla_autoridad(empresa_id,familia,desde,hasta,rol_id,vigente_desde) VALUES ('11111111-1111-1111-1111-111111111111','costo',500,2000,'77777777-7777-7777-7777-777777777771','2030-01-01');
+INSERT INTO regla_autoridad(empresa_id,familia,desde,hasta,rol_id,vigente_desde) VALUES ('11111111-1111-1111-1111-111111111111','ingreso',500,2000,'77777777-7777-7777-7777-777777777771','2030-01-01');
+SELECT 'T112 el mismo tramo en la otra familia se crea (esperado 1): '||count(*) FROM regla_autoridad WHERE empresa_id='11111111-1111-1111-1111-111111111111' AND familia='ingreso';
+INSERT INTO regla_autoridad(empresa_id,familia,desde,hasta,rol_id,vigente_desde,vigente_hasta) VALUES ('11111111-1111-1111-1111-111111111111','costo',500,2000,'77777777-7777-7777-7777-777777777771','2020-01-01','2029-12-31');
+SELECT 'T113 superpuesto con la vigencia anterior cerrada se crea (esperado 1): '||count(*) FROM regla_autoridad WHERE empresa_id='11111111-1111-1111-1111-111111111111' AND familia='costo' AND desde=500;
+INSERT INTO regla_autoridad(empresa_id,familia,desde,hasta,rol_id,vigente_desde) VALUES ('22222222-2222-2222-2222-222222222222','costo',0,1000,'77777777-7777-7777-7777-777777777772','2030-01-01');
+SELECT 'T114 la superposicion con otra empresa no cuenta (esperado 1): '||count(*) FROM regla_autoridad WHERE empresa_id='22222222-2222-2222-2222-222222222222' AND familia='costo';
+\echo T115 vigente_hasta anterior a vigente_desde (esperado: error de CHECK)
+INSERT INTO regla_autoridad(empresa_id,familia,desde,hasta,rol_id,vigente_desde,vigente_hasta) VALUES ('11111111-1111-1111-1111-111111111111','ingreso',5000,6000,'77777777-7777-7777-7777-777777777771','2031-01-01','2030-12-31');
+-- ---------- Bloque 17: cambios de gobernanza en la cadena ----------
+INSERT INTO empresa(id,razon_social,nit) VALUES ('77777777-0000-0000-0000-000000000007','Empresa Siete','7');
+SELECT 'T0 copiar plantillas a la empresa 7 (esperado 1): '||empresa_copiar_plantillas('77777777-0000-0000-0000-000000000007');
+INSERT INTO instancia(id,empresa_id,codigo,flujo_version_id,solicitante_id,datos) SELECT 'cccccccc-0000-0000-0000-000000000007',empresa_id,'I-1',id,'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','{}' FROM flujo_version WHERE empresa_id='77777777-0000-0000-0000-000000000007';
+INSERT INTO accion(empresa_id,secuencia,instancia_id,paso_nombre,actor_tipo,resultado,huella_previa,huella) VALUES ('77777777-0000-0000-0000-000000000007',0,'cccccccc-0000-0000-0000-000000000007','Antes','sistema','ok','','');
+INSERT INTO accion(empresa_id,secuencia,instancia_id,paso_nombre,actor_tipo,usuario_id,resultado,datos,huella_previa,huella) VALUES ('77777777-0000-0000-0000-000000000007',0,NULL,'Cambio de matriz','persona','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','ok','{"objeto":"regla_autoridad"}','','');
+SELECT 'T116 accion sin instancia con objeto se inserta y encadena (esperado 2 true): '||secuencia||' '||(instancia_id IS NULL AND huella_previa<>repeat('0',64)) FROM accion WHERE empresa_id='77777777-0000-0000-0000-000000000007' AND instancia_id IS NULL;
+\echo T117 accion sin instancia y sin datos.objeto (esperado: error de CHECK)
+INSERT INTO accion(empresa_id,secuencia,instancia_id,paso_nombre,actor_tipo,resultado,huella_previa,huella) VALUES ('77777777-0000-0000-0000-000000000007',0,NULL,'Sin objeto','sistema','ok','','');
+\echo T118 accion sin instancia con actor agente (esperado: error de CHECK)
+INSERT INTO accion(empresa_id,secuencia,instancia_id,paso_nombre,actor_tipo,agente_modelo,resultado,datos,huella_previa,huella) VALUES ('77777777-0000-0000-0000-000000000007',0,NULL,'Agente','agente','m','ok','{"objeto":"x"}','','');
+INSERT INTO accion(empresa_id,secuencia,instancia_id,paso_nombre,actor_tipo,resultado,huella_previa,huella) VALUES ('77777777-0000-0000-0000-000000000007',0,'cccccccc-0000-0000-0000-000000000007','Despues','sistema','ok','','');
+SET ROLE app;
+SET app.empresa_id='77777777-0000-0000-0000-000000000007';
+SELECT 'T119 cadena mixta integra (esperado true 3 NULL): '||integra||' '||acciones||' '||coalesce(primera_alterada::text,'NULL') FROM verificar_cadena();
+RESET ROLE;
+-- ---------- Bloque 17: cupos de tasa ----------
+SET ROLE app;
+SELECT 'T120a primera llamada admitida (esperado 0): '||consumir_cupos('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111',false,2,2,2);
+SELECT 'T120 app ve 0 filas de cupo_tasa tras usar la funcion (esperado 0): '||count(*) FROM cupo_tasa;
+\echo T121 INSERT directo de app en cupo_tasa (esperado: error de RLS)
+INSERT INTO cupo_tasa(ambito,clave,ventana_inicio,cuenta) VALUES ('usuario','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',now(),1);
+SELECT 'T122a segunda llamada con limite 2 admitida (esperado 0): '||consumir_cupos('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111',false,2,2,2);
+SELECT 'T122 tercera llamada con limite 2 espera de 1 a 60 (esperado true): '||(r BETWEEN 1 AND 60) FROM (SELECT consumir_cupos('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111',false,2,2,2) AS r) x;
+RESET ROLE;
+SELECT 'T123a persona sin membresia en la empresa 7 (esperado 0 o mas): '||(consumir_cupos('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','77777777-0000-0000-0000-000000000007',false,5,5,5) >= 0);
+SELECT 'T123 sin membresia la empresa 7 no se conto (esperado 0): '||count(*) FROM cupo_tasa WHERE ambito='empresa' AND clave='77777777-0000-0000-0000-000000000007';
+SELECT 'T124 duenio gc_definidor y SECURITY DEFINER (esperado gc_definidor true): '||pg_get_userbyid(proowner)||' '||prosecdef FROM pg_proc WHERE proname='consumir_cupos';
+SET ROLE gc_definidor;
+\echo T125 gc_definidor lee membresia.desde (esperado: error de permiso)
+SELECT desde FROM membresia LIMIT 1;
+RESET ROLE;

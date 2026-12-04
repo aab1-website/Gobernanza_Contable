@@ -107,3 +107,22 @@ T105 un registro con todo de su empresa si se crea (esperado 1): 1
 T108 copiar plantillas a la empresa 6 (esperado 1): 1
 T109 la cadena de la empresa 6 es integra (esperado true 3 NULL): true 3 NULL
 T110 una huella previa alterada sola se detecta (esperado false 3 2): false 3 2
+L318: ERROR:  El tramo de Bs 500.00 a 2000.00 se superpone con el tramo de Bs 0.00 a 1000.00 de la misma familia
+T112 el mismo tramo en la otra familia se crea (esperado 1): 1
+T113 superpuesto con la vigencia anterior cerrada se crea (esperado 1): 1
+T114 la superposicion con otra empresa no cuenta (esperado 1): 1
+L326: ERROR:  new row for relation "regla_autoridad" violates check constraint "regla_autoridad_vigencia_ck"
+T0 copiar plantillas a la empresa 7 (esperado 1): 1
+T116 accion sin instancia con objeto se inserta y encadena (esperado 2 true): 2 true
+L335: ERROR:  new row for relation "accion" violates check constraint "accion_instancia_o_cambio_ck"
+L337: ERROR:  new row for relation "accion" violates check constraint "accion_instancia_o_cambio_ck"
+T119 cadena mixta integra (esperado true 3 NULL): true 3 NULL
+T120a primera llamada admitida (esperado 0): 0
+T120 app ve 0 filas de cupo_tasa tras usar la funcion (esperado 0): 0
+L348: ERROR:  new row violates row-level security policy for table "cupo_tasa"
+T122a segunda llamada con limite 2 admitida (esperado 0): 0
+T122 tercera llamada con limite 2 espera de 1 a 60 (esperado true): true
+T123a persona sin membresia en la empresa 7 (esperado 0 o mas): true
+T123 sin membresia la empresa 7 no se conto (esperado 0): 0
+T124 duenio gc_definidor y SECURITY DEFINER (esperado gc_definidor true): gc_definidor true
+L357: ERROR:  permission denied for table membresia
