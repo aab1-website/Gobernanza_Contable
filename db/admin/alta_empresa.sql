@@ -28,9 +28,23 @@ BEGIN
   END IF;
 END $$;
 
-INSERT INTO empresa (razon_social, nit)
-VALUES (convert_from(decode(:'razon_b64', 'base64'), 'UTF8'), :'nit')
-ON CONFLICT (nit) DO NOTHING;
+-- Cada alta nueva deja una acción sin instancia en la cadena de la empresa (decisión D-b): actor
+-- «sistema» y paso «Alta por guion». Repetir el guion no agrega otra. La secuencia y las huellas las
+-- asigna el disparador de la base.
+WITH nueva AS (
+  INSERT INTO empresa (razon_social, nit)
+  VALUES (convert_from(decode(:'razon_b64', 'base64'), 'UTF8'), :'nit')
+  ON CONFLICT (nit) DO NOTHING
+  RETURNING id, nit, razon_social
+)
+INSERT INTO accion (empresa_id, secuencia, instancia_id, paso_id, paso_nombre, actor_tipo, usuario_id,
+                    rol_nombre, resultado, fundamento, norma, datos, huella_previa, huella)
+SELECT n.id, 0, NULL, NULL, 'Alta por guion', 'sistema', NULL, NULL, 'Empresa dada de alta', NULL,
+       'ISO/IEC 27001:2022, A.8.15',
+       jsonb_build_object('objeto', 'empresa', 'id', n.id, 'antes', NULL,
+                          'despues', jsonb_build_object('nit', n.nit, 'razonSocial', n.razon_social)),
+       repeat('0', 64), repeat('0', 64)
+  FROM nueva n;
 
 -- Copia las plantillas del país y publica la versión 1 de cada flujo (omite los que ya existen).
 SELECT empresa_copiar_plantillas(e.id) AS flujos_creados FROM empresa e WHERE e.nit = :'nit';
@@ -49,15 +63,29 @@ SELECT DISTINCT e.id, t.rol
 ON CONFLICT (empresa_id, nombre) DO NOTHING;
 
 -- La vigencia empieza hoy en La Paz (la API compara con esa fecha; `current_date` de la base es UTC).
-INSERT INTO regla_autoridad (empresa_id, familia, desde, hasta, rol_id, vigente_desde)
-SELECT e.id, t.familia, t.desde, t.hasta, r.id, (now() AT TIME ZONE 'America/La_Paz')::date
-  FROM _matriz t
-  JOIN empresa e ON e.nit = :'nit'
-  JOIN rol r ON r.empresa_id = e.id AND r.nombre = t.rol
- WHERE NOT EXISTS (
-   SELECT 1 FROM regla_autoridad x
-    WHERE x.empresa_id = e.id AND x.familia = t.familia AND x.desde = t.desde
-      AND x.hasta IS NOT DISTINCT FROM t.hasta AND x.rol_id = r.id AND x.vigente_hasta IS NULL);
+-- Si se cargó algún tramo, queda una sola acción de cambio con los tramos nuevos.
+WITH nuevas AS (
+  INSERT INTO regla_autoridad (empresa_id, familia, desde, hasta, rol_id, vigente_desde)
+  SELECT e.id, t.familia, t.desde, t.hasta, r.id, (now() AT TIME ZONE 'America/La_Paz')::date
+    FROM _matriz t
+    JOIN empresa e ON e.nit = :'nit'
+    JOIN rol r ON r.empresa_id = e.id AND r.nombre = t.rol
+   WHERE NOT EXISTS (
+     SELECT 1 FROM regla_autoridad x
+      WHERE x.empresa_id = e.id AND x.familia = t.familia AND x.desde = t.desde
+        AND x.hasta IS NOT DISTINCT FROM t.hasta AND x.rol_id = r.id AND x.vigente_hasta IS NULL)
+  RETURNING empresa_id, familia, desde, hasta
+)
+INSERT INTO accion (empresa_id, secuencia, instancia_id, paso_id, paso_nombre, actor_tipo, usuario_id,
+                    rol_nombre, resultado, fundamento, norma, datos, huella_previa, huella)
+SELECT n.empresa_id, 0, NULL, NULL, 'Alta por guion', 'sistema', NULL, NULL,
+       'Matriz de autoridad cambiada', NULL, 'ISO 37001:2025, 5.3.3',
+       jsonb_build_object('objeto', 'regla_autoridad', 'id', n.empresa_id, 'antes', NULL,
+                          'despues', jsonb_agg(jsonb_build_object('familia', n.familia, 'desde', n.desde, 'hasta', n.hasta)
+                                               ORDER BY n.familia, n.desde)),
+       repeat('0', 64), repeat('0', 64)
+  FROM nuevas n
+ GROUP BY n.empresa_id;
 
 -- La matriz vigente no debe tener tramos superpuestos en una misma familia.
 DO $$

@@ -162,6 +162,25 @@ for _ in 1 2; do
     -f "$RAIZ/db/admin/invitar_persona.sql" >/dev/null
 done
 
+# Empresa Seis (bloque 19): la gobernanza de punta a punta (roles, personas, matriz y cambios en la
+# cadena). Dos administradores, un miembro con rol de solicitante y otro que las pruebas dan de baja.
+for _ in 1 2; do
+  psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -v razon_b64="$(b64 'Empresa Seis')" -v nit=6 \
+    -v matriz_b64="$MATRIZ_B64" -f "$RAIZ/db/admin/alta_empresa.sql" >/dev/null
+  psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -v sub=sub-g6-adm1 -v nombre_b64="$(b64 'Adm Uno G6')" -v nit=6 \
+    -v roles_b64="$(b64 '["Administrador de la empresa"]')" \
+    -f "$RAIZ/db/admin/invitar_persona.sql" >/dev/null
+  psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -v sub=sub-g6-adm2 -v nombre_b64="$(b64 'Adm Dos G6')" -v nit=6 \
+    -v roles_b64="$(b64 '["Administrador de la empresa"]')" \
+    -f "$RAIZ/db/admin/invitar_persona.sql" >/dev/null
+  psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -v sub=sub-g6-mie -v nombre_b64="$(b64 'Miembro G6')" -v nit=6 \
+    -v roles_b64="$(b64 '["Solicitante"]')" \
+    -f "$RAIZ/db/admin/invitar_persona.sql" >/dev/null
+  psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" -v sub=sub-g6-baja -v nombre_b64="$(b64 'Baja G6')" -v nit=6 \
+    -v roles_b64="$(b64 '[]')" \
+    -f "$RAIZ/db/admin/invitar_persona.sql" >/dev/null
+done
+
 cd "$RAIZ"
 # La conexión del superusuario, solo para las pruebas que cambian datos globales o la matriz.
 export GC_ADMIN_PGUSER="${PGUSER:-postgres}"

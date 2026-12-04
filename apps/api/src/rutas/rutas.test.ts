@@ -21,7 +21,14 @@ const USUARIO = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 const EMPRESA = '11111111-1111-1111-1111-111111111111';
 const emisor = await crearEmisorPrueba();
 const verificador = crearVerificador({ proyecto: PROYECTO_PRUEBA, jwks: emisor.jwks });
+// Las escrituras de administración exigen un segundo factor TOTP reciente (D-e3).
 const cabeceras = {
+  authorization: `Bearer ${await emisor.firmar({
+    firebase: { identities: {}, sign_in_provider: 'password', sign_in_second_factor: 'totp' },
+  })}`,
+  'x-empresa-id': EMPRESA,
+};
+const cabecerasSinTotp = {
   authorization: `Bearer ${await emisor.firmar()}`,
   'x-empresa-id': EMPRESA,
 };
@@ -64,6 +71,31 @@ describe('rutas de diseño y parámetros (base simulada)', () => {
       headers: { authorization: cabeceras.authorization },
     });
     expect(r.statusCode).toBe(400);
+  });
+
+  it('toda escritura de administración sin segundo factor responde 403 sin tocar la base', async () => {
+    app = crear(() => new Error('no debe consultarse la base'));
+    const escrituras: [string, string, object][] = [
+      ['POST', '/v1/flujos', { nombre: 'Compras', familia: 'costo', tratamientoFiscal: 'iva' }],
+      ['POST', `/v1/flujos/${EMPRESA}/versiones`, { pasos: [] }],
+      ['PUT', '/v1/parametros/umbral_bancarizacion', { valor: 1 }],
+      ['DELETE', '/v1/parametros/umbral_bancarizacion', {}],
+      ['POST', '/v1/roles', { nombre: 'Auditoría' }],
+      ['POST', `/v1/personas/${USUARIO}/roles`, { rolId: EMPRESA }],
+      ['DELETE', `/v1/personas/${USUARIO}/roles/${EMPRESA}`, {}],
+      ['PATCH', `/v1/personas/${USUARIO}`, { activa: false }],
+      ['PUT', '/v1/matriz/costo', { tramos: [] }],
+    ];
+    for (const [metodo, url, payload] of escrituras) {
+      const r = await app.inject({
+        method: metodo as 'POST',
+        url,
+        headers: cabecerasSinTotp,
+        payload,
+      });
+      expect(r.statusCode, `${metodo} ${url}`).toBe(403);
+      expect(r.json<{ detail: string }>().detail).toBe('Se requiere verificación en dos pasos');
+    }
   });
 
   it('crear un flujo sin el rol de administrador responde 403 en problem+json', async () => {

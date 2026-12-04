@@ -15,6 +15,7 @@ import {
 import { ErrorHttp } from '../errores-bd.js';
 import { exigirEmpresaActiva } from '../empresa-activa.js';
 import { buscarClave, guardarClave, leerIdempotencia, type Idempotencia } from '../idempotencia.js';
+import { exigirSegundoFactorReciente } from '../segundo-factor.js';
 import { contextoEmpresa, esquemaFecha, esquemaUuid, validar } from './comun.js';
 
 // Ejecución de instancias: iniciar, consultar, ejecutar pasos manuales, decidir y corregir. Cada
@@ -88,10 +89,6 @@ function idDeInstancia(solicitud: FastifyRequest): string {
   if (!r.success) throw new ErrorHttp(404, 'No encontrado');
   return r.data;
 }
-
-export const MENSAJE_SIN_SEGUNDO_FACTOR = 'Se requiere verificación en dos pasos';
-export const MENSAJE_SEGUNDO_FACTOR_ANTIGUO = 'Vuelva a verificar en dos pasos';
-const MAXIMO_EDAD_SESION_SEGUNDOS = 12 * 3600;
 
 export function registrarRutasInstancias(
   v1: FastifyInstance,
@@ -283,18 +280,9 @@ export function registrarRutasInstancias(
     '/instancias/:instanciaId/decisiones',
     { preHandler: exigirEmpresaActiva },
     async (solicitud, respuesta) => {
-      // D2: decidir exige haber iniciado sesión con un segundo factor TOTP. Se comprueba antes de
-      // tocar la base: sin él, ni siquiera se evalúa la decisión.
-      if (solicitud.segundoFactor !== 'totp') {
-        throw new ErrorHttp(403, 'Sin permiso', MENSAJE_SIN_SEGUNDO_FACTOR);
-      }
-      // El segundo factor debe ser reciente: la sesión no puede tener más de 12 horas (`auth_time`).
-      if (
-        solicitud.authTime === null ||
-        Date.now() / 1000 - solicitud.authTime > MAXIMO_EDAD_SESION_SEGUNDOS
-      ) {
-        throw new ErrorHttp(403, 'Sin permiso', MENSAJE_SEGUNDO_FACTOR_ANTIGUO);
-      }
+      // D2: decidir exige un segundo factor TOTP reciente (12 h). Se comprueba antes de tocar la
+      // base: sin él, ni siquiera se evalúa la decisión.
+      exigirSegundoFactorReciente(solicitud);
       const cuerpo = await escribirAccion(solicitud, 'decidir', esquemaDecision, (e, actor) => ({
         tipo: 'decidir',
         actor,

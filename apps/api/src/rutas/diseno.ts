@@ -1,7 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { validarFlujo, type CodigoControl, type FlujoDef, type PasoDef } from '@gobernanza/motor';
+import { pasoAContrato } from '@gobernanza/paquete-bo';
 import { exigirAdministrador } from '../autorizacion.js';
+import { NORMA_DISENO, huellaDe, registrarCambio } from '../bitacora-cambios.js';
+import { exigirSegundoFactorReciente } from '../segundo-factor.js';
 import type { BaseDatos, Transaccion } from '../base-datos.js';
 import { bsACentavos, centavosABsTexto } from '../dinero.js';
 import { ErrorHttp } from '../errores-bd.js';
@@ -192,6 +195,7 @@ export function registrarRutasDiseno(
   });
 
   v1.post('/flujos', { preHandler: exigirEmpresaActiva }, async (solicitud, respuesta) => {
+    exigirSegundoFactorReciente(solicitud);
     const { usuarioId, empresaId } = contextoEmpresa(solicitud);
     const hoy = fechaHoyLaPaz();
     const cuerpo = await baseDatos.enTransaccionDeEmpresa(empresaId, usuarioId, async (cliente) => {
@@ -218,6 +222,19 @@ export function registrarRutasDiseno(
       );
       const id = r.rows[0]?.id;
       if (id === undefined) throw new Error('el flujo creado no devolvió su id');
+      await registrarCambio(cliente, empresaId, usuarioId, {
+        objeto: 'flujo',
+        id,
+        resultado: 'Flujo creado',
+        norma: NORMA_DISENO,
+        antes: null,
+        despues: {
+          nombre: entrada.nombre,
+          familia: entrada.familia,
+          tratamientoFiscal: entrada.tratamientoFiscal,
+          codigoApqc: entrada.codigoApqc ?? null,
+        },
+      });
       if (idem !== null) await guardarClave(cliente, empresaId, usuarioId, idem, 201, 'flujo', id);
       const [flujo] = await leerFlujos(cliente, id);
       if (flujo === undefined) throw new Error('el flujo creado no se pudo leer');
@@ -230,6 +247,7 @@ export function registrarRutasDiseno(
     '/flujos/:flujoId/versiones',
     { preHandler: exigirEmpresaActiva },
     async (solicitud, respuesta) => {
+      exigirSegundoFactorReciente(solicitud);
       const { usuarioId, empresaId } = contextoEmpresa(solicitud);
       const hoy = fechaHoyLaPaz();
       const cuerpo = await baseDatos.enTransaccionDeEmpresa(
@@ -337,6 +355,15 @@ export function registrarRutasDiseno(
             'UPDATE flujo_version SET publicada_en = now(), publicada_por = $2 WHERE id = $1 AND empresa_id = empresa_actual()',
             [versionId, usuarioId],
           );
+          await registrarCambio(cliente, empresaId, usuarioId, {
+            objeto: 'flujo_version',
+            id: versionId,
+            resultado: `Versión ${String(version)} publicada`,
+            norma: NORMA_DISENO,
+            antes: null,
+            // El diseño publicado queda anclado a la cadena por la huella de sus pasos.
+            despues: { flujoId, version, huellaDiseno: huellaDe(def.pasos.map(pasoAContrato)) },
+          });
           if (idem !== null) {
             await guardarClave(
               cliente,
