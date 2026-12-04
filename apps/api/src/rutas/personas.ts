@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { ROL_ADMINISTRADOR, exigirAdministrador } from '../autorizacion.js';
+import { ROL_ADMINISTRADOR, exigirAdministrador, rolesVigentes } from '../autorizacion.js';
 import type { BaseDatos, Transaccion } from '../base-datos.js';
 import { NORMA_ACCESOS, registrarCambio } from '../bitacora-cambios.js';
 import { ErrorHttp } from '../errores-bd.js';
@@ -82,6 +82,7 @@ async function exigirConservarAdministrador(
        FROM usuario_rol ur
        JOIN rol r ON r.id = ur.rol_id AND r.empresa_id = ur.empresa_id AND r.nombre = $2
        JOIN membresia m ON m.empresa_id = ur.empresa_id AND m.usuario_id = ur.usuario_id AND m.activa
+       JOIN usuario u ON u.id = ur.usuario_id AND u.activo
       WHERE ur.empresa_id = $1 AND ur.desde <= $3::date AND (ur.hasta IS NULL OR ur.hasta > $3::date)`,
     [empresaId, ROL_ADMINISTRADOR, hoy],
   );
@@ -94,6 +95,22 @@ async function exigirConservarAdministrador(
 // resultado del primero (READ COMMITTED).
 async function bloquearAdministradores(cliente: Transaccion, empresaId: string): Promise<void> {
   await cliente.query('SELECT pg_advisory_xact_lock(7307, hashtext($1::text))', [empresaId]);
+}
+
+// D-e2: nadie cambia sus propios roles ni su membresía. La comparación se hace en TypeScript (con
+// el UUID ya normalizado) y otra vez en la base, contra la persona de la transacción.
+async function exigirNoPropio(
+  cliente: Transaccion,
+  usuarioId: string,
+  objetivo: string,
+): Promise<void> {
+  const r = await cliente.query<{ propio: boolean }>(
+    'SELECT $1::uuid = usuario_actual() AS propio',
+    [objetivo],
+  );
+  if (objetivo === usuarioId || r.rows[0]?.propio === true) {
+    throw new ErrorHttp(422, 'Solicitud no válida', MENSAJE_PROPIO);
+  }
 }
 
 function idDePersona(params: unknown): string {
@@ -124,11 +141,11 @@ export function registrarRutasPersonas(
         empresaId,
         usuarioId,
         async (cliente) => {
+          await bloquearAdministradores(cliente, empresaId);
           await exigirAdministrador(cliente, usuarioId, hoy);
           const objetivo = idDePersona(solicitud.params);
           const { rolId } = validar(esquemaAsignacion, solicitud.body);
-          if (objetivo === usuarioId)
-            throw new ErrorHttp(422, 'Solicitud no válida', MENSAJE_PROPIO);
+          await exigirNoPropio(cliente, usuarioId, objetivo);
           const m = await cliente.query(
             `SELECT 1 FROM membresia WHERE empresa_id = empresa_actual() AND usuario_id = $1 AND activa`,
             [objetivo],
@@ -191,13 +208,15 @@ export function registrarRutasPersonas(
       const { usuarioId, empresaId } = contextoEmpresa(solicitud);
       const hoy = fechaHoyLaPaz();
       await baseDatos.enTransaccionDeEmpresa(empresaId, usuarioId, async (cliente) => {
+        // El candado va antes de comprobar el rol: un administrador recién retirado por otra
+        // solicitud no completa una escritura concurrente.
+        await bloquearAdministradores(cliente, empresaId);
         await exigirAdministrador(cliente, usuarioId, hoy);
         const objetivo = idDePersona(solicitud.params);
         const rolParam = esquemaUuid.safeParse((solicitud.params as { rolId?: unknown }).rolId);
         if (!rolParam.success) throw new ErrorHttp(404, 'No encontrado');
         const rolId = rolParam.data;
-        if (objetivo === usuarioId) throw new ErrorHttp(422, 'Solicitud no válida', MENSAJE_PROPIO);
-        await bloquearAdministradores(cliente, empresaId);
+        await exigirNoPropio(cliente, usuarioId, objetivo);
         const r = await cliente.query<{ rol: string }>(
           `UPDATE usuario_rol ur SET hasta = $3::date
             FROM rol ro
@@ -230,11 +249,11 @@ export function registrarRutasPersonas(
     const { usuarioId, empresaId } = contextoEmpresa(solicitud);
     const hoy = fechaHoyLaPaz();
     return baseDatos.enTransaccionDeEmpresa(empresaId, usuarioId, async (cliente) => {
+      await bloquearAdministradores(cliente, empresaId);
       await exigirAdministrador(cliente, usuarioId, hoy);
       const objetivo = idDePersona(solicitud.params);
       const { activa } = validar(esquemaMembresia, solicitud.body);
-      if (objetivo === usuarioId) throw new ErrorHttp(422, 'Solicitud no válida', MENSAJE_PROPIO);
-      await bloquearAdministradores(cliente, empresaId);
+      await exigirNoPropio(cliente, usuarioId, objetivo);
       const actual = await cliente.query<{ activa: boolean }>(
         'SELECT activa FROM membresia WHERE empresa_id = empresa_actual() AND usuario_id = $1 FOR UPDATE',
         [objetivo],
@@ -247,13 +266,16 @@ export function registrarRutasPersonas(
           [objetivo, activa],
         );
         if (!activa) await exigirConservarAdministrador(cliente, empresaId, hoy);
+        // Al activar, la acción deja ver los roles vigentes que la persona recupera (desactivar no
+        // cierra roles: seguirían vigentes al reactivar).
+        const recupera = activa ? await rolesVigentes(cliente, objetivo, hoy) : undefined;
         await registrarCambio(cliente, empresaId, usuarioId, {
           objeto: 'membresia',
           id: objetivo,
           resultado: activa ? 'Membresía activada' : 'Membresía desactivada',
           norma: NORMA_ACCESOS,
           antes: { activa: antes },
-          despues: { activa },
+          despues: recupera === undefined ? { activa } : { activa, roles: recupera },
         });
       }
       const [persona] = await leerPersonas(cliente, hoy, objetivo);

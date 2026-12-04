@@ -177,6 +177,12 @@ export function registrarRutasMatriz(
         );
       }
 
+      // Misma clave que el disparador de la base: dos PUT válidos simultáneos se turnan y el
+      // segundo lee la matriz que dejó el primero, en vez de chocar con un 422 confuso.
+      await cliente.query('SELECT pg_advisory_xact_lock(7306, hashtext($1::text || $2::text))', [
+        empresaId,
+        `:${familia}`,
+      ]);
       const antes = await leerVigentes(cliente, hoy, familia);
       // Se cierran los tramos vigentes y se abren los nuevos desde hoy; nada se borra. Un tramo
       // que empezaba hoy queda con vigencia vacía (`vigente_hasta = vigente_desde`).

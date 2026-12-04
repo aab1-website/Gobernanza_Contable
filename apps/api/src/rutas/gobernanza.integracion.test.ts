@@ -118,6 +118,16 @@ async function cambios(): Promise<Cambio[]> {
   expect(r.statusCode).toBe(200);
   return r.json<{ elementos: Cambio[] }>().elementos;
 }
+/** Total de acciones de cambio (sin instancia) de la empresa, contado por SQL: no depende de la paginación. */
+async function totalCambios(): Promise<number> {
+  const r = await comoAdmin((c) =>
+    c.query<{ n: string }>(
+      'SELECT count(*)::text AS n FROM accion WHERE empresa_id = $1 AND instancia_id IS NULL',
+      [empresa],
+    ),
+  );
+  return Number(r.rows[0]?.n);
+}
 async function personas(): Promise<Persona[]> {
   return (await llamar(ADM1, 'GET', '/v1/personas')).json<Persona[]>();
 }
@@ -232,7 +242,7 @@ describe('autorización de las escrituras', () => {
       ['PUT', '/v1/parametros/umbral_bancarizacion', { valor: 1 }],
       ['DELETE', '/v1/parametros/umbral_bancarizacion', undefined],
     ];
-    const antes = (await cambios()).length;
+    const antes = await totalCambios();
     for (const [metodo, url, cuerpo] of escrituras) {
       const sin = await llamar(ADM1, metodo, url, { cuerpo, totp: false });
       expect(sin.statusCode, `${metodo} ${url}`).toBe(403);
@@ -241,7 +251,7 @@ describe('autorización de las escrituras', () => {
       expect(viejo.statusCode, `${metodo} ${url}`).toBe(403);
       expect(viejo.json<{ detail: string }>().detail).toBe('Vuelva a verificar en dos pasos');
     }
-    expect((await cambios()).length).toBe(antes);
+    expect(await totalCambios()).toBe(antes);
   });
 
   it('una empresa ajena da 403 aunque la persona administre otra', async () => {
@@ -258,14 +268,14 @@ describe('autorización de las escrituras', () => {
 
 describe('roles y personas', () => {
   it('crear un rol da 201, deja una acción de cambio y un duplicado da 422 sin acción', async () => {
-    const antes = (await cambios()).length;
+    const antes = await totalCambios();
     const r = await llamar(ADM1, 'POST', '/v1/roles', {
       cuerpo: { nombre: '  Auditoría interna  ' },
     });
     expect(r.statusCode).toBe(201);
     expect(r.json()).toMatchObject({ nombre: 'Auditoría interna', reservado: false });
     const lista = await cambios();
-    expect(lista.length).toBe(antes + 1);
+    expect(await totalCambios()).toBe(antes + 1);
     expect(lista[0]).toMatchObject({
       objeto: 'rol',
       resultado: 'Rol creado',
@@ -279,7 +289,7 @@ describe('roles y personas', () => {
     expect(dup.json<{ detail: string }>().detail).toBe(
       'El rol «Auditoría interna» ya existe en la empresa',
     );
-    expect((await cambios()).length).toBe(antes + 1);
+    expect(await totalCambios()).toBe(antes + 1);
     const corto = await llamar(ADM1, 'POST', '/v1/roles', { cuerpo: { nombre: 'x' } });
     expect(corto.statusCode).toBe(422);
   });
@@ -287,7 +297,7 @@ describe('roles y personas', () => {
   it('asignar un rol da 201 con acción; repetirlo da 422; retirarlo da 204 y de nuevo 404', async () => {
     const mie = await persona('Miembro G6');
     const rol = await rolId('Auditoría interna');
-    const antes = (await cambios()).length;
+    const antes = await totalCambios();
     const r = await llamar(ADM1, 'POST', `/v1/personas/${mie.usuarioId}/roles`, {
       cuerpo: { rolId: rol },
     });
@@ -306,7 +316,7 @@ describe('roles y personas', () => {
     expect(otra.json<{ detail: string }>().detail).toBe(
       'La persona ya tiene el rol «Auditoría interna» vigente',
     );
-    expect((await cambios()).length).toBe(antes + 1);
+    expect(await totalCambios()).toBe(antes + 1);
 
     const quita = await llamar(ADM1, 'DELETE', `/v1/personas/${mie.usuarioId}/roles/${rol}`);
     expect(quita.statusCode).toBe(204);
@@ -327,7 +337,7 @@ describe('roles y personas', () => {
     const yo = await persona('Adm Uno G6');
     const rol = await rolId('Auditoría interna');
     const admin = await rolId('Administrador de la empresa');
-    const antes = (await cambios()).length;
+    const antes = await totalCambios();
     const mensaje =
       'No puede cambiar sus propios roles ni su membresía; lo hace otro administrador.';
     const casos: [Parameters<typeof llamar>[1], string, unknown][] = [
@@ -340,7 +350,7 @@ describe('roles y personas', () => {
       expect(r.statusCode, `${metodo} ${url}`).toBe(422);
       expect(r.json<{ detail: string }>().detail).toBe(mensaje);
     }
-    expect((await cambios()).length).toBe(antes);
+    expect(await totalCambios()).toBe(antes);
     expect((await persona('Adm Uno G6')).roles.map((x) => x.rol)).toContain(
       'Administrador de la empresa',
     );
@@ -358,7 +368,7 @@ describe('roles y personas', () => {
       resultado: 'Membresía desactivada',
       objeto: 'membresia',
     });
-    const antes = (await cambios()).length;
+    const antes = await totalCambios();
     const a = await llamar(ADM1, 'POST', `/v1/personas/${baja.usuarioId}/roles`, {
       cuerpo: { rolId: rol },
     });
@@ -371,12 +381,56 @@ describe('roles y personas', () => {
       cuerpo: { activa: false },
     });
     expect(igual.statusCode).toBe(200);
-    expect((await cambios()).length).toBe(antes);
+    expect(await totalCambios()).toBe(antes);
     const v = await llamar(ADM1, 'PATCH', `/v1/personas/${baja.usuarioId}`, {
       cuerpo: { activa: true },
     });
     expect(v.json()).toMatchObject({ activa: true });
     expect((await cambios())[0]).toMatchObject({ resultado: 'Membresía activada' });
+  });
+});
+
+describe('identidad propia en mayúsculas (D-e2)', () => {
+  it('POST, DELETE y PATCH con el UUID propio en mayúsculas dan 422 y no dejan acción', async () => {
+    const yo = await persona('Adm Uno G6');
+    const mayus = yo.usuarioId.toUpperCase();
+    expect(mayus).not.toBe(yo.usuarioId);
+    const rol = await rolId('Auditoría interna');
+    const admin = await rolId('Administrador de la empresa');
+    const antes = await totalCambios();
+    const mensaje =
+      'No puede cambiar sus propios roles ni su membresía; lo hace otro administrador.';
+    const casos: [Parameters<typeof llamar>[1], string, unknown][] = [
+      ['POST', `/v1/personas/${mayus}/roles`, { rolId: rol.toUpperCase() }],
+      ['DELETE', `/v1/personas/${mayus}/roles/${admin.toUpperCase()}`, undefined],
+      ['PATCH', `/v1/personas/${mayus}`, { activa: false }],
+    ];
+    for (const [metodo, url, cuerpo] of casos) {
+      const r = await llamar(ADM1, metodo, url, { cuerpo });
+      expect(r.statusCode, `${metodo} ${url}`).toBe(422);
+      expect(r.json<{ detail: string }>().detail).toBe(mensaje);
+    }
+    expect(await totalCambios()).toBe(antes);
+    expect((await persona('Adm Uno G6')).roles.map((x) => x.rol)).toContain(
+      'Administrador de la empresa',
+    );
+  });
+
+  it('un UUID ajeno en mayúsculas sí funciona (se normaliza) y reactivar deja los roles que se recuperan', async () => {
+    const mie = await persona('Miembro G6');
+    const mayus = mie.usuarioId.toUpperCase();
+    const d = await llamar(ADM1, 'PATCH', `/v1/personas/${mayus}`, { cuerpo: { activa: false } });
+    expect(d.statusCode).toBe(200);
+    expect((await cambios())[0]).toMatchObject({
+      resultado: 'Membresía desactivada',
+      datos: { despues: { activa: false } },
+    });
+    const a = await llamar(ADM1, 'PATCH', `/v1/personas/${mayus}`, { cuerpo: { activa: true } });
+    expect(a.statusCode).toBe(200);
+    const ultima = (await cambios())[0];
+    expect(ultima?.resultado).toBe('Membresía activada');
+    expect(ultima?.datos.despues).toMatchObject({ activa: true });
+    expect((ultima?.datos.despues as { roles: string[] }).roles).toContain('Solicitante');
   });
 });
 
@@ -423,7 +477,7 @@ describe('matriz de autoridad', () => {
 
   it('un tramo superpuesto da 422 con un error por par, sin cambiar nada ni dejar acción', async () => {
     const antes = await filas();
-    const acciones = (await cambios()).length;
+    const acciones = await totalCambios();
     const r = await llamar(ADM1, 'PUT', '/v1/matriz/costo', {
       cuerpo: {
         tramos: [tramo(0, 5000, 'Jefe de área'), tramo(4000, 10000.5, 'Gerente financiero')],
@@ -434,7 +488,7 @@ describe('matriz de autoridad', () => {
       'El tramo de Bs 0.00 a 5000.00 se superpone con el de Bs 4000.00 a 10000.50',
     ]);
     expect(await filas()).toEqual(antes);
-    expect((await cambios()).length).toBe(acciones);
+    expect(await totalCambios()).toBe(acciones);
   });
 
   it('un rol inexistente, un tramo inválido y una familia desconocida dan error', async () => {
@@ -464,7 +518,7 @@ describe('matriz de autoridad', () => {
   it('un vacío da 200 con aviso; PUT repetido cierra los anteriores con vigente_hasta de hoy y no borra nada', async () => {
     const inicial = await filas();
     expect(inicial.abiertas).toBe(3);
-    const acciones = (await cambios()).length;
+    const acciones = await totalCambios();
 
     const a = await llamar(ADM1, 'PUT', '/v1/matriz/costo', {
       cuerpo: { tramos: [tramo(0, 1000, 'Jefe de área'), tramo(2000, null, 'Gerente general')] },
@@ -491,7 +545,7 @@ describe('matriz de autoridad', () => {
 
     // Una acción de cambio por PUT aceptado, con la matriz de antes y de después.
     const lista = await cambios();
-    expect(lista.length).toBe(acciones + 2);
+    expect(await totalCambios()).toBe(acciones + 2);
     expect(lista[0]).toMatchObject({
       objeto: 'regla_autoridad',
       resultado: 'Matriz de autoridad cambiada',
@@ -557,14 +611,14 @@ describe('versiones de un flujo', () => {
 
   it('publicar deja una acción con la huella del diseño, que se puede recalcular desde el detalle', async () => {
     const id = await flujoCompras();
-    const antes = (await cambios()).length;
+    const antes = await totalCambios();
     const p = await llamar(ADM1, 'POST', `/v1/flujos/${id}/versiones`, {
       cuerpo: { pasos: PASOS },
     });
     expect(p.statusCode).toBe(201);
     expect(p.json<{ version: number }>().version).toBe(2);
     const lista = await cambios();
-    expect(lista.length).toBe(antes + 1);
+    expect(await totalCambios()).toBe(antes + 1);
     expect(lista[0]).toMatchObject({ objeto: 'flujo_version', resultado: 'Versión 2 publicada' });
     const detalle = await llamar(MIE, 'GET', `/v1/flujos/${id}/versiones/2`);
     const pasos = detalle.json<{ pasos: unknown[] }>().pasos;
@@ -581,7 +635,7 @@ describe('versiones de un flujo', () => {
   });
 
   it('crear un flujo deja una acción; una publicación rechazada (422) no deja ninguna', async () => {
-    const antes = (await cambios()).length;
+    const antes = await totalCambios();
     const c = await llamar(ADM1, 'POST', '/v1/flujos', {
       cuerpo: { nombre: 'Flujo de gobernanza', familia: 'costo', tratamientoFiscal: 'iva' },
     });
@@ -597,18 +651,18 @@ describe('versiones de un flujo', () => {
       },
     });
     expect(mala.statusCode).toBe(422);
-    expect((await cambios()).length).toBe(antes + 1);
+    expect(await totalCambios()).toBe(antes + 1);
   });
 });
 
 describe('parámetros', () => {
   it('fijar y retirar un parámetro dejan acciones; un valor rechazado (422) no deja ninguna', async () => {
-    const antes = (await cambios()).length;
+    const antes = await totalCambios();
     const rechazado = await llamar(ADM1, 'PUT', '/v1/parametros/umbral_bancarizacion', {
       cuerpo: { valor: 80000 },
     });
     expect(rechazado.statusCode).toBe(422);
-    expect((await cambios()).length).toBe(antes);
+    expect(await totalCambios()).toBe(antes);
     const ok = await llamar(ADM1, 'PUT', '/v1/parametros/umbral_bancarizacion', {
       cuerpo: { valor: 20000 },
     });
@@ -621,11 +675,11 @@ describe('parámetros', () => {
     const quita = await llamar(ADM1, 'DELETE', '/v1/parametros/umbral_bancarizacion');
     expect(quita.statusCode).toBe(204);
     expect((await cambios())[0]).toMatchObject({ resultado: 'Parámetro retirado' });
-    const n = (await cambios()).length;
+    const n = await totalCambios();
     expect((await llamar(ADM1, 'DELETE', '/v1/parametros/umbral_bancarizacion')).statusCode).toBe(
       204,
     );
-    expect((await cambios()).length).toBe(n);
+    expect(await totalCambios()).toBe(n);
   });
 });
 
@@ -740,7 +794,39 @@ describe('cadena mixta y cambios', () => {
   });
 });
 
+describe('concurrencia', () => {
+  it('dos PUT de matriz válidos y simultáneos terminan los dos en 200, sin 422 ni 500', async () => {
+    const cuerpo = { tramos: [{ desde: 0, hasta: null, rol: 'Gerente general' }] };
+    const [a, b] = await Promise.all([
+      llamar(ADM1, 'PUT', '/v1/matriz/ingreso', { cuerpo }),
+      llamar(ADM2, 'PUT', '/v1/matriz/ingreso', { cuerpo }),
+    ]);
+    expect([a.statusCode, b.statusCode]).toEqual([200, 200]);
+    const g = await llamar(MIE, 'GET', '/v1/matriz');
+    expect(g.json<{ familia: string }[]>().filter((x) => x.familia === 'ingreso')).toHaveLength(1);
+  });
+});
+
 describe('último administrador', () => {
+  it('dos administradores que se desactivan a la vez: ninguno da 500 y la empresa conserva uno', async () => {
+    const uno = await persona('Adm Uno G6');
+    const dos = await persona('Adm Dos G6');
+    const [a, b] = await Promise.all([
+      llamar(ADM1, 'PATCH', `/v1/personas/${dos.usuarioId}`, { cuerpo: { activa: false } }),
+      llamar(ADM2, 'PATCH', `/v1/personas/${uno.usuarioId}`, { cuerpo: { activa: false } }),
+    ]);
+    // Uno puede ganar y el otro recibir 403 (ya no es miembro), 409 (interbloqueo revertido) o 422.
+    for (const r of [a, b]) expect([200, 403, 409, 422], r.body).toContain(r.statusCode);
+    const activos = (await personas()).filter(
+      (p) => p.activa && p.roles.some((x) => x.rol === 'Administrador de la empresa'),
+    );
+    expect(activos.length).toBeGreaterThanOrEqual(1);
+    // Se restablece la membresía de ambos para las pruebas siguientes.
+    await comoAdmin((c) =>
+      c.query('UPDATE membresia SET activa = true WHERE empresa_id = $1', [empresa]),
+    );
+  });
+
   it('dos administradores que se retiran el rol a la vez: uno lo logra y la empresa conserva uno', async () => {
     const admin = await rolId('Administrador de la empresa');
     const uno = await persona('Adm Uno G6');

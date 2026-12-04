@@ -17,6 +17,14 @@ describe('traducirErrorBd', () => {
     expect(foranea?.detalle).not.toMatch(/paso_rol_fk/);
   });
 
+  it('40P01 y 40001 (interbloqueo, serialización) dan 409 sin detalle técnico', () => {
+    for (const code of ['40P01', '40001']) {
+      const e = traducirErrorBd({ code, message: 'deadlock detected, process 123' });
+      expect(e?.estado).toBe(409);
+      expect(e?.detalle).not.toMatch(/deadlock|123/);
+    }
+  });
+
   it('22007 y 22008 (fecha inválida o fuera de rango) dan 422', () => {
     expect(
       traducirErrorBd({ code: '22007', message: 'invalid input syntax for type date' })?.estado,
