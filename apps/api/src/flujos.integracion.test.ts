@@ -20,6 +20,7 @@ import { PROYECTO_PRUEBA, crearEmisorPrueba } from './prueba/ayuda-identidad.js'
 
 const SOL = 'sub-e2e-sol'; // solicita y ejecuta los pasos manuales
 const DEC = 'sub-e2e-dec'; // decide (y declara el conflicto de interés, que es de «Jefe de área»)
+const PAG = 'sub-e2e-pag'; // «Tesorería»: ejecuta los pagos (ni quien solicita ni quien aprueba pueden)
 const ADM = 'sub-e2e-adm'; // «Administrador de la empresa»: publica versiones
 const SHA = 'b'.repeat(64);
 const HOY_FUTURO = '2099-02-01';
@@ -164,8 +165,12 @@ async function ver(id: string, futuro = false): Promise<Vista> {
 
 const evidencias = [{ tipo: 'documento', nombre: 'respaldo.pdf', sha256: SHA }];
 
-/** Quién ejecuta un paso manual: solo «Jefe de área» es de la persona que decide. */
-const ejecutaManual = (rol: string | null): string => (rol === 'Jefe de área' ? DEC : SOL);
+/**
+ * Quién ejecuta un paso manual: «Jefe de área» es de la persona que decide y «Tesorería» (donde están
+ * los pagos) de una tercera, porque quien solicita o aprueba no puede pagar.
+ */
+const ejecutaManual = (rol: string | null): string =>
+  rol === 'Jefe de área' ? DEC : rol === 'Tesorería' ? PAG : SOL;
 
 async function darUnPaso(v: Vista, futuro: boolean): Promise<void> {
   if (v.pendiente === null) throw new Error(`la instancia en curso no espera a nadie (${v.id})`);
@@ -508,6 +513,60 @@ describe('los siete flujos del catálogo, de extremo a extremo por la API', () =
 });
 
 // ---------- Casos de borde ----------
+
+describe('segregación del pago (bloque 18)', () => {
+  it('quien solicita o aprueba no paga (403); una tercera persona de Tesorería sí (201)', async () => {
+    const inicio = await iniciar('Compras a pago', {
+      descripcion: 'Compra de insumos de oficina para la sucursal',
+      contraparte: 'Papelera Andina S.R.L.',
+      importe: 1200,
+      documentoNumero: '7788',
+    });
+    let v = await ver(inicio.id);
+    while (v.pendiente !== null && v.pendiente.rolExigido !== 'Tesorería') {
+      await darUnPaso(v, false);
+      v = await ver(inicio.id);
+    }
+    expect(v.pendiente?.rolExigido).toBe('Tesorería');
+    const pagar = (quien: string) =>
+      llamar(quien, 'POST', `/v1/instancias/${inicio.id}/acciones`, {
+        cuerpo: { nota: 'Pago ejecutado', evidencias },
+        clave: clave(),
+      });
+    const sol = await pagar(SOL);
+    expect(sol.statusCode, sol.body).toBe(403);
+    expect(sol.body).toContain('quien solicita no ejecuta el pago');
+    const dec = await pagar(DEC);
+    expect(dec.statusCode, dec.body).toBe(403);
+    expect(dec.body).toContain('quien aprobó una decisión');
+    const pag = await pagar(PAG);
+    expect(pag.statusCode, pag.body).toBe(201);
+    expect((await completar(inicio.id)).estado).toBe('completada');
+  });
+});
+
+describe('segregación del pago: pasos sin pago', () => {
+  it('SOL, con rol Tesorería, ejecuta «Entrega del fondo» de Gastos (sin pago) y recibe 201', async () => {
+    const inicio = await iniciar('Gastos y rendiciones', {
+      descripcion: 'Viáticos para visita a cliente en Cochabamba',
+      contraparte: 'Varios proveedores',
+      importe: 900,
+      documentoNumero: '5521',
+    });
+    let v = await ver(inicio.id);
+    // Se avanza con las personas habituales hasta el primer paso de Tesorería (la entrega del fondo).
+    while (v.pendiente !== null && v.pendiente.rolExigido !== 'Tesorería') {
+      await darUnPaso(v, false);
+      v = await ver(inicio.id);
+    }
+    expect(v.pendiente?.rolExigido).toBe('Tesorería');
+    const r = await llamar(SOL, 'POST', `/v1/instancias/${inicio.id}/acciones`, {
+      cuerpo: { nota: 'Entrega del fondo', evidencias },
+      clave: clave(),
+    });
+    expect(r.statusCode, r.body).toBe(201);
+  });
+});
 
 describe('versión conservada', () => {
   it('Compras v2 con una instancia viva en la v1: la instancia termina con los pasos de la v1', async () => {

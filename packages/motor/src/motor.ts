@@ -34,7 +34,7 @@ const CLAVES_CORREGIBLES = [
  * ejemplo, borrar el número de documento para llegar a otro paso). Un bloqueo de matriz, de modo o
  * de rol, o de un paso sin regla de datos, no admite cambios: se reintenta sin corregir nada.
  */
-const CLAVES_POR_REGLA: Readonly<Record<string, (typeof CLAVES_CORREGIBLES)[number]>> = {
+export const CLAVES_POR_REGLA: Readonly<Record<string, (typeof CLAVES_CORREGIBLES)[number]>> = {
   documento: 'documentoNumero',
   bancarizacion: 'medioPago',
   contraparte: 'contraparteVerificada',
@@ -56,6 +56,7 @@ function aPrevia(a: AccionNueva): AccionPrevia {
   return {
     pasoOrden: a.pasoOrden,
     resultado: a.resultado,
+    usuarioId: a.usuarioId,
     evidencias: Array.isArray(ev) ? (ev as AccionPrevia['evidencias']) : [],
   };
 }
@@ -345,6 +346,28 @@ function ejecutarManual(
       'rol_no_autorizado',
       `El paso «${paso.nombre}» lo ejecuta el rol «${paso.rol ?? ''}».`,
     );
+  }
+  if (paso.configuracion.pago === true) {
+    if (e.actor.usuarioId === i.solicitanteId) {
+      return fallo(
+        'segregacion_funciones',
+        'Segregación de funciones: quien solicita no ejecuta el pago.',
+      );
+    }
+    const decisiones = new Set(pasos.filter((p) => p.tipo === 'decision').map((p) => p.orden));
+    const aprobo = previas.some(
+      (a) =>
+        a.pasoOrden !== null &&
+        decisiones.has(a.pasoOrden) &&
+        a.resultado === 'Aprobado' &&
+        a.usuarioId === e.actor.usuarioId,
+    );
+    if (aprobo) {
+      return fallo(
+        'segregacion_funciones',
+        'Segregación de funciones: quien aprobó una decisión de esta instancia no ejecuta el pago.',
+      );
+    }
   }
   if (paso.evidenciaExigida && e.evidencias.length === 0) {
     return fallo('evidencia_faltante', `Adjunte la evidencia requerida: ${paso.evidenciaExigida}.`);
