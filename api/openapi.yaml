@@ -28,7 +28,10 @@ info:
     token válido responde 401 sin detalle, antes de verificar la identidad). Los límites de tasa
     responden 429 con `Retry-After`: por IP (30 respuestas 401 por minuto), por persona (300 por
     minuto), por empresa (3.000 por minuto) y por decisiones y pagos (20 por minuto y persona). La
-    raíz, la salud y la versión no los tienen.
+    raíz, la salud y la versión no los tienen. Toda operación no pública, aunque no la repita, puede
+    responder 429 y 401 por estos controles: es una respuesta común, documentada una sola vez en
+    `components/responses/DemasiadasSolicitudes` (con la cabecera `Retry-After`) y declarada de forma
+    explícita en la bandeja y en las operaciones de decisiones y pagos.
 servers:
   - url: https://api.example.invalid/v1
 security:

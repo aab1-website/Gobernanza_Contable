@@ -4,7 +4,7 @@ import { construirApp } from './app.js';
 import type { BaseDatos } from './base-datos.js';
 import { cargarConfiguracion } from './config.js';
 import { crearVerificador } from './identidad.js';
-import { crearLimitadorIp, ipDeSolicitud } from './limites.js';
+import { claveDeIp, crearLimitadorIp, ipDeSolicitud } from './limites.js';
 import { PROYECTO_PRUEBA, crearEmisorPrueba } from './prueba/ayuda-identidad.js';
 
 // Límites de tasa (bloque 20) sin base real: el limitador por IP, la IP de la solicitud y los ganchos
@@ -34,7 +34,37 @@ describe('ipDeSolicitud', () => {
   });
 });
 
+describe('claveDeIp', () => {
+  it('IPv4 tal cual, también mapeada en IPv6', () => {
+    expect(claveDeIp('203.0.113.7')).toBe('203.0.113.7');
+    expect(claveDeIp('::ffff:203.0.113.7')).toBe('203.0.113.7');
+  });
+
+  it('IPv6 al prefijo /64, expandiendo «::» y sin importar mayúsculas ni ceros', () => {
+    const esperado = '2001:0db8:0000:0001::/64';
+    expect(claveDeIp('2001:db8:0:1::1')).toBe(esperado);
+    expect(claveDeIp('2001:DB8:0:1:aaaa:bbbb:cccc:dddd')).toBe(esperado);
+    expect(claveDeIp('2001:db8:0:1:0:0:0:2%eth0')).toBe(esperado);
+    expect(claveDeIp('2001:db8::')).toBe('2001:0db8:0000:0000::/64');
+    expect(claveDeIp('::1')).toBe('0000:0000:0000:0000::/64');
+    expect(claveDeIp('2001:db8:0:2::1')).not.toBe(esperado);
+  });
+
+  it('una cola IPv4 incrustada no rompe la expansión', () => {
+    expect(claveDeIp('64:ff9b::1.2.3.4')).toBe('0064:ff9b:0000:0000::/64');
+  });
+});
+
 describe('crearLimitadorIp', () => {
+  it('dos direcciones del mismo /64 IPv6 comparten la ventana; otro /64 no', () => {
+    const l = crearLimitadorIp({ ahora: () => 0 });
+    for (let i = 0; i < 15; i++) l.registrarFallo('2001:db8:0:1::1');
+    for (let i = 0; i < 15; i++) l.registrarFallo('2001:db8:0:1:ffff::9');
+    expect(l.espera('2001:db8:0:1::abcd')).toBe(60);
+    expect(l.espera('2001:db8:0:2::1')).toBe(0);
+    expect(l.tamano()).toBe(1);
+  });
+
   it('el borde exacto: 29 fallos no limitan, 30 sí, con Retry-After de lo que resta de la ventana', () => {
     let t = 1_000_000;
     const l = crearLimitadorIp({ ahora: () => t });

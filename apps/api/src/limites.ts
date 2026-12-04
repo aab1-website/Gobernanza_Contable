@@ -62,6 +62,36 @@ export function ipDeSolicitud(
   return elegida !== undefined && isIP(elegida) !== 0 ? elegida : ipSocket;
 }
 
+/**
+ * Clave de conteo de una IP: IPv4 tal cual (también la mapeada `::ffff:a.b.c.d`); IPv6 reducida a su
+ * prefijo /64 (los cuatro primeros grupos, con `::` expandido), porque quien controla un /64 puede
+ * cambiar de dirección a voluntad. Una cadena que no es IP se devuelve igual.
+ */
+export function claveDeIp(ip: string): string {
+  const sinZona = ip.split('%')[0] ?? ip;
+  if (isIP(sinZona) === 4) return sinZona;
+  if (isIP(sinZona) !== 6) return ip;
+  const mapeada = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(sinZona);
+  if (mapeada?.[1] !== undefined && isIP(mapeada[1]) === 4) return mapeada[1];
+  let texto = sinZona.toLowerCase();
+  // Cola IPv4 incrustada (por ejemplo, 64:ff9b::1.2.3.4): se pasa a dos grupos hexadecimales.
+  const cola = /(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(texto);
+  if (cola !== null) {
+    const [, a, b, c, d] = cola.map(Number);
+    const hex = (x: number, y: number) => ((x << 8) | y).toString(16);
+    texto = `${texto.slice(0, cola.index)}${hex(a ?? 0, b ?? 0)}:${hex(c ?? 0, d ?? 0)}`;
+  }
+  const [cabeza = '', resto] = texto.split('::');
+  const izquierda = cabeza === '' ? [] : cabeza.split(':');
+  const derecha = resto === undefined || resto === '' ? [] : resto.split(':');
+  const faltan = resto === undefined ? 0 : 8 - izquierda.length - derecha.length;
+  const grupos = [...izquierda, ...Array<string>(Math.max(0, faltan)).fill('0'), ...derecha];
+  return `${grupos
+    .slice(0, 4)
+    .map((g) => g.padStart(4, '0'))
+    .join(':')}::/64`;
+}
+
 export interface LimitadorIp {
   /** Segundos que faltan para poder reintentar; 0 si la IP no está limitada. */
   espera(ip: string): number;
@@ -98,11 +128,12 @@ export function crearLimitadorIp(opciones: OpcionesLimitadorIp = {}): LimitadorI
 
   return {
     espera(ip) {
-      const v = vigente(ip);
+      const v = vigente(claveDeIp(ip));
       if (v === undefined || v.cuenta < maximo) return 0;
       return Math.max(1, Math.ceil((v.inicio + ventanaMs - ahora()) / 1000));
     },
-    registrarFallo(ip) {
+    registrarFallo(direccion) {
+      const ip = claveDeIp(direccion);
       const v = vigente(ip);
       if (v !== undefined) {
         v.cuenta += 1;

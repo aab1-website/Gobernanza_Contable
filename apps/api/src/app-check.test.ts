@@ -87,6 +87,63 @@ describe('crearVerificadorAppCheck', () => {
   });
 });
 
+describe('algoritmos y claves no admitidas', () => {
+  const codificar = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const cuerpo = {
+    iss: EMISOR,
+    aud: AUDIENCIA,
+    sub: APP_ID,
+    iat: segundos - 10,
+    exp: segundos + 3600,
+  };
+
+  it('rechaza un token con alg none (sin firma)', async () => {
+    const sinFirma = `${codificar({ alg: 'none', typ: 'JWT' })}.${codificar(cuerpo)}.`;
+    expect((await verificador.verificar(sinFirma)).ok).toBe(false);
+  });
+
+  it('rechaza un token HS256, aunque esté firmado con un secreto', async () => {
+    const hs256 = await new SignJWT({})
+      .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+      .setIssuer(EMISOR)
+      .setAudience(AUDIENCIA)
+      .setSubject(APP_ID)
+      .setIssuedAt(segundos - 10)
+      .setExpirationTime(segundos + 3600)
+      .sign(new TextEncoder().encode('secreto-de-prueba-de-al-menos-32-bytes!!'));
+    expect((await verificador.verificar(hs256)).ok).toBe(false);
+  });
+
+  it('un JWKS que no responde da un rechazo (sin lanzar) en el verificador', async () => {
+    const roto = crearVerificadorAppCheck({
+      proyectoNumero: NUMERO,
+      appIds: [APP_ID],
+      jwks: () => Promise.reject(new Error('sin respuesta')),
+      ahora: () => AHORA,
+    });
+    expect((await roto.verificar(await firmar())).ok).toBe(false);
+  });
+
+  it('en modo exigir, un JWKS que no responde da 401', async () => {
+    const roto = crearVerificadorAppCheck({
+      proyectoNumero: NUMERO,
+      appIds: [APP_ID],
+      jwks: () => Promise.reject(new Error('sin respuesta')),
+      ahora: () => AHORA,
+    });
+    const app = Fastify({ logger: false });
+    activa = app;
+    registrarAppCheck(app, { modo: 'exigir', verificador: roto });
+    app.get('/privada', async () => ({ ok: true }));
+    const r = await app.inject({
+      method: 'GET',
+      url: '/privada',
+      headers: { 'x-firebase-appcheck': await firmar() },
+    });
+    expect(r.statusCode).toBe(401);
+  });
+});
+
 // ---- El gancho en cada modo, con un servidor mínimo y un registro capturado ----
 
 function servidor(modo: 'apagado' | 'observar' | 'exigir'): {

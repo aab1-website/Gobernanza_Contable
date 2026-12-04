@@ -402,7 +402,7 @@ describe('GET /v1/instancias: todas, cursor y totales', () => {
     expect(p.totales.completadas).toBeGreaterThanOrEqual(1);
   });
 
-  it('otra empresa no aparece: una persona de la Empresa Dos no ve nada de la Cuatro y sin membresía es 403', async () => {
+  it('otra empresa no aparece: una persona de la Empresa Dos no ve nada de la Empresa Seis y sin membresía es 403', async () => {
     // Beto no es miembro de la Empresa Seis: 403 aunque conozca su id.
     expect((await llamar(BETO, 'GET', '/v1/instancias?vista=todas')).statusCode).toBe(403);
     const deDos = await pagina(BETO, '?vista=todas&limite=50', EMPRESA_2);

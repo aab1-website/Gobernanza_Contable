@@ -24,6 +24,9 @@ import { filaAPasoDef, type FilaPaso } from './diseno.js';
 // ejecutar el paso). El cálculo es de solo lectura y no evalúa reglas: `pendienteDe` no las usa.
 
 const TAMANO_LOTE = 100;
+// Tope de lotes por solicitud en la vista `pendientes`: si casi nada le corresponde a la persona, la
+// lectura se corta a 1.000 filas y la página sale incompleta, con el cursor de la última fila leída.
+const MAXIMO_LOTES = 10;
 const ESTADOS = ['en_curso', 'bloqueada', 'rechazada', 'completada'] as const;
 type Estado = (typeof ESTADOS)[number];
 
@@ -185,8 +188,10 @@ async function armarBandeja(
   const posiciones: Cursor[] = [];
   let desde = cursor;
   let agotado = false;
+  let lotes = 0;
 
-  while (!agotado && reunidos.length <= consulta.limite) {
+  while (!agotado && reunidos.length <= consulta.limite && lotes < MAXIMO_LOTES) {
+    lotes += 1;
     const r = await cliente.query<FilaInstancia>(
       // `direccion` y `comparador` son constantes del código, nunca datos de la solicitud.
       `SELECT i.id, i.codigo, i.estado, i.paso_actual AS "pasoActual", i.datos,
@@ -280,6 +285,8 @@ async function armarBandeja(
   const hayMas = reunidos.length > consulta.limite;
   const pagina = reunidos.slice(0, consulta.limite);
   const ultima = posiciones[consulta.limite - 1];
+  // Tope de lotes alcanzado sin llenar la página: se continúa desde la última fila leída.
+  const cursorDeTope = !hayMas && !agotado && desde !== null ? codificarCursor(desde) : null;
   const t = await cliente.query<{ estado: Estado; n: string }>(
     `SELECT estado, count(*)::text AS n FROM instancia
       WHERE empresa_id = empresa_actual() GROUP BY estado`,
@@ -287,7 +294,7 @@ async function armarBandeja(
   const cuenta = (e: Estado): number => Number(t.rows.find((f) => f.estado === e)?.n ?? 0);
   return {
     elementos: pagina,
-    siguienteCursor: hayMas && ultima !== undefined ? codificarCursor(ultima) : null,
+    siguienteCursor: hayMas && ultima !== undefined ? codificarCursor(ultima) : cursorDeTope,
     totales: {
       enCurso: cuenta('en_curso'),
       bloqueadas: cuenta('bloqueada'),

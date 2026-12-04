@@ -100,3 +100,65 @@ describe('GET /v1/instancias: validación', () => {
     expect(transacciones).toBe(0);
   });
 });
+
+describe('GET /v1/instancias: tope de lotes en pendientes', () => {
+  function fila(n: number) {
+    return {
+      id: `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`,
+      codigo: `I-${n}`,
+      estado: 'completada',
+      pasoActual: 1,
+      datos: { descripcion: 'd', contraparte: 'c', importe: 100 },
+      solicitanteId: '99999999-9999-9999-9999-999999999999',
+      solicitante: 'Otra',
+      flujoVersionId: '77777777-7777-7777-7777-777777777777',
+      flujoId: '66666666-6666-6666-6666-666666666666',
+      version: 1,
+      flujo: 'F',
+      familia: 'costo',
+      tratamientoFiscal: 'iva',
+      creadoEn: `2026-12-01T10:00:00.${String(n).padStart(6, '0')}Z`,
+    };
+  }
+
+  it('lee como mucho 10 lotes de 100 y devuelve el cursor de la última fila leída con la página incompleta', async () => {
+    let lotes = 0;
+    let siguiente = 1;
+    const cliente = {
+      query: (sql: string) => {
+        if (sql.includes('FROM instancia i')) {
+          lotes += 1;
+          const filas = Array.from({ length: 100 }, () => fila(siguiente++));
+          return Promise.resolve({ rows: filas, rowCount: 100 });
+        }
+        return Promise.resolve({ rows: [], rowCount: 0 });
+      },
+    };
+    const baseDatos: BaseDatos = {
+      sonda: () => Promise.resolve(),
+      enTransaccion: () => Promise.reject(new Error('no se usa')),
+      enTransaccionDeEmpresa: (_e, _u, fn) => fn(cliente as never),
+      usuarioPorSub: () => Promise.resolve(USUARIO),
+      consumirCupos: () => Promise.resolve(0),
+      cerrar: () => Promise.resolve(),
+    };
+    app = construirApp({ config, baseDatos, verificador, nivelRegistro: 'silent' });
+    const r = await app.inject({
+      method: 'GET',
+      url: '/v1/instancias?vista=pendientes&limite=5',
+      headers: { authorization: `Bearer ${await emisor.firmar()}`, 'x-empresa-id': EMPRESA },
+    });
+    expect(r.statusCode).toBe(200);
+    const cuerpo = r.json<{ elementos: unknown[]; siguienteCursor: string | null }>();
+    expect(lotes).toBe(10);
+    expect(cuerpo.elementos).toEqual([]);
+    expect(cuerpo.siguienteCursor).not.toBeNull();
+    const cursor = JSON.parse(
+      Buffer.from(cuerpo.siguienteCursor ?? '', 'base64url').toString('utf8'),
+    ) as { c: string; i: string };
+    expect(cursor).toEqual({
+      c: '2026-12-01T10:00:00.001000Z',
+      i: '00000000-0000-0000-0000-000000001000',
+    });
+  });
+});
