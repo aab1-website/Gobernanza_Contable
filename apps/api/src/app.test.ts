@@ -35,6 +35,7 @@ function baseSimulada(
     enTransaccion,
     enTransaccionDeEmpresa: () => Promise.reject(new Error('no se usa')),
     usuarioPorSub,
+    consumirCupos: () => Promise.resolve(0),
     cerrar: () => {
       base.cerrada = true;
       return Promise.resolve();

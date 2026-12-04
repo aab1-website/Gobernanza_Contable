@@ -56,6 +56,22 @@ export interface BaseDatos {
    * quién es la persona, por eso no pasa por `enTransaccion`.
    */
   usuarioPorSub(sub: string): Promise<string | null>;
+  /**
+   * Cuenta una solicitud contra los cupos de la ventana de 60 s (función `consumir_cupos`, migración
+   * 0005) y devuelve 0 si se admite o los segundos que faltan para reintentar. Va en una sentencia
+   * propia, en autocommit y fuera de toda transacción de negocio: dentro de ella, las solicitudes de
+   * una empresa se encolarían sobre la misma fila y un ROLLBACK deshace el conteo. `usuarioId` sale
+   * del token verificado; `empresaId` es el UUID de `X-Empresa-Id` (solo cuenta con membresía
+   * activa) o `null`.
+   */
+  consumirCupos(
+    usuarioId: string,
+    empresaId: string | null,
+    esDecision: boolean,
+    limiteUsuario: number,
+    limiteEmpresa: number,
+    limiteDecision: number,
+  ): Promise<number>;
   cerrar(): Promise<void>;
 }
 
@@ -173,6 +189,24 @@ export function crearBaseDatos(config: Configuracion, opciones: OpcionesBaseDato
         sub,
       ]);
       return r.rows[0]?.id ?? null;
+    },
+
+    async consumirCupos(
+      usuarioId,
+      empresaId,
+      esDecision,
+      limiteUsuario,
+      limiteEmpresa,
+      limiteDecision,
+    ) {
+      if (!UUID.test(usuarioId) || (empresaId !== null && !UUID.test(empresaId))) {
+        throw new TypeError('empresaId y usuarioId deben ser UUID');
+      }
+      const r = await pool.query<{ espera: number }>(
+        `SELECT consumir_cupos($1::uuid, $2::uuid, $3::boolean, $4::integer, $5::integer, $6::integer) AS espera`,
+        [usuarioId, empresaId, esDecision, limiteUsuario, limiteEmpresa, limiteDecision],
+      );
+      return r.rows[0]?.espera ?? 0;
     },
 
     async cerrar() {

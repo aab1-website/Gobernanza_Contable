@@ -21,9 +21,26 @@ const esquema = z.object({
   PGPASSWORD: z.string().min(1),
   // Solo para desarrollo y pruebas: «disable» se rechaza en staging y producción.
   PGSSLMODE: z.enum(['require', 'disable']).default('require'),
+  // App Check (bloque 20, src/app-check.ts): `apagado` no verifica; `observar` verifica y registra el
+  // resultado sin bloquear; `exigir` rechaza con 401 lo que no traiga un token válido. En
+  // producción no se admite `apagado`.
+  APPCHECK_MODO: z.enum(['apagado', 'observar', 'exigir']).default('apagado'),
+  // Número (no el identificador) del proyecto de Google Cloud: de él salen el emisor y la audiencia.
+  APPCHECK_PROYECTO_NUMERO: z
+    .string()
+    .regex(/^[0-9]{1,20}$/)
+    .optional(),
+  // Identificadores de las apps web admitidas (la reclamación `sub` del token), separados por comas.
+  APPCHECK_APP_IDS: z.string().min(1).max(2000).optional(),
+  // Límites de tasa (src/limites.ts): por IP en memoria y por persona, empresa y decisiones en la base.
+  LIMITES_TASA: z.enum(['activo', 'apagado']).default('activo'),
+  // Entradas de `X-Forwarded-For` que añade infraestructura propia (Cloud Run directo: 1).
+  IP_SALTOS_PROXY: z.coerce.number().int().min(0).max(3).default(1),
 });
 
 export type Ambiente = (typeof ambientes)[number];
+
+export type ModoAppCheck = 'apagado' | 'observar' | 'exigir';
 
 export interface Configuracion {
   readonly ambiente: Ambiente;
@@ -33,6 +50,15 @@ export interface Configuracion {
   readonly nivelRegistro: string;
   /** Proyecto de Identity Platform (`IDP_PROYECTO`). */
   readonly idpProyecto: string;
+  readonly appCheck: {
+    readonly modo: ModoAppCheck;
+    /** Número del proyecto; `null` solo con el modo `apagado`. */
+    readonly proyectoNumero: string | null;
+    readonly appIds: readonly string[];
+  };
+  /** `LIMITES_TASA=activo`. */
+  readonly limitesTasa: boolean;
+  readonly ipSaltosProxy: number;
   readonly baseDatos: {
     readonly host: string;
     readonly puerto: number;
@@ -58,6 +84,22 @@ export function cargarConfiguracion(entorno: Record<string, string | undefined>)
   if (!tls && (e.APP_ENV === 'staging' || e.APP_ENV === 'production')) {
     throw new Error('Configuración inválida; revise las variables: PGSSLMODE');
   }
+  // Con App Check activo hacen falta el número del proyecto y al menos una app admitida.
+  const appIds = (e.APPCHECK_APP_IDS ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter((id) => id !== '');
+  const problemas: string[] = [];
+  if (e.APPCHECK_MODO === 'apagado' && e.APP_ENV === 'production') problemas.push('APPCHECK_MODO');
+  if (e.APPCHECK_MODO !== 'apagado') {
+    if (e.APPCHECK_PROYECTO_NUMERO === undefined) problemas.push('APPCHECK_PROYECTO_NUMERO');
+    if (appIds.length === 0 || appIds.some((id) => !/^[A-Za-z0-9:_-]{1,128}$/.test(id))) {
+      problemas.push('APPCHECK_APP_IDS');
+    }
+  }
+  if (problemas.length > 0) {
+    throw new Error(`Configuración inválida; revise las variables: ${problemas.join(', ')}`);
+  }
   return {
     ambiente: e.APP_ENV,
     version: e.APP_VERSION,
@@ -65,6 +107,13 @@ export function cargarConfiguracion(entorno: Record<string, string | undefined>)
     puerto: e.PORT,
     nivelRegistro: e.LOG_LEVEL,
     idpProyecto: e.IDP_PROYECTO,
+    appCheck: {
+      modo: e.APPCHECK_MODO,
+      proyectoNumero: e.APPCHECK_PROYECTO_NUMERO ?? null,
+      appIds,
+    },
+    limitesTasa: e.LIMITES_TASA === 'activo',
+    ipSaltosProxy: e.IP_SALTOS_PROXY,
     baseDatos: {
       host: e.PGHOST,
       puerto: e.PGPORT,

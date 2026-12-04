@@ -46,6 +46,7 @@ function crear(responder: Responder): FastifyInstance {
     enTransaccion: () => Promise.reject(new Error('no se usa')),
     enTransaccionDeEmpresa: (_e, _u, fn) => fn(cliente),
     usuarioPorSub: () => Promise.resolve(USUARIO),
+    consumirCupos: () => Promise.resolve(0),
     cerrar: () => Promise.resolve(),
   };
   return construirApp({ config, baseDatos, verificador, nivelRegistro: 'silent' });

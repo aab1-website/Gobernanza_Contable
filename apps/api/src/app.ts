@@ -2,8 +2,16 @@ import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import { SinAccesoEmpresa, type BaseDatos } from './base-datos.js';
 import type { Configuracion } from './config.js';
 import { ErrorHttp, traducirErrorBd } from './errores-bd.js';
+import { registrarAppCheck, type VerificadorAppCheck } from './app-check.js';
 import { registrarIdentidad, type VerificadorIdentidad } from './identidad.js';
+import {
+  crearLimitadorIp,
+  registrarLimitesCupos,
+  registrarLimitesIp,
+  type LimitadorIp,
+} from './limites.js';
 import { fechaHoyLaPaz } from './fecha.js';
+import { registrarRutasBandeja } from './rutas/bandeja.js';
 import { registrarRutasDiseno } from './rutas/diseno.js';
 import { registrarRutasGobernanza } from './rutas/gobernanza.js';
 import { registrarRutasMatriz } from './rutas/matriz.js';
@@ -35,6 +43,10 @@ export interface DependenciasApp {
   readonly config: Configuracion;
   readonly baseDatos: BaseDatos;
   readonly verificador: VerificadorIdentidad;
+  /** Verificador de App Check; obligatorio si `config.appCheck.modo` no es `apagado`. */
+  readonly verificadorAppCheck?: VerificadorAppCheck;
+  /** Limitador por IP; solo las pruebas lo sustituyen (reloj o ventana propios). */
+  readonly limitadorIp?: LimitadorIp;
   /** Nivel y destino de los registros; en las pruebas se fija a «silent». */
   readonly nivelRegistro?: string;
   /** Fecha de hoy en La Paz (`AAAA-MM-DD`) de las rutas de `/instancias` (nada más la usa); solo las pruebas la sustituyen, para simular otro día. */
@@ -77,7 +89,21 @@ export function construirApp(dependencias: DependenciasApp): FastifyInstance {
     return carga;
   });
 
+  // Orden de los ganchos `onRequest`: primero el límite por IP (una IP limitada no gasta
+  // verificaciones), luego App Check y por último la identidad. Los cupos de la base van en
+  // `preHandler`, ya con la persona autenticada.
+  if (config.limitesTasa) {
+    registrarLimitesIp(app, {
+      limitador: dependencias.limitadorIp ?? crearLimitadorIp(),
+      ipSaltosProxy: config.ipSaltosProxy,
+    });
+  }
+  registrarAppCheck(app, {
+    modo: config.appCheck.modo,
+    verificador: dependencias.verificadorAppCheck ?? null,
+  });
   registrarIdentidad(app, { verificador: dependencias.verificador, baseDatos });
+  if (config.limitesTasa) registrarLimitesCupos(app, { baseDatos });
 
   app.addHook('onClose', async () => {
     await baseDatos.cerrar();
@@ -248,6 +274,7 @@ export function construirApp(dependencias: DependenciasApp): FastifyInstance {
       registrarRutasGobernanza(v1, { baseDatos });
       registrarRutasPersonas(v1, { baseDatos });
       registrarRutasMatriz(v1, { baseDatos });
+      registrarRutasBandeja(v1, { baseDatos, hoy: dependencias.hoy ?? fechaHoyLaPaz });
       registrarRutasInstancias(v1, { baseDatos, config, hoy: dependencias.hoy ?? fechaHoyLaPaz });
       registrarRutasIntegridad(v1, baseDatos);
     },

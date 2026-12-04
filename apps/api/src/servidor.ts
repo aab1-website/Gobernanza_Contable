@@ -1,4 +1,5 @@
 import { construirApp } from './app.js';
+import { crearVerificadorAppCheck } from './app-check.js';
 import { crearBaseDatos } from './base-datos.js';
 import { cargarConfiguracion } from './config.js';
 import { crearVerificador } from './identidad.js';
@@ -24,6 +25,15 @@ const app = construirApp({
   config,
   baseDatos,
   verificador: crearVerificador({ proyecto: config.idpProyecto }),
+  // Con `apagado` no se crea (la configuración no exige el número del proyecto).
+  ...(config.appCheck.modo !== 'apagado' && config.appCheck.proyectoNumero !== null
+    ? {
+        verificadorAppCheck: crearVerificadorAppCheck({
+          proyectoNumero: config.appCheck.proyectoNumero,
+          appIds: config.appCheck.appIds,
+        }),
+      }
+    : {}),
 });
 registro.error = (obj, mensaje) => app.log.error(obj, mensaje);
 
