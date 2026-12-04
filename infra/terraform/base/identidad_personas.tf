@@ -75,7 +75,8 @@ resource "google_identity_platform_config" "default" {
 
   # `localhost` para la página local de prueba; el dominio de Firebase para el inicio de sesión con
   # Google (URI de redirección https://<proyecto>.firebaseapp.com/__/auth/handler).
-  authorized_domains = ["localhost", "${var.proyecto}.firebaseapp.com"]
+  # `<proyecto>.web.app` es el sitio de Firebase Hosting (bloque 24).
+  authorized_domains = ["localhost", "${var.proyecto}.firebaseapp.com", "${var.proyecto}.web.app"]
 
   # Cada inicio de sesión queda en Cloud Logging (dentro de los 50 GiB gratuitos).
   monitoring {
@@ -101,6 +102,27 @@ resource "google_apikeys_key" "identidad_web" {
     }
     api_targets {
       service = "securetoken.googleapis.com"
+    }
+    # El SDK de App Check intercambia el token de reCAPTCHA Enterprise por uno de App Check con
+    # POST firebaseappcheck.googleapis.com/v1/projects/*/apps/*:exchangeRecaptchaEnterpriseToken y
+    # esta misma clave (la de la app web). POR VERIFICAR en la consola de red del canal de vista
+    # previa (bloque 25); si la llamada no usara la clave, se retira.
+    api_targets {
+      service = "firebaseappcheck.googleapis.com"
+    }
+
+    # Restricción por dominio, apagada hasta que los llamadores del CI envíen `Referer` (plan de la
+    # fase 3, sección 7, paso 11). Con `var.clave_web_con_referentes = false` no se declara el
+    # bloque y la clave queda como hasta ahora.
+    dynamic "browser_key_restrictions" {
+      for_each = var.clave_web_con_referentes ? [1] : []
+      content {
+        allowed_referrers = [
+          "https://${var.proyecto}.web.app/*",
+          "https://${var.proyecto}.firebaseapp.com/*",
+          "http://localhost:5173/*",
+        ]
+      }
     }
   }
 

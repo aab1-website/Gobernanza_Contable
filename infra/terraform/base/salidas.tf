@@ -62,3 +62,13 @@ output "clave_api_identidad" {
   description = "Nombre del recurso de la clave de API del cliente web (el valor se lee con gcloud services api-keys get-key-string, sin mostrarlo en el registro)."
   value       = google_apikeys_key.identidad_web.name
 }
+
+output "firebase_web_app_id" {
+  description = "Identificador de la app web de Firebase (público; variable del cliente)."
+  value       = google_firebase_web_app.gc_web.app_id
+}
+
+output "recaptcha_site_key" {
+  description = "Clave de sitio de reCAPTCHA Enterprise del cliente web (identificador público, no un secreto)."
+  value       = google_recaptcha_enterprise_key.gc_web_appcheck.name
+}
