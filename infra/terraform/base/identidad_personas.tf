@@ -89,8 +89,8 @@ resource "google_identity_platform_config" "default" {
 }
 
 # Clave de API del cliente web. Es un identificador público (el navegador la envía), no una
-# credencial: se restringe a las dos API que usa el inicio de sesión. Va como variable de GitHub
-# (IDP_API_KEY), no como secreto.
+# credencial: se restringe a las API que usa el inicio de sesión. En GitHub va como secreto
+# (IDP_API_KEY) para que no aparezca en los registros del CI.
 resource "google_apikeys_key" "identidad_web" {
   name         = "gc-identidad-web"
   display_name = "gc-identidad-web"

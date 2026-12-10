@@ -7,8 +7,9 @@
 # 2. Genera una contraseña aleatoria que cumple la política (12+ con mayúscula, minúscula y
 #    número), la fija en esa persona y la envía por tubería a `gh secret set
 #    PRUEBA_IDENTIDAD_CLAVE_STAGING`: no se muestra, no va en argv y no queda en archivos.
-# 3. Fija las variables de GitHub PRUEBA_IDENTIDAD_CORREO e IDP_API_KEY (la clave de API restringida
-#    «gc-identidad-web», leída con `gcloud services api-keys get-key-string` sin mostrarla).
+# 3. Fija la variable de GitHub PRUEBA_IDENTIDAD_CORREO y el secreto IDP_API_KEY (la clave de API
+#    restringida «gc-identidad-web», leída con `gcloud services api-keys get-key-string` sin mostrarla;
+#    secreto y no variable para que GitHub la enmascare en los registros).
 # 4. Por IAP, como `postgres` en la VM, inserta de forma idempotente: la persona (usuario.sub_idp =
 #    localId), la «Empresa de prueba» (NIT ficticio marcado PRUEBA-) y la membresía. Solo datos de
 #    prueba; ningún dato real.
@@ -119,8 +120,8 @@ info "Secreto y variables de GitHub ($GC_REPO)"
 printf '%s' "$CLAVE" | gh secret set PRUEBA_IDENTIDAD_CLAVE_STAGING --repo "$GC_REPO"
 unset CLAVE
 printf '%s' "$CORREO" | gh variable set PRUEBA_IDENTIDAD_CORREO --repo "$GC_REPO"
-printf '%s' "$VALOR_CLAVE_API" | gh variable set IDP_API_KEY --repo "$GC_REPO"
-echo "Fijados: secreto PRUEBA_IDENTIDAD_CLAVE_STAGING, variables PRUEBA_IDENTIDAD_CORREO e IDP_API_KEY."
+printf '%s' "$VALOR_CLAVE_API" | gh secret set IDP_API_KEY --repo "$GC_REPO"
+echo "Fijados: secretos PRUEBA_IDENTIDAD_CLAVE_STAGING e IDP_API_KEY, variable PRUEBA_IDENTIDAD_CORREO."
 
 info "Persona, empresa y membresía en la base (por IAP)"
 # LOCAL_ID pasó la validación alfanumérica: es seguro en la línea de comandos remota. El SQL viaja
