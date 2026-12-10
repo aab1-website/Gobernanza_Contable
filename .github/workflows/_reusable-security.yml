@@ -1,6 +1,6 @@
 # =============================================================================
 # _reusable-security.yml — Fase 2 "seguridad-estatica" (workflow reutilizable)
-# Versión: 2.15 | Fecha: 2026-12-01
+# Versión: 2.19 | Fecha: 2026-12-10
 # -----------------------------------------------------------------------------
 # Propósito: concentrar en un solo lugar todas las comprobaciones de seguridad
 # estática que corren en TODOS los modos (A público, B privado con licencias,
@@ -19,7 +19,7 @@
 # incluidos los de despliegue, que ningún escáner necesita (mínimo privilegio;
 # semgrep yaml.github-actions.security.secrets-inherit lo reporta como HIGH).
 #
-# Jobs (paralelos): preparar → secretos | sast | sca | iac | snyk → resumen
+# Jobs: preparar → secretos | escaneres | snyk (escaneres reúne SAST, IaC, workflows y SCA, un paso por herramienta; el resumen es su último paso)
 # Bloquea el pipeline cuando encuentra hallazgos de severidad >= bloquear_en.
 #
 # Excepciones (D5): la ÚNICA fuente es `seguridad.excepciones[]` del manifiesto
@@ -58,6 +58,18 @@ on:
           vacío = ref del evento
         type: string
         default: ''
+      trivy_tf_vars:
+        description: >-
+          Rutas de tfvars para Trivy config, relativas a la raíz del repositorio
+          y separadas por comas; vacío deja el comportamiento actual (sin tfvars)
+        type: string
+        default: ''
+      solo_docs:
+        description: >-
+          true = el PR solo cambia documentación (*.md, docs/**; lo calcula preparar del ci-*.yml).
+          Salta escaneres y snyk solo en pull_request; preparar y Gitleaks corren siempre
+        type: boolean
+        default: false
     secrets:
       GITLEAKS_LICENSE:
         description: Obsoleto desde 2.13; ya no se usa (Gitleaks corre como binario MIT verificado)
@@ -446,34 +458,53 @@ jobs:
           retention-days: 14
 
   # ---------------------------------------------------------------------------
-  # sast: Semgrep CE dentro del contenedor oficial (returntocorp/semgrep-action
-  # está archivada). Genera SARIF completo y falla únicamente si hay hallazgos
-  # de severidad ERROR (los WARNING quedan registrados pero no bloquean).
-  # A Code Scanning sube el SARIF sin los hallazgos exceptuados con nosemgrep;
-  # el completo va siempre al artifact.
+  # escaneres: SAST, IaC, workflows y SCA en UN solo job, un paso por herramienta
+  # (veredicto del 2026-12-10, B1). Hasta la 2.18 eran cuatro jobs (sast, sca,
+  # iac, workflows) más `resumen`: cada uno pagaba su arranque, su checkout y su
+  # redondeo al minuto. Ninguna herramienta, categoría SARIF ni bloqueo cambia.
+  # - Un fallo no oculta a los demás: todo paso posterior al checkout lleva
+  #   `!cancelled()` (o `always()`), sin `continue-on-error`; el fallo de
+  #   cualquier escáner deja el job en failure por sí solo. `!cancelled()` y no
+  #   `always()` para no seguir escaneando una corrida cancelada.
+  # - Semgrep corre con `docker run` sobre la misma imagen fijada y no con
+  #   `container:`, que arrastraría todos los pasos a esa imagen (donde
+  #   setup-python y setup-node no sirven). Va primero, antes de bajar las
+  #   excepciones: Semgrep también analiza archivos no versionados y así ve el
+  #   mismo árbol que antes.
+  # - «Instalar Checkov» usa el python3 del sistema: va antes de setup-python.
+  # - El último paso, «Resumen de seguridad», reemplaza al job `resumen`.
   # `security-events: write` es necesario solo cuando subir_sarif = true; los
   # permisos de un job no pueden condicionarse por input, así que se declara
   # siempre (el caller lo acota en Modo B0 si lo desea).
+  # Con solo_docs = true en un pull_request el job se salta (B2).
   # ---------------------------------------------------------------------------
-  sast:
-    name: SAST (Semgrep CE)
+  escaneres:
+    name: Escáneres de código (Semgrep, Trivy, auditoría nativa, Checkov)
     needs: preparar
+    if: ${{ !(inputs.solo_docs && github.event_name == 'pull_request') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 15 (Semgrep) + 15 (SCA) + 15 (IaC) + 10 (workflows): lo que sumaban los jobs separados.
+    timeout-minutes: 55
     permissions:
       contents: read
       security-events: write # solo se usa si subir_sarif = true
       actions: read
-    # Versión fijada del contenedor (no usar :latest en producción).
-    container:
-      image: semgrep/semgrep:1.174.0
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.REF }}
+          persist-credentials: false
 
+      # Semgrep CE con la imagen oficial fijada (returntocorp/semgrep-action está
+      # archivada). Genera SARIF completo y falla únicamente si hay hallazgos de
+      # severidad ERROR (los WARNING quedan registrados pero no bloquean).
+      # A Code Scanning sube el SARIF sin los hallazgos exceptuados con nosemgrep;
+      # el completo va siempre al artifact. --user y HOME=/tmp para que git acepte
+      # el repositorio aunque el contenedor no sea root.
       - name: Semgrep scan (p/ci, p/owasp-top-ten, p/secrets + reglas propias)
+        id: semgrep
+        if: ${{ !cancelled() }}
         env:
           SEMGREP_SEND_METRICS: 'off'
           RUTA: ${{ inputs.ruta }}
@@ -482,17 +513,18 @@ jobs:
           EXCLUIR: ${{ needs.preparar.outputs.semgrep_exclude }}
         run: |
           set -euo pipefail
+          # Un PR podría traer semgrep.json o semgrep.sarif; si Semgrep fallara sin escribir
+          # su salida, el paso leería la versión del PR.
+          rm -f semgrep.json semgrep.sarif
           # Un solo escaneo con dos salidas: SARIF (para Code Scanning/artifact)
           # y JSON (para decidir el bloqueo por severidad).
           # shellcheck disable=SC2086
-          semgrep scan \
-            --config p/ci --config p/owasp-top-ten --config p/secrets $CONFIG_PROPIA \
-            $EXCLUIR \
-            --metrics=off \
-            --sarif-output=semgrep.sarif \
-            --json-output=semgrep.json \
-            --text \
-            "$RUTA" || true
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e SEMGREP_SEND_METRICS=off \
+            -v "$GITHUB_WORKSPACE:/src" -w /src semgrep/semgrep:1.174.0 \
+            semgrep scan \
+              --config p/ci --config p/owasp-top-ten --config p/secrets $CONFIG_PROPIA \
+              $EXCLUIR --metrics=off --sarif-output=semgrep.sarif --json-output=semgrep.json --text \
+              "$RUTA" || true
           # Bloqueo: cualquier hallazgo con severidad ERROR hace fallar el job
           # (equivale a `--error` restringido a ERROR).
           python3 - <<'PY'
@@ -547,9 +579,9 @@ jobs:
               print(f"  {r.get('ruleId')} {uri}:{linea}")
           PY
 
-      - name: Subir SARIF a Code Scanning (Modo A/B)
+      - name: Subir SARIF de Semgrep a Code Scanning (Modo A/B)
         if: inputs.subir_sarif && always()
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           # Sin los exceptuados con nosemgrep (paso anterior).
           sarif_file: semgrep-code-scanning.sarif
@@ -557,7 +589,7 @@ jobs:
 
       # En todos los modos: en B0 es la única salida del escaneo, y en A/B es
       # la constancia de lo exceptuado, que Code Scanning ya no muestra.
-      - name: Guardar SARIF completo como artifact (auditoría; única salida en B0)
+      - name: Guardar SARIF completo de Semgrep como artifact (auditoría; única salida en B0)
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -567,35 +599,15 @@ jobs:
             semgrep-code-scanning.sarif
           retention-days: 30
 
-  # ---------------------------------------------------------------------------
-  # sca: vulnerabilidades en dependencias. Trivy fs (bloqueante) + auditoría
-  # nativa del ecosistema (npm audit / pnpm audit / pip-audit) + OSV-Scanner
-  # informativo.
-  # Nota: OSV-Scanner oficial se distribuye como workflow reutilizable, que no
-  # puede anidarse aquí; se ejecuta su contenedor solo con fines de informe.
-  # ---------------------------------------------------------------------------
-  sca:
-    name: SCA (Trivy fs + auditoría nativa)
-    needs: preparar
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      security-events: write # solo se usa si subir_sarif = true
-      actions: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ env.REF }}
-
       - name: Descargar excepciones generadas (.trivyignore.yaml)
+        if: ${{ !cancelled() }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: excepciones-generadas-${{ github.run_id }}-${{ github.run_attempt }}-${{ needs.preparar.outputs.slug }}
           path: excepciones-generadas
 
       - name: Resolver configuración de Trivy y aplicar .trivyignore.yaml generado
+        if: ${{ !cancelled() }}
         id: trivycfg
         run: |
           # .trivyignore.yaml se GENERA desde .devsecops.yml (nunca a mano).
@@ -604,7 +616,211 @@ jobs:
           # (la acción omite --config cuando el valor está vacío).
           if [[ -f .github/trivy.yaml ]]; then echo "ruta=.github/trivy.yaml" >> "$GITHUB_OUTPUT"; else echo "ruta=" >> "$GITHUB_OUTPUT"; fi
 
+      - name: Checkov
+        id: checkov_iac
+        if: ${{ !cancelled() && needs.preparar.outputs.hay_iac == 'true' }}
+        uses: bridgecrewio/checkov-action@b782b35c8411ff565b881fba67ceebdb426d7dc4 # master @ 2026-11-25 (tag v12.3147.0, checkov 3.4.11)
+        with:
+          directory: ${{ inputs.ruta }}
+          # github_actions NO va aquí: lo analiza el paso «Checkov sobre .github/workflows» de este job, que corre siempre y sobre
+          # `.github/workflows` (este paso solo ve `ruta` y solo corre si hay IaC).
+          framework: terraform,dockerfile,kubernetes
+          soft_fail: false
+          quiet: true
+          output_format: cli,sarif
+          output_file_path: console,resultados-checkov
+          download_external_modules: false
+          # Excepciones vigentes del manifiesto (IDs CKV_* separados por comas)
+          skip_check: ${{ needs.preparar.outputs.checkov_skip }}
+
+      - name: Trivy config (misconfiguraciones; bloquea en ${{ inputs.bloquear_en }})
+        id: trivy_config
+        if: ${{ !cancelled() && needs.preparar.outputs.hay_iac == 'true' }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_IGNOREFILE: .trivyignore.yaml
+        with:
+          scan-type: config
+          scan-ref: ${{ inputs.ruta }}
+          severity: ${{ inputs.bloquear_en }}
+          exit-code: '1'
+          format: sarif
+          # Ídem Trivy fs: sin esto `bloquear_en` no se aplica al generar SARIF.
+          limit-severities-for-sarif: true
+          output: trivy-config.sarif
+          # Un módulo con `count = var.habilitar_x ? 1 : 0` queda en 0 con el valor
+          # por defecto y Trivy no lo analiza; el tfvars del ambiente lo enciende.
+          tf-vars: ${{ inputs.trivy_tf_vars }}
+
+      # Si el paso de Trivy no llegó a correr (por ejemplo, porque Checkov falló
+      # antes), el archivo no existe y la subida hacía fallar el job por una
+      # razón que nada tiene que ver con la seguridad del código.
+      - name: Subir SARIF de Trivy config a Code Scanning (Modo A/B)
+        if: inputs.subir_sarif && always() && needs.preparar.outputs.hay_iac == 'true' && hashFiles('trivy-config.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-config.sarif
+          category: trivy-config${{ needs.preparar.outputs.sufijo_sarif }}
+
+      # Checkov no siempre deja el SARIF en resultados-checkov/results_sarif.sarif
+      # (depende de la versión de la acción y de los frameworks analizados). La
+      # ruta fija hacía fallar la subida —y con ella el job y la compuerta del
+      # PR— aunque checkov hubiera pasado sin hallazgos. Se localiza el archivo
+      # y, si no aparece, se avisa sin bloquear: el control es checkov, que ya
+      # corrió y bloquea por su cuenta; esto solo alimenta Code Scanning.
+      - name: Localizar SARIF de Checkov
+        id: sarif_checkov
+        if: always() && needs.preparar.outputs.hay_iac == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # `output_file_path: console,resultados-checkov` no crea un directorio:
+          # checkov escribe el SARIF en un ARCHIVO llamado `resultados-checkov`.
+          # Se contemplan los dos casos porque el comportamiento cambió entre
+          # versiones. upload-sarif exige extensión .sarif, así que se copia.
+          archivo=""
+          if [[ -d resultados-checkov ]]; then
+            archivo=$(find resultados-checkov -name '*.sarif' -type f | head -1 || true)
+          elif [[ -f resultados-checkov ]]; then
+            cp resultados-checkov checkov.sarif
+            archivo=checkov.sarif
+          fi
+          if [[ -z "$archivo" ]]; then
+            archivo=$(find . -maxdepth 3 -name 'results_sarif.sarif' -type f 2>/dev/null | head -1 || true)
+          fi
+          if [[ -z "$archivo" ]]; then
+            echo "::warning::Checkov no dejó ningún SARIF; no se sube a Code Scanning."
+            # shellcheck disable=SC2012  # listado para una persona, no se procesa
+            ls -la resultados-checkov 2>&1 | sed 's/^/  /' || echo "  (no existe)"
+          else
+            echo "SARIF de Checkov: $archivo ($(wc -c <"$archivo") bytes)"
+          fi
+          echo "archivo=$archivo" >> "$GITHUB_OUTPUT"
+
+      - name: Subir SARIF de Checkov a Code Scanning (Modo A/B)
+        if: inputs.subir_sarif && always() && steps.sarif_checkov.outputs.archivo != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ steps.sarif_checkov.outputs.archivo }}
+          category: checkov${{ needs.preparar.outputs.sufijo_sarif }}
+
+      # La ruta del SARIF de Checkov sale de «Localizar SARIF de Checkov»: con la
+      # ruta fija `resultados-checkov/results_sarif.sarif`, checkov 3.3.x deja
+      # `resultados-checkov` como ARCHIVO y upload-artifact fallaba con ENOTDIR,
+      # tumbando el job aunque checkov no tuviera hallazgos (aviso de Gobernanza
+      # Contable, 2026-11-26).
+      - name: Guardar SARIF de IaC como artifact (Modo B0)
+        if: inputs.subir_sarif == false && always() && needs.preparar.outputs.hay_iac == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sarif-iac-${{ needs.preparar.outputs.slug }}
+          path: |
+            trivy-config.sarif
+            ${{ steps.sarif_checkov.outputs.archivo }}
+          retention-days: 30
+
+      # Checkov (github_actions) sobre `.github/workflows`, SIEMPRE.
+      # Hasta la 2.6 los workflows solo los analizaba el paso de IaC, que corre únicamente si
+      # `ruta` tiene IaC y solo mira esa `ruta`. Checkov descarta en silencio, sin error ni
+      # `skipped`, el workflow que no cumple su esquema (una expresión en `cancel-in-progress`,
+      # el permiso `attestations`). Por eso se usa el CLI con salida JSON y se comprueba que
+      # cada workflow produjo resultados: el que no, se avisa por su nombre.
+      # Versión fijada: la misma que mide la prueba checkov_workflows.py del estándar.
+      # Las excepciones vigentes del manifiesto (CKV_*) se aplican igual que en IaC.
+      - name: Instalar Checkov
+        if: ${{ !cancelled() && hashFiles('.github/workflows/*.yml', '.github/workflows/*.yaml') != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          req="$GITHUB_WORKSPACE/.github/herramientas-python/checkov.txt"
+          if [[ ! -f "$req" ]]; then
+            echo "::error::Falta .github/herramientas-python/checkov.txt (Checkov fijado con hashes), así que no se puede analizar .github/workflows. Ejecute bootstrap-repo.sh para copiarlo desde 02-pipelines/config/herramientas-python/."
+            exit 1
+          fi
+          venv="$RUNNER_TEMP/herramientas/checkov"
+          python3 -m venv "$venv"
+          "$venv/bin/python" -m pip install --quiet --require-hashes --only-binary :all: -r "$req"
+          # Solo el ejecutable al PATH: el python3 de su venv taparía al del sistema,
+          # que es el que usan los pasos siguientes.
+          mkdir -p "$RUNNER_TEMP/herramientas/bin"
+          ln -sf "$venv/bin/checkov" "$RUNNER_TEMP/herramientas/bin/checkov"
+          echo "$RUNNER_TEMP/herramientas/bin" >> "$GITHUB_PATH"
+
+      - name: Checkov sobre .github/workflows
+        if: ${{ !cancelled() }}
+        id: checkov
+        env:
+          SKIP: ${{ needs.preparar.outputs.checkov_skip }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          if ! compgen -G '.github/workflows/*.yml' >/dev/null && ! compgen -G '.github/workflows/*.yaml' >/dev/null; then
+            echo "Sin workflows en .github/workflows: nada que analizar."
+            exit 0
+          fi
+          mkdir -p resultados-workflows
+          args=(-d .github/workflows --framework github_actions -o json -o sarif
+                --output-file-path "resultados-workflows/resultados.json,resultados-workflows/resultados.sarif")
+          if [[ -n "${SKIP:-}" ]]; then args+=(--skip-check "$SKIP"); fi
+          rc=0
+          checkov "${args[@]}" >/dev/null 2>resultados-workflows/checkov-stderr.txt || rc=$?
+          # rc 1 = hallazgos; cualquier otro código distinto de 0 = Checkov no pudo correr.
+          if [[ "$rc" -gt 1 ]]; then
+            echo "::error::Checkov terminó con código $rc sin analizar:"
+            sed 's/^/  /' resultados-workflows/checkov-stderr.txt
+            exit "$rc"
+          fi
+          python3 - <<'PY'
+          import glob, json, os, sys
+          try:
+              j = json.load(open("resultados-workflows/resultados.json", encoding="utf-8"))
+          except (OSError, ValueError) as e:
+              print(f"::error::Checkov no dejó un JSON legible ({e}): no se sabe qué workflows se analizaron")
+              sys.exit(3)
+          j = j if isinstance(j, dict) else j[0]
+          res = j.get("results", {})
+          vistos = {os.path.basename(x["file_path"]) for k in ("passed_checks", "failed_checks", "skipped_checks") for x in res.get(k, [])}
+          todos = sorted(os.path.basename(f) for f in glob.glob(".github/workflows/*.y*ml"))
+          omitidos = [f for f in todos if f not in vistos]
+          fallos = res.get("failed_checks", [])
+          resumen = [f"Checkov analizó {len(todos) - len(omitidos)} de {len(todos)} workflows; {len(fallos)} hallazgo(s)."]
+          for x in fallos:
+              print(f"::error file=.github/workflows/{os.path.basename(x['file_path'])}::{x['check_id']} {x.get('check_name', '')} ({x.get('resource', '')})")
+          for f in omitidos:
+              print(f"::warning file=.github/workflows/{f}::Checkov no analizó este workflow: lo descartó sin avisar porque no cumple su esquema (una expresión en concurrency.cancel-in-progress o un permiso que no conoce, como attestations). El job pasa, pero este archivo no se miró.")
+              resumen.append(f"- SIN ANALIZAR: {f}")
+          print("\n".join(resumen))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              out.write("### Checkov sobre .github/workflows\n" + "\n".join(resumen) + "\n")
+          PY
+          guardia=$?
+          # La guardia fallando (JSON ilegible) pesa más que un rc 0 de Checkov: no se sabe qué se miró.
+          if [[ "$guardia" -ne 0 ]]; then exit "$guardia"; fi
+          exit "$rc"
+
+      - name: Subir SARIF de los workflows a Code Scanning (Modo A/B)
+        if: inputs.subir_sarif && always() && hashFiles('resultados-workflows/resultados.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: resultados-workflows/resultados.sarif
+          category: checkov-workflows${{ needs.preparar.outputs.sufijo_sarif }}
+
+      - name: Guardar SARIF de los workflows como artifact (Modo B0)
+        if: inputs.subir_sarif == false && always() && hashFiles('resultados-workflows/resultados.sarif') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sarif-workflows-${{ needs.preparar.outputs.slug }}
+          path: resultados-workflows/resultados.sarif
+          retention-days: 30
+
+      # SCA: vulnerabilidades en dependencias. Trivy fs (bloqueante) + auditoría
+      # nativa del ecosistema (npm audit / pnpm audit / pip-audit) + OSV-Scanner
+      # informativo.
+      # Nota: OSV-Scanner oficial se distribuye como workflow reutilizable, que no
+      # puede anidarse aquí; se ejecuta su contenedor solo con fines de informe.
       - name: Trivy fs (vulnerabilidades en lockfiles; bloquea en ${{ inputs.bloquear_en }})
+        id: trivy_fs
+        if: ${{ !cancelled() }}
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:
           TRIVY_IGNOREFILE: .trivyignore.yaml
@@ -628,7 +844,7 @@ jobs:
           trivy-config: ${{ steps.trivycfg.outputs.ruta }}
 
       - name: Node.js
-        if: needs.preparar.outputs.hay_node == 'true'
+        if: ${{ !cancelled() && needs.preparar.outputs.hay_node == 'true' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ vars.NODE_VERSION || '22' }}
@@ -644,7 +860,8 @@ jobs:
       # trae CVE: la excepción va por el GHSA.
       # Pruebas: 02-pipelines/pruebas-workflows/auditoria_pnpm.py
       - name: npm audit (solo dependencias de producción, nivel high)
-        if: needs.preparar.outputs.hay_node == 'true'
+        id: npm_audit
+        if: ${{ !cancelled() && needs.preparar.outputs.hay_node == 'true' }}
         working-directory: ${{ inputs.ruta }}
         env:
           # Excepciones vigentes del manifiesto con herramienta npm-audit: "ID ..."
@@ -717,7 +934,8 @@ jobs:
       #   excepción fuera de .devsecops.yml (D5).
       # Pruebas: 02-pipelines/pruebas-workflows/auditoria_pnpm.py
       - name: pnpm audit (solo dependencias de producción, nivel high)
-        if: needs.preparar.outputs.hay_node == 'true'
+        id: pnpm_audit
+        if: ${{ !cancelled() && needs.preparar.outputs.hay_node == 'true' }}
         working-directory: ${{ inputs.ruta }}
         env:
           # Excepciones vigentes del manifiesto con herramienta npm-audit: "ID ..."
@@ -790,13 +1008,14 @@ jobs:
           PY
 
       - name: Python
-        if: needs.preparar.outputs.hay_python == 'true'
+        if: ${{ !cancelled() && needs.preparar.outputs.hay_python == 'true' }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ vars.PYTHON_VERSION || '3.12' }}
 
       - name: pip-audit
-        if: needs.preparar.outputs.hay_python == 'true'
+        id: pip_audit
+        if: ${{ !cancelled() && needs.preparar.outputs.hay_python == 'true' }}
         working-directory: ${{ inputs.ruta }}
         env:
           # Excepciones vigentes del manifiesto: "--ignore-vuln ID ..."
@@ -858,6 +1077,7 @@ jobs:
           fi
 
       - name: OSV-Scanner (informativo, no bloqueante)
+        if: ${{ !cancelled() }}
         continue-on-error: true
         env:
           RUTA: ${{ inputs.ruta }}
@@ -865,14 +1085,14 @@ jobs:
           docker run --rm -v "$PWD:/src" ghcr.io/google/osv-scanner:v2.5.1 \
             scan source --recursive "/src/$RUTA" || true
 
-      - name: Subir SARIF a Code Scanning (Modo A/B)
+      - name: Subir SARIF de Trivy fs a Code Scanning (Modo A/B)
         if: inputs.subir_sarif && always()
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: trivy-fs.sarif
           category: trivy-fs${{ needs.preparar.outputs.sufijo_sarif }}
 
-      - name: Guardar SARIF como artifact (Modo B0)
+      - name: Guardar SARIF de Trivy fs como artifact (Modo B0)
         if: inputs.subir_sarif == false && always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -880,244 +1100,50 @@ jobs:
           path: trivy-fs.sarif
           retention-days: 30
 
-  # ---------------------------------------------------------------------------
-  # iac: Checkov + Trivy config sobre Terraform / Dockerfile / Kubernetes.
-  # soft_fail = false: cualquier check fallido bloquea. Solo corre si preparar
-  # detectó archivos de IaC.
-  # ---------------------------------------------------------------------------
-  iac:
-    name: IaC (Checkov + Trivy config)
-    needs: preparar
-    if: needs.preparar.outputs.hay_iac == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      security-events: write # solo se usa si subir_sarif = true
-      actions: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ env.REF }}
-
-      - name: Descargar excepciones generadas (.trivyignore.yaml)
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: excepciones-generadas-${{ github.run_id }}-${{ github.run_attempt }}-${{ needs.preparar.outputs.slug }}
-          path: excepciones-generadas
-
-      - name: Aplicar .trivyignore.yaml generado
-        run: cp excepciones-generadas/trivyignore.yaml .trivyignore.yaml
-
-      - name: Checkov
-        uses: bridgecrewio/checkov-action@83b08f51b20950f791f5caadcc92e336b371eb12 # master @ 2026-11-23 (tag v12.3143.0, checkov 3.4.7)
-        with:
-          directory: ${{ inputs.ruta }}
-          # github_actions NO va aquí: lo analiza el job `workflows`, que corre siempre y sobre
-          # `.github/workflows` (este job solo ve `ruta` y solo corre si hay IaC).
-          framework: terraform,dockerfile,kubernetes
-          soft_fail: false
-          quiet: true
-          output_format: cli,sarif
-          output_file_path: console,resultados-checkov
-          download_external_modules: false
-          # Excepciones vigentes del manifiesto (IDs CKV_* separados por comas)
-          skip_check: ${{ needs.preparar.outputs.checkov_skip }}
-
-      - name: Trivy config (misconfiguraciones; bloquea en ${{ inputs.bloquear_en }})
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        env:
-          TRIVY_IGNOREFILE: .trivyignore.yaml
-        with:
-          scan-type: config
-          scan-ref: ${{ inputs.ruta }}
-          severity: ${{ inputs.bloquear_en }}
-          exit-code: '1'
-          format: sarif
-          # Ídem Trivy fs: sin esto `bloquear_en` no se aplica al generar SARIF.
-          limit-severities-for-sarif: true
-          output: trivy-config.sarif
-
-      # Si el paso de Trivy no llegó a correr (por ejemplo, porque Checkov falló
-      # antes), el archivo no existe y la subida hacía fallar el job por una
-      # razón que nada tiene que ver con la seguridad del código.
-      - name: Subir SARIF a Code Scanning (Modo A/B)
-        if: inputs.subir_sarif && always() && hashFiles('trivy-config.sarif') != ''
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
-        with:
-          sarif_file: trivy-config.sarif
-          category: trivy-config${{ needs.preparar.outputs.sufijo_sarif }}
-
-      # Checkov no siempre deja el SARIF en resultados-checkov/results_sarif.sarif
-      # (depende de la versión de la acción y de los frameworks analizados). La
-      # ruta fija hacía fallar la subida —y con ella el job y la compuerta del
-      # PR— aunque checkov hubiera pasado sin hallazgos. Se localiza el archivo
-      # y, si no aparece, se avisa sin bloquear: el control es checkov, que ya
-      # corrió y bloquea por su cuenta; esto solo alimenta Code Scanning.
-      - name: Localizar SARIF de Checkov
-        id: sarif_checkov
+      # Resumen de seguridad (reemplaza al job `resumen` de la 2.18): tabla en el
+      # Step Summary y falla si alguno de los escáneres de este job falló o se
+      # canceló. 'skipped' es aceptable (herramienta no aplicable). El bloqueo de
+      # Gitleaks y Snyk lo da el resultado del reusable, que es failure si
+      # cualquiera de sus jobs falla.
+      - name: Resumen de seguridad
         if: always()
-        shell: bash
-        run: |
-          set -euo pipefail
-          # `output_file_path: console,resultados-checkov` no crea un directorio:
-          # checkov escribe el SARIF en un ARCHIVO llamado `resultados-checkov`.
-          # Se contemplan los dos casos porque el comportamiento cambió entre
-          # versiones. upload-sarif exige extensión .sarif, así que se copia.
-          archivo=""
-          if [[ -d resultados-checkov ]]; then
-            archivo=$(find resultados-checkov -name '*.sarif' -type f | head -1 || true)
-          elif [[ -f resultados-checkov ]]; then
-            cp resultados-checkov checkov.sarif
-            archivo=checkov.sarif
-          fi
-          if [[ -z "$archivo" ]]; then
-            archivo=$(find . -maxdepth 3 -name 'results_sarif.sarif' -type f 2>/dev/null | head -1 || true)
-          fi
-          if [[ -z "$archivo" ]]; then
-            echo "::warning::Checkov no dejó ningún SARIF; no se sube a Code Scanning."
-            # shellcheck disable=SC2012  # listado para una persona, no se procesa
-            ls -la resultados-checkov 2>&1 | sed 's/^/  /' || echo "  (no existe)"
-          else
-            echo "SARIF de Checkov: $archivo ($(wc -c <"$archivo") bytes)"
-          fi
-          echo "archivo=$archivo" >> "$GITHUB_OUTPUT"
-
-      - name: Subir SARIF de Checkov a Code Scanning (Modo A/B)
-        if: inputs.subir_sarif && always() && steps.sarif_checkov.outputs.archivo != ''
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
-        with:
-          sarif_file: ${{ steps.sarif_checkov.outputs.archivo }}
-          category: checkov${{ needs.preparar.outputs.sufijo_sarif }}
-
-      # La ruta del SARIF de Checkov sale de «Localizar SARIF de Checkov»: con la
-      # ruta fija `resultados-checkov/results_sarif.sarif`, checkov 3.3.x deja
-      # `resultados-checkov` como ARCHIVO y upload-artifact fallaba con ENOTDIR,
-      # tumbando el job aunque checkov no tuviera hallazgos (aviso de Gobernanza
-      # Contable, 2026-11-26).
-      - name: Guardar SARIF como artifact (Modo B0)
-        if: inputs.subir_sarif == false && always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: sarif-iac-${{ needs.preparar.outputs.slug }}
-          path: |
-            trivy-config.sarif
-            ${{ steps.sarif_checkov.outputs.archivo }}
-          retention-days: 30
-
-  # ---------------------------------------------------------------------------
-  # workflows: Checkov (github_actions) sobre `.github/workflows`, SIEMPRE.
-  # Hasta la 2.6 los workflows solo los analizaba el job `iac`, que corre únicamente si
-  # `ruta` tiene IaC y solo mira esa `ruta`: en un repositorio sin Terraform ni Dockerfile,
-  # o en un monorepo con componentes en subdirectorios, Checkov nunca los veía.
-  # Checkov descarta en silencio, sin error ni `skipped`, el workflow que no cumple su
-  # esquema (una expresión en `cancel-in-progress`, el permiso `attestations`). Por eso
-  # se usa el CLI con salida JSON y se comprueba que cada workflow produjo resultados:
-  # el que no, se avisa por su nombre en vez de pasar en verde sin haberse mirado.
-  # Versión fijada: la misma que mide la prueba checkov_workflows.py del estándar.
-  # Las excepciones vigentes del manifiesto (CKV_*) se aplican igual que en `iac`.
-  # ---------------------------------------------------------------------------
-  workflows:
-    name: Workflows (Checkov)
-    needs: preparar
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      security-events: write # solo se usa si subir_sarif = true
-      actions: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ env.REF }}
-          persist-credentials: false
-
-      - name: Instalar Checkov
-        if: hashFiles('.github/workflows/*.yml', '.github/workflows/*.yaml') != ''
-        shell: bash
-        run: |
-          set -euo pipefail
-          req="$GITHUB_WORKSPACE/.github/herramientas-python/checkov.txt"
-          if [[ ! -f "$req" ]]; then
-            echo "::error::Falta .github/herramientas-python/checkov.txt (Checkov fijado con hashes), así que no se puede analizar .github/workflows. Ejecute bootstrap-repo.sh para copiarlo desde 02-pipelines/config/herramientas-python/."
-            exit 1
-          fi
-          venv="$RUNNER_TEMP/herramientas/checkov"
-          python3 -m venv "$venv"
-          "$venv/bin/python" -m pip install --quiet --require-hashes --only-binary :all: -r "$req"
-          # Solo el ejecutable al PATH: el python3 de su venv taparía al del sistema,
-          # que es el que usan los pasos siguientes.
-          mkdir -p "$RUNNER_TEMP/herramientas/bin"
-          ln -sf "$venv/bin/checkov" "$RUNNER_TEMP/herramientas/bin/checkov"
-          echo "$RUNNER_TEMP/herramientas/bin" >> "$GITHUB_PATH"
-
-      - name: Checkov sobre .github/workflows
-        id: checkov
         env:
-          SKIP: ${{ needs.preparar.outputs.checkov_skip }}
-        shell: bash
+          R_SEMGREP: ${{ steps.semgrep.outcome }}
+          R_CHECKOV_IAC: ${{ steps.checkov_iac.outcome }}
+          R_TRIVY_CONFIG: ${{ steps.trivy_config.outcome }}
+          R_CHECKOV_WORKFLOWS: ${{ steps.checkov.outcome }}
+          R_TRIVY_FS: ${{ steps.trivy_fs.outcome }}
+          R_NPM_AUDIT: ${{ steps.npm_audit.outcome }}
+          R_PNPM_AUDIT: ${{ steps.pnpm_audit.outcome }}
+          R_PIP_AUDIT: ${{ steps.pip_audit.outcome }}
+          STACK: ${{ needs.preparar.outputs.stack }}
+          BLOQUEAR_EN: ${{ inputs.bloquear_en }}
+          HAY_EXCEPCIONES: ${{ needs.preparar.outputs.hay_excepciones }}
         run: |
-          set -uo pipefail
-          if ! compgen -G '.github/workflows/*.yml' >/dev/null && ! compgen -G '.github/workflows/*.yaml' >/dev/null; then
-            echo "Sin workflows en .github/workflows: nada que analizar."
-            exit 0
-          fi
-          mkdir -p resultados-workflows
-          args=(-d .github/workflows --framework github_actions -o json -o sarif
-                --output-file-path "resultados-workflows/resultados.json,resultados-workflows/resultados.sarif")
-          if [[ -n "${SKIP:-}" ]]; then args+=(--skip-check "$SKIP"); fi
-          rc=0
-          checkov "${args[@]}" >/dev/null 2>resultados-workflows/checkov-stderr.txt || rc=$?
-          # rc 1 = hallazgos; cualquier otro código distinto de 0 = Checkov no pudo correr.
-          if [[ "$rc" -gt 1 ]]; then
-            echo "::error::Checkov terminó con código $rc sin analizar:"
-            sed 's/^/  /' resultados-workflows/checkov-stderr.txt
-            exit "$rc"
-          fi
-          python3 - <<'PY'
-          import glob, json, os, sys
-          try:
-              j = json.load(open("resultados-workflows/resultados.json", encoding="utf-8"))
-          except (OSError, ValueError) as e:
-              print(f"::error::Checkov no dejó un JSON legible ({e}): no se sabe qué workflows se analizaron")
-              sys.exit(3)
-          j = j if isinstance(j, dict) else j[0]
-          res = j.get("results", {})
-          vistos = {os.path.basename(x["file_path"]) for k in ("passed_checks", "failed_checks", "skipped_checks") for x in res.get(k, [])}
-          todos = sorted(os.path.basename(f) for f in glob.glob(".github/workflows/*.y*ml"))
-          omitidos = [f for f in todos if f not in vistos]
-          fallos = res.get("failed_checks", [])
-          resumen = [f"Checkov analizó {len(todos) - len(omitidos)} de {len(todos)} workflows; {len(fallos)} hallazgo(s)."]
-          for x in fallos:
-              print(f"::error file=.github/workflows/{os.path.basename(x['file_path'])}::{x['check_id']} {x.get('check_name', '')} ({x.get('resource', '')})")
-          for f in omitidos:
-              print(f"::warning file=.github/workflows/{f}::Checkov no analizó este workflow: lo descartó sin avisar porque no cumple su esquema (una expresión en concurrency.cancel-in-progress o un permiso que no conoce, como attestations). El job pasa, pero este archivo no se miró.")
-              resumen.append(f"- SIN ANALIZAR: {f}")
-          print("\n".join(resumen))
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
-              out.write("### Checkov sobre .github/workflows\n" + "\n".join(resumen) + "\n")
-          PY
-          guardia=$?
-          # La guardia fallando (JSON ilegible) pesa más que un rc 0 de Checkov: no se sabe qué se miró.
-          if [[ "$guardia" -ne 0 ]]; then exit "$guardia"; fi
-          exit "$rc"
-
-      - name: Subir SARIF de los workflows a Code Scanning (Modo A/B)
-        if: inputs.subir_sarif && always() && hashFiles('resultados-workflows/resultados.sarif') != ''
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
-        with:
-          sarif_file: resultados-workflows/resultados.sarif
-          category: checkov-workflows${{ needs.preparar.outputs.sufijo_sarif }}
-
-      - name: Guardar SARIF como artifact (Modo B0)
-        if: inputs.subir_sarif == false && always() && hashFiles('resultados-workflows/resultados.sarif') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: sarif-workflows-${{ needs.preparar.outputs.slug }}
-          path: resultados-workflows/resultados.sarif
-          retention-days: 30
+          {
+            echo "## Seguridad estática — stack: \`$STACK\` — bloquea en: $BLOQUEAR_EN"
+            echo ""
+            echo "| Control | Herramienta | Resultado |"
+            echo "|---|---|---|"
+            echo "| SAST | Semgrep CE | ${R_SEMGREP:-sin ejecutar} |"
+            echo "| IaC | Checkov | ${R_CHECKOV_IAC:-sin ejecutar} |"
+            echo "| IaC | Trivy config | ${R_TRIVY_CONFIG:-sin ejecutar} |"
+            echo "| Workflows | Checkov (github_actions) | ${R_CHECKOV_WORKFLOWS:-sin ejecutar} |"
+            echo "| SCA | Trivy fs | ${R_TRIVY_FS:-sin ejecutar} |"
+            echo "| SCA | npm audit | ${R_NPM_AUDIT:-sin ejecutar} |"
+            echo "| SCA | pnpm audit | ${R_PNPM_AUDIT:-sin ejecutar} |"
+            echo "| SCA | pip-audit | ${R_PIP_AUDIT:-sin ejecutar} |"
+            echo ""
+            echo "Secretos (Gitleaks) y Snyk corren en sus propios jobs de este run."
+            echo "Excepciones vigentes aplicadas desde .devsecops.yml: $HAY_EXCEPCIONES (ver job 'Detectar stack y excepciones')."
+          } >> "$GITHUB_STEP_SUMMARY"
+          # 'skipped' es aceptable (herramienta no aplicable); 'failure'/'cancelled' bloquea.
+          for r in "$R_SEMGREP" "$R_CHECKOV_IAC" "$R_TRIVY_CONFIG" "$R_CHECKOV_WORKFLOWS" "$R_TRIVY_FS" "$R_NPM_AUDIT" "$R_PNPM_AUDIT" "$R_PIP_AUDIT"; do
+            if [[ "$r" == "failure" || "$r" == "cancelled" ]]; then
+              echo "::error::Al menos un escáner de este job falló. Revise los pasos anteriores."
+              exit 1
+            fi
+          done
 
   # ---------------------------------------------------------------------------
   # snyk (opcional): solo si el caller heredó SNYK_TOKEN. Plan Free: 400 tests
@@ -1128,7 +1154,7 @@ jobs:
   snyk:
     name: Snyk (opcional)
     needs: preparar
-    if: needs.preparar.outputs.snyk_disponible == 'true'
+    if: ${{ needs.preparar.outputs.snyk_disponible == 'true' && !(inputs.solo_docs && github.event_name == 'pull_request') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -1152,49 +1178,3 @@ jobs:
           # --all-projects recorre el repo completo; acote con
           # --exclude=<dir> si el monorepo tiene componentes que no aplican.
           args: --all-projects --severity-threshold=high
-
-  # ---------------------------------------------------------------------------
-  # resumen: consolida el estado de cada escáner en el Step Summary del run.
-  # Falla si cualquiera de los jobs bloqueantes falló (needs + if: always()).
-  # ---------------------------------------------------------------------------
-  resumen:
-    name: Resumen de seguridad
-    needs: [preparar, secretos, sast, sca, iac, workflows, snyk]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Escribir resumen
-        env:
-          R_PREPARAR: ${{ needs.preparar.result }}
-          R_SECRETOS: ${{ needs.secretos.result }}
-          R_SAST: ${{ needs.sast.result }}
-          R_SCA: ${{ needs.sca.result }}
-          R_IAC: ${{ needs.iac.result }}
-          R_WORKFLOWS: ${{ needs.workflows.result }}
-          R_SNYK: ${{ needs.snyk.result }}
-          STACK: ${{ needs.preparar.outputs.stack }}
-          BLOQUEAR_EN: ${{ inputs.bloquear_en }}
-          HAY_EXCEPCIONES: ${{ needs.preparar.outputs.hay_excepciones }}
-        run: |
-          {
-            echo "## Seguridad estática — stack: \`$STACK\` — bloquea en: $BLOQUEAR_EN"
-            echo ""
-            echo "| Control | Herramienta | Resultado |"
-            echo "|---|---|---|"
-            echo "| Secretos | Gitleaks | $R_SECRETOS |"
-            echo "| SAST | Semgrep CE | $R_SAST |"
-            echo "| SCA | Trivy fs + npm audit / pnpm audit / pip-audit | $R_SCA |"
-            echo "| IaC | Checkov + Trivy config | $R_IAC |"
-            echo "| Workflows | Checkov (github_actions) | $R_WORKFLOWS |"
-            echo "| SCA (opcional) | Snyk | $R_SNYK |"
-            echo ""
-            echo "Excepciones vigentes aplicadas desde .devsecops.yml: $HAY_EXCEPCIONES (ver job 'Detectar stack y excepciones')."
-          } >> "$GITHUB_STEP_SUMMARY"
-          # 'skipped' es aceptable (job no aplicable); 'failure'/'cancelled' bloquea.
-          for r in "$R_PREPARAR" "$R_SECRETOS" "$R_SAST" "$R_SCA" "$R_IAC" "$R_WORKFLOWS" "$R_SNYK"; do
-            if [[ "$r" == "failure" || "$r" == "cancelled" ]]; then
-              echo "::error::Al menos un control de seguridad falló. Revise los jobs anteriores."
-              exit 1
-            fi
-          done
