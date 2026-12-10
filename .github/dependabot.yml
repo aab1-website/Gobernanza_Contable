@@ -5,7 +5,12 @@
 # Dependabot es gratuito en todos los planes y visibilidades. Aquí se configura:
 #   - Un ecosistema por stack (elimine los que no apliquen al proyecto).
 #   - Frecuencia semanal (lunes temprano, zona horaria de La Paz/CDMX).
+#     Local (2026-12-10, ahorro de minutos de Actions): mensual, el primer día del mes a las 06:00
+#     de La Paz; las alertas y los PR de seguridad no esperan al calendario.
 #   - Agrupación de minor+patch en un solo PR para reducir ruido.
+#     Local (2026-12-10): un solo grupo por ecosistema (`patterns: ["*"]`, minor y patch), así
+#     sale como mucho un PR al mes por ecosistema. Las mayores siguen fuera del grupo, como fija
+#     la política (01-seguridad/04 §7.2).
 #   - Versiones mayores: en npm y pip quedan EXCLUIDAS (`ignore`) y se revisan
 #     una vez al mes, a mano, con notas de cambio, como fija la política
 #     (01-seguridad/04 §7.2). En github-actions, docker y terraform siguen
@@ -50,6 +55,7 @@ updates:
       prefix: "chore(ci)"
     groups:
       actions-minor-patch:
+        patterns: ["*"]
         update-types: [minor, patch]
 
   # ---- Terraform (providers y módulos) -----------------------------------------
@@ -77,6 +83,7 @@ updates:
       prefix: "chore(infra)"
     groups:
       terraform-minor-patch:
+        patterns: ["*"]
         update-types: [minor, patch]
 
   # ---- Docker (imagen base del Dockerfile; bloque 5) ----------------------------
@@ -94,6 +101,10 @@ updates:
     labels: [dependencias, docker, seguridad]
     commit-message:
       prefix: "chore(docker)"
+    groups:
+      docker-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
 
   # npm (pnpm): agregado al crear el monorepositorio (fase 1, bloque 1), copiado de
   # SeguridadGeneral/02-pipelines/config/dependabot.yml.
@@ -114,12 +125,10 @@ updates:
       prefix: "chore(deps)"
       prefix-development: "chore(deps-dev)"
     versioning-strategy: increase
+    # Un solo grupo (2026-12-10): antes eran dos, producción y desarrollo, y salían dos PR al mes.
     groups:
-      npm-produccion-minor-patch:
-        dependency-type: production
-        update-types: [minor, patch]
-      npm-desarrollo:
-        dependency-type: development
+      npm-minor-patch:
+        patterns: ["*"]
         update-types: [minor, patch]
     # TypeScript queda en 5.x mientras typescript-eslint y openapi-typescript no admitan
     # la 6 o la 7 (CLAUDE.md); @types/node sigue la versión de Node del runtime (24).
