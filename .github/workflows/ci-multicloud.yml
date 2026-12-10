@@ -254,7 +254,7 @@ jobs:
         run: corepack enable
       - name: Node.js
         if: matrix.componente.stack == 'node'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # DESVÍO LOCAL: Node 24 por defecto (engines >=24.15.0).
           node-version: ${{ vars.NODE_VERSION || '24' }}
@@ -441,7 +441,7 @@ jobs:
         run: corepack enable
       - name: Node.js
         if: matrix.componente.proveedor == 'firebase'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ vars.NODE_VERSION || '22' }}
           cache: ${{ steps.pm.outputs.pm }}
@@ -543,7 +543,7 @@ jobs:
       # ---- ecs: imagen → ECR --------------------------------------------------
       - name: Credenciales AWS (OIDC)
         if: matrix.componente.proveedor == 'ecs' && env.PUBLICAR == 'true'
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN_STAGING }}
           aws-region: ${{ vars.AWS_REGION }}
@@ -554,7 +554,7 @@ jobs:
 
       - name: cosign (firma keyless)
         if: steps.nombre.outputs.imagen != '' && env.PUBLICAR == 'true'
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Publicar, firmar y registrar referencia por digest
         if: steps.nombre.outputs.imagen != '' && env.PUBLICAR == 'true'
         env:
@@ -674,7 +674,7 @@ jobs:
         run: echo "ref=$(cat salida/imagen.txt)" >> "$GITHUB_OUTPUT"
       - name: Instalar cosign
         if: matrix.componente.proveedor == 'cloudrun' || matrix.componente.proveedor == 'ecs'
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       # Identidad exacta: la firma (`construir`) y la verificación ocurren en la misma
       # ejecución y en el workflow raíz (no en uno reutilizable), por lo que el SAN del
       # certificado de Fulcio es `<servidor>/<workflow_ref>`. Con `--certificate-github-workflow-sha`
@@ -787,7 +787,7 @@ jobs:
       # ---- AWS (ecs) -----------------------------------------------------------
       - name: Credenciales AWS (OIDC)
         if: matrix.componente.proveedor == 'ecs'
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN_STAGING }}
           aws-region: ${{ matrix.componente.staging.region || vars.AWS_REGION }}
@@ -1190,7 +1190,7 @@ jobs:
       # la API sin privilegios, con RLS. Va después de las pruebas anteriores, que dejan el servidor
       # sin los roles «app» y «api_prueba» que esta crea y borra.
       - name: Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ vars.NODE_VERSION || '24' }}
 
