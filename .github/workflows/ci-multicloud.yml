@@ -1,6 +1,8 @@
 # =============================================================================
 # ci-multicloud.yml — Pipeline dirigido por el manifiesto .devsecops.yml
 # Versión: 2.20 | Fecha: 2026-12-01 (copia podada de Gobernanza Contable)
+# Más B2 de la plantilla 2.22 (2026-12-10): PR solo de documentación (`solo_docs` en preparar; exige
+# _reusable-security.yml >= 2.19). El resto de la 2.21 y la 2.22 no se trajo.
 #
 # DESVÍOS LOCALES DEL ESTÁNDAR (aprobados por Andres; cada uno marcado «DESVÍO LOCAL» en su sitio).
 #   1. Poda sin producción (`produccion: false`, receta de Prompts/actualizar-repo-al-estandar.md):
@@ -14,8 +16,14 @@
 #   5. persist-credentials: false en todos los checkouts (también en _reusable-dast.yml).
 #   6. Pasos propios de guiones, workflows y Terraform dentro de `calidad`, y el job propio
 #      prueba-rls, exigidos por compuerta-pr junto con construir; prueba-identidad solo en push a
-#      main. Ahorro de minutos (2026-12-10): prueba-rls, esos pasos y compuerta-pr corren solo en
-#      PR, porque el ruleset exige la rama al día y main recibe el árbol ya validado.
+#      main. Ahorro de minutos (2026-12-10): en el push a main, prueba-rls, esos pasos y
+#      compuerta-pr se saltan SOLO si preparar verifica por la API (main_ya_validado) que el commit
+#      es la fusión de un PR cuyo árbol es idéntico al de la cabeza del PR y que esa cabeza terminó
+#      con compuerta-pr en success; si algo no se verifica, corren. No se confía solo en
+#      `strict: true` del ruleset (condición (a) del visto bueno de SeguridadGeneral). En tag v* y
+#      workflow_dispatch nunca se salta nada. Registrado en .devsecops.yml; se retira cuando el
+#      estándar resuelva B3. En un PR solo de documentación (B2), prueba-rls se salta como calidad y
+#      compuerta-pr lo acepta por la misma causa.
 # Absorbidos por la plantilla y que ya no son desvío: escanear antes de publicar, etiqueta
 # SHA-RUN_ID-INTENTO, cosign con identidad exacta, CR-03 (--no-allow-unauthenticated y verificación
 # de que el servicio no es público), CR-10, Gitleaks como binario y salud_obligatoria (2.18).
@@ -99,7 +107,16 @@ jobs:
     name: preparar (leer .devsecops.yml)
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # DESVÍO LOCAL: solo lectura, y solo para el paso «Verificar que main recibe un árbol ya
+    # validado» (commits/{sha}/pulls, git/commits y check-runs). Ningún permiso de escritura.
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
     outputs:
+      solo_docs: ${{ steps.alcance.outputs.solo_docs }}
+      # DESVÍO LOCAL: 'true' solo en un push a refs/heads/main verificado por la API; si no, 'false'.
+      main_ya_validado: ${{ steps.validado.outputs.main_ya_validado }}
       componentes: ${{ steps.m.outputs.componentes }}     # todos
       desplegables: ${{ steps.m.outputs.desplegables }}   # proveedor != ninguno
       hay_desplegables: ${{ steps.m.outputs.hay_desplegables }}
@@ -116,6 +133,132 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+
+      # B2 (veredicto 2026-12-10): un PR que solo cambia documentación no corre calidad,
+      # construir ni los escáneres de código; Gitleaks y compuerta-pr corren siempre. Solo en
+      # pull_request (en push, tag y workflow_dispatch nunca se salta nada). Compara el commit de
+      # fusión del PR con su primer padre (fetch-depth: 2). .github/** siempre es código; ante
+      # cualquier duda se analiza todo. Pruebas: 02-pipelines/pruebas-workflows/solo_docs.py
+      - name: Detectar si el PR solo cambia documentación
+        id: alcance
+        env:
+          EVENTO: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          solo_docs=false
+          if [[ "$EVENTO" != "pull_request" ]]; then
+            echo "Evento $EVENTO: no se salta nada."
+          else
+            padres="$(git rev-list --parents -n 1 HEAD)"
+            read -r -a commits <<< "$padres"
+            if [[ ${#commits[@]} -ne 3 ]]; then
+              echo "::warning::HEAD no es el commit de fusión del PR: se analiza todo."
+            else
+              lista="${RUNNER_TEMP:-/tmp}/cambios-del-pr"
+              git diff --name-only --no-renames -z HEAD^1 HEAD > "$lista"
+              mapfile -d '' -t archivos < "$lista"
+              if [[ ${#archivos[@]} -eq 0 ]]; then
+                echo "El PR no cambia archivos: se analiza todo."
+              else
+                solo_docs=true
+                # Un enlace simbólico (120000) o un submódulo (160000) nunca es documentación,
+                # aunque su ruta sea *.md o docs/*: el modo manda. Se captura la salida antes
+                # de grep para que `pipefail` no falle por SIGPIPE ni por falta de coincidencias.
+                crudo="$(git diff --raw --no-renames HEAD^1 HEAD)"
+                if grep -Eq '^:(120000|160000) |^:[0-7]{6} (120000|160000) ' <<< "$crudo"; then
+                  solo_docs=false
+                  echo "Cuenta como código: el PR toca un enlace simbólico o un submódulo."
+                fi
+                for f in "${archivos[@]}"; do
+                  [[ "$solo_docs" == "true" ]] || break
+                  case "$f" in
+                    .github/*) solo_docs=false ;;
+                    docs/*|*.md) continue ;;
+                    *) solo_docs=false ;;
+                  esac
+                  echo "Cuenta como código: ${f//[$'\n\r']/ }"
+                  break
+                done
+                echo "Archivos cambiados: ${#archivos[@]}; solo documentación: $solo_docs"
+              fi
+            fi
+          fi
+          echo "solo_docs=$solo_docs" >> "$GITHUB_OUTPUT"
+
+      # DESVÍO LOCAL (ahorro de minutos del 2026-12-10, condición (a) del visto bueno de
+      # SeguridadGeneral; se retira cuando el estándar resuelva B3). En el push a main, los pasos de
+      # guiones, actionlint y Terraform de `calidad`, `prueba-rls` y `compuerta-pr` se saltan solo si
+      # este paso demuestra, sin confiar en `strict: true` del ruleset, que:
+      #   1. el evento es un push a refs/heads/main (en tag v*, workflow_dispatch o PR nunca es true);
+      #   2. el commit es la fusión de exactamente un PR fusionado en main (merge_commit_sha);
+      #   3. su árbol (HEAD^{tree}) es idéntico al de la cabeza de ese PR (head.sha);
+      #   4. en esa cabeza, el último check-run `compuerta-pr` de GitHub Actions terminó en success.
+      # Cualquier llamada que falle, respuesta inesperada o push directo deja 'false' y corre todo.
+      # Riesgo residual: GitHub no distingue qué workflow creó un check-run llamado compuerta-pr;
+      # lo acota que solo se aceptan los de la app github-actions.
+      - name: Verificar que main recibe un árbol ya validado en su PR
+        id: validado
+        env:
+          EVENTO: ${{ github.event_name }}
+          REF_EVENTO: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Dentro de `if verificar` errexit no rige: cada fallo se maneja con `|| return 1`.
+          verificar() {
+            local local_sha arbol prs n pr cabeza arbol_cabeza conclusiones
+            if [[ "$EVENTO" != "push" || "$REF_EVENTO" != "refs/heads/main" ]]; then
+              echo "Evento $EVENTO en $REF_EVENTO: solo un push a refs/heads/main puede saltar algo."
+              return 1
+            fi
+            local_sha="$(git rev-parse HEAD)" || return 1
+            if [[ "$local_sha" != "$SHA" ]]; then
+              echo "HEAD ($local_sha) no es el commit del evento ($SHA)."
+              return 1
+            fi
+            arbol="$(git rev-parse 'HEAD^{tree}')" || return 1
+            prs="$(gh api "repos/$REPO/commits/$SHA/pulls")" || { echo "No se pudo consultar el PR del commit."; return 1; }
+            prs="$(jq -c --arg sha "$SHA" '[.[] | select(.merged_at != null and .base.ref == "main" and .merge_commit_sha == $sha)]' <<< "$prs")" || return 1
+            n="$(jq 'length' <<< "$prs")" || return 1
+            if [[ "$n" != "1" ]]; then
+              echo "El commit no es la fusión de exactamente un PR en main (encontrados: $n): push directo o no verificable."
+              return 1
+            fi
+            pr="$(jq -r '.[0].number' <<< "$prs")" || return 1
+            cabeza="$(jq -r '.[0].head.sha' <<< "$prs")" || return 1
+            if [[ ! "$pr" =~ ^[0-9]+$ || ! "$cabeza" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "Respuesta inesperada de la API al leer el PR."
+              return 1
+            fi
+            arbol_cabeza="$(gh api "repos/$REPO/git/commits/$cabeza" --jq '.tree.sha')" || { echo "No se pudo leer el commit $cabeza."; return 1; }
+            if [[ ! "$arbol_cabeza" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "Respuesta inesperada de la API al leer el árbol de $cabeza."
+              return 1
+            fi
+            if [[ "$arbol" != "$arbol_cabeza" ]]; then
+              echo "El árbol de main ($arbol) difiere del de la cabeza del PR #$pr ($arbol_cabeza): la rama no estaba al día."
+              return 1
+            fi
+            conclusiones="$(gh api --paginate "repos/$REPO/commits/$cabeza/check-runs?check_name=compuerta-pr&filter=latest&per_page=100" \
+              --jq '.check_runs[] | select(.app.slug == "github-actions") | (.conclusion // "sin-conclusion")')" \
+              || { echo "No se pudieron leer los check-runs de $cabeza."; return 1; }
+            if [[ -z "$conclusiones" ]]; then
+              echo "La cabeza del PR #$pr no tiene check-run compuerta-pr de GitHub Actions."
+              return 1
+            fi
+            if grep -qvx 'success' <<< "$conclusiones"; then
+              echo "compuerta-pr de la cabeza del PR #$pr no terminó en success: $(tr '\n' ' ' <<< "$conclusiones")"
+              return 1
+            fi
+            echo "Verificado: fusión del PR #$pr, árbol $arbol idéntico al de su cabeza $cabeza, compuerta-pr en success."
+            return 0
+          }
+          if verificar; then valor=true; else valor=false; fi
+          echo "main_ya_validado=$valor" >> "$GITHUB_OUTPUT"
+          echo "main_ya_validado=$valor (false: corren los pasos de guiones, actionlint y Terraform, prueba-rls y compuerta-pr)"
 
       - name: Generar y validar matrices desde el manifiesto
         id: m
@@ -211,6 +354,7 @@ jobs:
   calidad:
     name: calidad (${{ matrix.componente.nombre }})
     needs: preparar
+    if: needs.preparar.outputs.solo_docs != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -363,10 +507,11 @@ jobs:
       # bloque 3), aprobados por Andres el 2026-11-20 y el 2026-11-23. Se unieron aquí el
       # 2026-12-10 (ahorro de minutos de Actions, botón de Andres): cada job se cobra como minuto
       # entero y estos duraban segundos. Corren una sola vez (primer componente de la matriz) y
-      # solo en PR: el ruleset exige la rama al día (strict), así que el push a main fusiona
-      # exactamente el árbol ya validado. Al actualizar el estándar, conservar estos pasos.
+      # siempre en PR; en el push a main se saltan solo si preparar verificó por la API que main
+      # recibe el árbol ya validado en su PR (main_ya_validado; ver ese paso). Al actualizar el
+      # estándar, conservar estos pasos.
       - name: ShellCheck (repositorio)
-        if: strategy.job-index == 0 && github.event_name == 'pull_request'
+        if: strategy.job-index == 0 && (github.event_name == 'pull_request' || needs.preparar.outputs.main_ya_validado != 'true')
         working-directory: ${{ github.workspace }}
         # shellcheck ya viene en el runner. Severidad warning: lo que rompe o puede romper, no el
         # estilo. La salida de git se captura primero para que un fallo de git no pase en verde.
@@ -378,7 +523,7 @@ jobs:
 
       # El repositorio se monta de solo lectura en una imagen de terceros, fijada por digest.
       - name: actionlint (repositorio)
-        if: strategy.job-index == 0 && github.event_name == 'pull_request'
+        if: strategy.job-index == 0 && (github.event_name == 'pull_request' || needs.preparar.outputs.main_ya_validado != 'true')
         working-directory: ${{ github.workspace }}
         run: |
           set -euo pipefail
@@ -388,13 +533,13 @@ jobs:
       # -backend=false descarga el proveedor y comprueba las huellas del lockfile). El plan y el
       # apply no corren en CI: los aplica Claude con el botón de Andres.
       - name: Terraform (repositorio)
-        if: strategy.job-index == 0 && github.event_name == 'pull_request'
+        if: strategy.job-index == 0 && (github.event_name == 'pull_request' || needs.preparar.outputs.main_ya_validado != 'true')
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
         with:
           terraform_version: 1.17.2
           terraform_wrapper: false
       - name: Formato, inicialización sin backend y validación (repositorio)
-        if: strategy.job-index == 0 && github.event_name == 'pull_request'
+        if: strategy.job-index == 0 && (github.event_name == 'pull_request' || needs.preparar.outputs.main_ya_validado != 'true')
         working-directory: ${{ github.workspace }}
         run: |
           set -euo pipefail
@@ -426,6 +571,8 @@ jobs:
       stack: ${{ matrix.componente.stack }}
       bloquear_en: ${{ needs.preparar.outputs.bloquear_en }}
       subir_sarif: ${{ github.event.repository.visibility == 'public' || vars.GHAS_ENABLED == 'true' }}
+      # B2: requiere _reusable-security.yml >= 2.19
+      solo_docs: ${{ needs.preparar.outputs.solo_docs == 'true' }}
     # Mínimo privilegio: solo el secreto que el reusable usa y declara en
     # `on.workflow_call.secrets` (opcional). `secrets: inherit`
     # pasaba también los de despliegue, que ningún escáner necesita.
@@ -440,7 +587,7 @@ jobs:
   construir:
     name: construir (${{ matrix.componente.nombre }})
     needs: [preparar, calidad, seguridad-estatica]
-    if: needs.preparar.outputs.hay_desplegables == 'true' && github.event.pull_request.head.repo.fork != true
+    if: needs.preparar.outputs.hay_desplegables == 'true' && github.event.pull_request.head.repo.fork != true && needs.preparar.outputs.solo_docs != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -1122,9 +1269,12 @@ jobs:
   # ---------------------------------------------------------------------------
   prueba-rls:
     name: prueba-rls
-    # Solo en PR (DESVÍO LOCAL, ahorro de minutos del 2026-12-10): con la rama al día exigida por
-    # el ruleset, el push a main fusiona el árbol que esta prueba ya validó. No sube SARIF.
-    if: github.event_name == 'pull_request'
+    needs: preparar
+    # DESVÍO LOCAL (ahorro de minutos del 2026-12-10): corre en todo PR de código y en el push a main
+    # salvo que preparar haya verificado por la API que main recibe el árbol ya validado en su PR
+    # (main_ya_validado). En un PR solo de documentación (B2) se salta como calidad; solo_docs
+    # nunca es 'true' fuera de pull_request. No sube SARIF.
+    if: needs.preparar.outputs.solo_docs != 'true' && (github.event_name == 'pull_request' || needs.preparar.outputs.main_ya_validado != 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -1201,14 +1351,16 @@ jobs:
   # los agrega en un solo contexto estable.
   # DESVÍO LOCAL: además de calidad y seguridad-estatica, exige `construir` (en un PR compila la
   # imagen y la escanea con Trivy, sin autenticarse ni publicar) y los jobs propios.
+  # B2: seguridad-estatica (Gitleaks) tiene que terminar en success siempre; calidad, construir y
+  # prueba-rls solo se aceptan en skipped por la causa solo-docs y solo en pull_request.
   # ---------------------------------------------------------------------------
   compuerta-pr:
     name: compuerta-pr
-    needs: [calidad, seguridad-estatica, construir, prueba-rls]
-    # Solo en PR (DESVÍO LOCAL, ahorro de minutos del 2026-12-10): es el control que exige el
-    # ruleset para fusionar; en el push a main no protege nada que no protejan ya los needs de
-    # construir y desplegar-staging.
-    if: always() && github.event_name == 'pull_request'
+    needs: [preparar, calidad, seguridad-estatica, construir, prueba-rls]
+    # DESVÍO LOCAL (ahorro de minutos del 2026-12-10): siempre en PR; en el push a main se salta
+    # solo si preparar verificó por la API que main recibe el árbol que esta compuerta ya aprobó en
+    # la cabeza del PR (main_ya_validado). Si preparar falla, la salida queda vacía y corre.
+    if: always() && (github.event_name == 'pull_request' || needs.preparar.outputs.main_ya_validado != 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -1218,13 +1370,31 @@ jobs:
           R_SEGURIDAD: ${{ needs.seguridad-estatica.result }}
           R_CONSTRUIR: ${{ needs.construir.result }}
           R_RLS: ${{ needs.prueba-rls.result }}
+          SOLO_DOCS: ${{ needs.preparar.outputs.solo_docs }}
+          EVENTO: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          echo "calidad=$R_CALIDAD (incluye guiones, workflows y Terraform) | seguridad-estatica=$R_SEGURIDAD | construir=$R_CONSTRUIR | prueba-rls=$R_RLS"
-          for r in "$R_CALIDAD" "$R_SEGURIDAD" "$R_CONSTRUIR" "$R_RLS"; do
-            if [[ "$r" != "success" ]]; then
-              echo "::error::compuerta-pr bloqueada: algún job requerido no terminó en success"
-              exit 1
+          echo "calidad=$R_CALIDAD (incluye guiones, workflows y Terraform) | seguridad-estatica=$R_SEGURIDAD | construir=$R_CONSTRUIR | prueba-rls=$R_RLS | solo_docs=${SOLO_DOCS:-} | evento=${EVENTO:-}"
+          # seguridad-estatica tiene que terminar en success siempre: Gitleaks corre también en un PR solo de documentación.
+          if [[ "$R_SEGURIDAD" != "success" ]]; then
+            echo "::error::compuerta-pr bloqueada: seguridad-estatica terminó en $R_SEGURIDAD"
+            exit 1
+          fi
+          # «skipped» se acepta solo por la causa solo-docs y solo en pull_request; cualquier otro salto bloquea.
+          por_docs=false
+          if [[ "${SOLO_DOCS:-}" == "true" && "${EVENTO:-}" == "pull_request" ]]; then por_docs=true; fi
+          for par in "calidad=$R_CALIDAD" "construir=$R_CONSTRUIR" "prueba-rls=$R_RLS"; do
+            job="${par%%=*}"; r="${par#*=}"
+            if [[ "$r" == "success" ]]; then continue; fi
+            if [[ "$r" == "skipped" && "$por_docs" == "true" ]]; then
+              echo "::notice::$job se saltó porque el PR solo cambia documentación (*.md, docs/**); Gitleaks sí corrió."
+              continue
             fi
+            echo "::error::compuerta-pr bloqueada: $job terminó en $r"
+            exit 1
           done
-          echo "compuerta-pr: aprobada"
+          if [[ "$por_docs" == "true" && "$R_CALIDAD" == "skipped" ]]; then
+            echo "compuerta-pr: aprobada (solo documentación)"
+          else
+            echo "compuerta-pr: aprobada"
+          fi

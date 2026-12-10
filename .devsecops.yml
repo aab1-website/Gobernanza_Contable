@@ -33,6 +33,17 @@ componentes:
         red: gc-red
         subred: gc-us-east1-run
         salida_vpc: private-ranges-only
+# DESVÍO DOCUMENTADO DEL ESTÁNDAR (ahorro de minutos de Actions, aprobado por Andres el 2026-12-10;
+# visto bueno con condiciones de SeguridadGeneral el mismo día). En el push a main de
+# ci-multicloud.yml, los pasos de guiones, actionlint y Terraform de `calidad`, el job `prueba-rls` y
+# `compuerta-pr` se saltan solo si el job `preparar` verifica por la API de GitHub (solo lectura) que
+# el commit es la fusión de un PR, que su árbol es idéntico al de la cabeza de ese PR y que esa cabeza
+# terminó con `compuerta-pr` en success (salida main_ya_validado). No se confía solo en `strict: true`
+# del ruleset; ante cualquier duda, push directo o fallo de la API, corre todo. En tag v* y
+# workflow_dispatch nunca se salta nada. Motivo: esos controles ya validaron exactamente ese árbol en
+# el PR; repetirlos en main costaba minutos sin proteger nada nuevo. No cambia bloquear_en ni quita
+# escáneres: los de seguridad-estatica, construir (Trivy, SBOM, firma) y DAST siguen corriendo en main.
+# Se retira cuando el estándar resuelva B3.
 seguridad:
   dast: true                      # humo y ZAP autenticados contra el servicio privado de staging
   bloquear_en: [CRITICAL, HIGH]   # se puede endurecer (añadir MEDIUM), nunca relajar
