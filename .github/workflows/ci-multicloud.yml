@@ -24,9 +24,9 @@
 # proveedor de identidad (infra/terraform/base/identidad.tf).
 #
 # Variables de GitHub: GCP_REGION, ARTIFACT_REGISTRY_REPO, CLOUD_RUN_SA_STAGING, CLOUD_RUN_SECRETS,
-#   CLOUD_RUN_MAX_INSTANCES, PGHOST_STAGING, HEALTH_PATH, NODE_VERSION, IDP_API_KEY y
-#   PRUEBA_IDENTIDAD_CORREO. Secretos: GCP_WIF_PROVIDER, GCP_SA_DEPLOY_STAGING, GCP_SA_DAST_STAGING y
-#   PRUEBA_IDENTIDAD_CLAVE_STAGING. Lista exacta: docs/05-gcp-nivel-gratuito.md.
+#   CLOUD_RUN_MAX_INSTANCES, PGHOST_STAGING, HEALTH_PATH, NODE_VERSION y PRUEBA_IDENTIDAD_CORREO.
+#   Secretos: GCP_WIF_PROVIDER, GCP_SA_DEPLOY_STAGING, GCP_SA_DAST_STAGING,
+#   PRUEBA_IDENTIDAD_CLAVE_STAGING e IDP_API_KEY. Lista exacta: docs/05-gcp-nivel-gratuito.md.
 # -----------------------------------------------------------------------------
 # Para monorepos o proyectos con varios componentes en distintas nubes
 # (p. ej. web en Firebase + api en Cloud Run + infra en OCI). Lee el manifiesto
@@ -902,7 +902,7 @@ jobs:
   # el emisor y la audiencia correctos. Solo corre en push a main (no lo exige compuerta-pr).
   # Ningún token pasa por argv ni por el registro: van en archivos 600 que lee curl (--config), y
   # el cuerpo del inicio de sesión por la entrada estándar.
-  # Variables y secretos: IDP_API_KEY, PRUEBA_IDENTIDAD_CORREO y PRUEBA_IDENTIDAD_CLAVE_STAGING
+  # Variable PRUEBA_IDENTIDAD_CORREO y secretos IDP_API_KEY y PRUEBA_IDENTIDAD_CLAVE_STAGING
   # (infra/gcp/crear-usuario-prueba.sh). Al actualizar el estándar, conservar este job.
   # ---------------------------------------------------------------------------
   prueba-identidad:
@@ -937,7 +937,9 @@ jobs:
         env:
           URL: ${{ fromJson(needs.preparar.outputs.urls_staging)[0].url }}
           IDP_PROYECTO: ${{ fromJson(needs.preparar.outputs.desplegables)[0].staging.proyecto }}
-          IDP_API_KEY: ${{ vars.IDP_API_KEY }}
+          # Secreto y no variable (2026-12-10): GitHub imprime los valores de `vars` en la cabecera
+          # del paso antes del ::add-mask:: y la clave quedaba visible en los registros.
+          IDP_API_KEY: ${{ secrets.IDP_API_KEY }}
           CORREO: ${{ vars.PRUEBA_IDENTIDAD_CORREO }}
           CLAVE: ${{ secrets.PRUEBA_IDENTIDAD_CLAVE_STAGING }}
           TOKEN_GOOGLE: ${{ steps.gcp.outputs.id_token }}
@@ -948,7 +950,7 @@ jobs:
           trap 'rm -rf "$TMP"' EXIT
           for v in IDP_API_KEY CORREO CLAVE TOKEN_GOOGLE; do
             if [[ -z "${!v}" ]]; then
-              echo "::error::Falta $v. Lo fija infra/gcp/crear-usuario-prueba.sh (IDP_API_KEY y PRUEBA_IDENTIDAD_CORREO son variables; PRUEBA_IDENTIDAD_CLAVE_STAGING, secreto)."
+              echo "::error::Falta $v. Lo fija infra/gcp/crear-usuario-prueba.sh (PRUEBA_IDENTIDAD_CORREO es variable; IDP_API_KEY y PRUEBA_IDENTIDAD_CLAVE_STAGING, secretos)."
               exit 1
             fi
           done
