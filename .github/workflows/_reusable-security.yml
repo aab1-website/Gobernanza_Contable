@@ -619,7 +619,7 @@ jobs:
       - name: Checkov
         id: checkov_iac
         if: ${{ !cancelled() && needs.preparar.outputs.hay_iac == 'true' }}
-        uses: bridgecrewio/checkov-action@b782b35c8411ff565b881fba67ceebdb426d7dc4 # master @ 2026-11-25 (tag v12.3147.0, checkov 3.4.11)
+        uses: bridgecrewio/checkov-action@fbad74212186c2f7e34d7c9ca11520926da12d14 # master @ 2026-11-25 (tag v12.3147.0, checkov 3.4.11)
         with:
           directory: ${{ inputs.ruta }}
           # github_actions NO va aquí: lo analiza el paso «Checkov sobre .github/workflows» de este job, que corre siempre y sobre
@@ -845,7 +845,7 @@ jobs:
 
       - name: Node.js
         if: ${{ !cancelled() && needs.preparar.outputs.hay_node == 'true' }}
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ vars.NODE_VERSION || '22' }}
 
