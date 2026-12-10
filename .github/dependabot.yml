@@ -29,8 +29,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: "06:00"
       timezone: America/La_Paz
     # Cooldown: no adoptar una versión el día que sale. Una release
@@ -57,8 +56,7 @@ updates:
   - package-ecosystem: terraform
     directory: /infra/terraform/base
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: "06:00"
       timezone: America/La_Paz
     # Cooldown: no adoptar una versión el día que sale. Una release
@@ -87,8 +85,7 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: "06:00"
       timezone: America/La_Paz
     cooldown:
@@ -103,8 +100,7 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: "06:00"
       timezone: America/La_Paz
     cooldown:

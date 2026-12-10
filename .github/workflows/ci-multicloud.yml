@@ -12,8 +12,10 @@
 #   4. desplegar-staging: secreto PGPASSWORD, variables de PostgreSQL, IDP_PROYECTO y COMMIT_SHA,
 #      tope de instancias e --ingress=all.
 #   5. persist-credentials: false en todos los checkouts (también en _reusable-dast.yml).
-#   6. Jobs propios calidad-guiones, calidad-terraform y prueba-rls, exigidos por compuerta-pr junto
-#      con construir; prueba-identidad solo en push a main.
+#   6. Pasos propios de guiones, workflows y Terraform dentro de `calidad`, y el job propio
+#      prueba-rls, exigidos por compuerta-pr junto con construir; prueba-identidad solo en push a
+#      main. Ahorro de minutos (2026-12-10): prueba-rls, esos pasos y compuerta-pr corren solo en
+#      PR, porque el ruleset exige la rama al día y main recibe el árbol ya validado.
 # Absorbidos por la plantilla y que ya no son desvío: escanear antes de publicar, etiqueta
 # SHA-RUN_ID-INTENTO, cosign con identidad exacta, CR-03 (--no-allow-unauthenticated y verificación
 # de que el servicio no es público), CR-10, Gitleaks como binario y salud_obligatoria (2.18).
@@ -355,6 +357,50 @@ jobs:
       - name: Hadolint (docker)
         if: matrix.componente.stack == 'docker'
         run: docker run --rm -i hadolint/hadolint:v2.14.0 hadolint --failure-threshold warning - < Dockerfile
+
+      # ---- DESVÍO LOCAL: guiones, workflows y Terraform del repositorio ---------------
+      # Antes eran los jobs propios calidad-guiones (fase 1 bloque 1) y calidad-terraform (fase 1
+      # bloque 3), aprobados por Andres el 2026-11-20 y el 2026-11-23. Se unieron aquí el
+      # 2026-12-10 (ahorro de minutos de Actions, botón de Andres): cada job se cobra como minuto
+      # entero y estos duraban segundos. Corren una sola vez (primer componente de la matriz) y
+      # solo en PR: el ruleset exige la rama al día (strict), así que el push a main fusiona
+      # exactamente el árbol ya validado. Al actualizar el estándar, conservar estos pasos.
+      - name: ShellCheck (repositorio)
+        if: strategy.job-index == 0 && github.event_name == 'pull_request'
+        working-directory: ${{ github.workspace }}
+        # shellcheck ya viene en el runner. Severidad warning: lo que rompe o puede romper, no el
+        # estilo. La salida de git se captura primero para que un fallo de git no pase en verde.
+        run: |
+          set -euo pipefail
+          guiones="$(git ls-files -z -- '*.sh' | tr '\0' '\n')"
+          if [[ -z "$guiones" ]]; then echo "Sin guiones de shell."; exit 0; fi
+          git ls-files -z -- '*.sh' | xargs -0 shellcheck --severity=warning
+
+      # El repositorio se monta de solo lectura en una imagen de terceros, fijada por digest.
+      - name: actionlint (repositorio)
+        if: strategy.job-index == 0 && github.event_name == 'pull_request'
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9
+
+      # Formato y validación de infra/terraform/base sin credenciales ni backend (init
+      # -backend=false descarga el proveedor y comprueba las huellas del lockfile). El plan y el
+      # apply no corren en CI: los aplica Claude con el botón de Andres.
+      - name: Terraform (repositorio)
+        if: strategy.job-index == 0 && github.event_name == 'pull_request'
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+      - name: Formato, inicialización sin backend y validación (repositorio)
+        if: strategy.job-index == 0 && github.event_name == 'pull_request'
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          terraform fmt -check -recursive -diff infra/terraform
+          terraform -chdir=infra/terraform/base init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=infra/terraform/base validate
 
   # ---------------------------------------------------------------------------
   # Fase 2 — seguridad-estatica por componente (reusable con matriz).
@@ -1067,69 +1113,6 @@ jobs:
   # ---------------------------------------------------------------------------
 
   # ---------------------------------------------------------------------------
-  # calidad-guiones (DESVÍO LOCAL DEL ESTÁNDAR, fase 1 bloque 1, aprobado por Andres el
-  # 2026-11-20; antes `calidad` de solo-ci): el job `calidad` de la plantilla no revisa los
-  # guiones de shell ni los workflows. Aquí: ShellCheck (severidad warning) y actionlint. Este
-  # repositorio no tiene Python propio. Al actualizar el estándar, conservar este job y su
-  # entrada en compuerta-pr.
-  # ---------------------------------------------------------------------------
-  calidad-guiones:
-    name: calidad-guiones
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # shellcheck ya viene en el runner. Severidad warning: lo que rompe o puede romper, no el
-      # estilo. La salida de git se captura primero para que un fallo de git no pase en verde.
-      - name: ShellCheck
-        run: |
-          set -euo pipefail
-          guiones="$(git ls-files -z -- '*.sh' | tr '\0' '\n')"
-          if [[ -z "$guiones" ]]; then echo "Sin guiones de shell."; exit 0; fi
-          git ls-files -z -- '*.sh' | xargs -0 shellcheck --severity=warning
-
-      # El repositorio se monta de solo lectura en una imagen de terceros, fijada por digest.
-      - name: actionlint
-        run: |
-          set -euo pipefail
-          docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9
-
-  # ---------------------------------------------------------------------------
-  # calidad-terraform (DESVÍO LOCAL DEL ESTÁNDAR, fase 1 bloque 3, aprobado por Andres el
-  # 2026-11-23): formato y validación de infra/terraform/base sin credenciales ni backend
-  # (init -backend=false descarga el proveedor y comprueba las huellas del lockfile).
-  # El plan y el apply no corren en CI: los aplica Claude con el botón de Andres, para que
-  # ningún workflow tenga permisos de IAM. Checkov y Trivy ya analizan el código en
-  # seguridad-estatica. Al actualizar el estándar, conservar este job y su entrada en compuerta-pr.
-  # ---------------------------------------------------------------------------
-  calidad-terraform:
-    name: calidad-terraform
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Terraform
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
-        with:
-          terraform_version: 1.17.2
-          terraform_wrapper: false
-
-      - name: Formato, inicialización sin backend y validación
-        run: |
-          set -euo pipefail
-          terraform fmt -check -recursive -diff infra/terraform
-          terraform -chdir=infra/terraform/base init -backend=false -input=false -lockfile=readonly
-          terraform -chdir=infra/terraform/base validate
-
-  # ---------------------------------------------------------------------------
   # prueba-rls (DESVÍO LOCAL DEL ESTÁNDAR, fase 1 bloque 2, aprobado por Andres el
   # 2026-11-20): aplica db/migrations/ en un PostgreSQL 16 vacío y exige las 31
   # comprobaciones de aislamiento y de jerarquía de parámetros. Un resultado distinto
@@ -1139,6 +1122,9 @@ jobs:
   # ---------------------------------------------------------------------------
   prueba-rls:
     name: prueba-rls
+    # Solo en PR (DESVÍO LOCAL, ahorro de minutos del 2026-12-10): con la rama al día exigida por
+    # el ruleset, el push a main fusiona el árbol que esta prueba ya validó. No sube SARIF.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -1218,8 +1204,11 @@ jobs:
   # ---------------------------------------------------------------------------
   compuerta-pr:
     name: compuerta-pr
-    needs: [calidad, seguridad-estatica, construir, calidad-guiones, calidad-terraform, prueba-rls]
-    if: always()
+    needs: [calidad, seguridad-estatica, construir, prueba-rls]
+    # Solo en PR (DESVÍO LOCAL, ahorro de minutos del 2026-12-10): es el control que exige el
+    # ruleset para fusionar; en el push a main no protege nada que no protejan ya los needs de
+    # construir y desplegar-staging.
+    if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -1228,13 +1217,11 @@ jobs:
           R_CALIDAD: ${{ needs.calidad.result }}
           R_SEGURIDAD: ${{ needs.seguridad-estatica.result }}
           R_CONSTRUIR: ${{ needs.construir.result }}
-          R_GUIONES: ${{ needs.calidad-guiones.result }}
-          R_TF: ${{ needs.calidad-terraform.result }}
           R_RLS: ${{ needs.prueba-rls.result }}
         run: |
           set -euo pipefail
-          echo "calidad=$R_CALIDAD | seguridad-estatica=$R_SEGURIDAD | construir=$R_CONSTRUIR | calidad-guiones=$R_GUIONES | calidad-terraform=$R_TF | prueba-rls=$R_RLS"
-          for r in "$R_CALIDAD" "$R_SEGURIDAD" "$R_CONSTRUIR" "$R_GUIONES" "$R_TF" "$R_RLS"; do
+          echo "calidad=$R_CALIDAD (incluye guiones, workflows y Terraform) | seguridad-estatica=$R_SEGURIDAD | construir=$R_CONSTRUIR | prueba-rls=$R_RLS"
+          for r in "$R_CALIDAD" "$R_SEGURIDAD" "$R_CONSTRUIR" "$R_RLS"; do
             if [[ "$r" != "success" ]]; then
               echo "::error::compuerta-pr bloqueada: algún job requerido no terminó en success"
               exit 1
