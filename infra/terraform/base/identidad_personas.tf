@@ -92,7 +92,10 @@ resource "google_identity_platform_config" "default" {
 # credencial: se restringe a las API que usa el inicio de sesión. En GitHub va como secreto
 # (IDP_API_KEY) para que no aparezca en los registros del CI.
 resource "google_apikeys_key" "identidad_web" {
-  name         = "gc-identidad-web"
+  # Rotada el 2026-12-10 (antes «gc-identidad-web»): la clave anterior quedó visible en registros del
+  # CI. El identificador cambia porque una clave borrada no libera su nombre; el nombre visible se
+  # mantiene, porque los guiones buscan la clave por él.
+  name         = "gc-identidad-web-2"
   display_name = "gc-identidad-web"
   project      = var.proyecto
 
