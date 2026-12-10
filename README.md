@@ -4,7 +4,7 @@ Plataforma multiempresa de gobernanza para empresas privadas en Bolivia. Cada em
 
 ## Estado
 
-Fase de diseño. Existe un prototipo funcional de las pantallas y la documentación de arquitectura. La nube es Google Cloud, solo con nivel gratuito mientras alcance. **El proyecto de Google Cloud está creado** (`gobernanza-contable`, número `1062033118366`) con sus API habilitadas y un presupuesto de alerta, sin ningún recurso. El repositorio está en https://github.com/aab1-website/Gobernanza_Contable con el estándar DevSecOps. La infraestructura y el código esperan la aprobación del plan maestro.
+Fase de diseño. Existe un prototipo funcional de las pantallas y la documentación de arquitectura. La nube es Google Cloud, solo con nivel gratuito mientras alcance. **El proyecto de Google Cloud está creado** (`gobernanza-contable`) con sus API habilitadas y un presupuesto de alerta, sin ningún recurso. El repositorio está en https://github.com/aab1-website/Gobernanza_Contable con el estándar DevSecOps. La infraestructura y el código esperan la aprobación del plan maestro.
 
 ## Contenido
 

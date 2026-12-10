@@ -10,7 +10,7 @@ Fases 0, 1 y 2 terminadas (ver `docs/04-hoja-de-ruta.md` y `docs/06-cierre-fase-
 
 - Repositorio: https://github.com/aab1-website/Gobernanza_Contable.git (privado, organización `aab1-website`; estándar DevSecOps `ci-multicloud`, modo B0).
 - Nube: Google Cloud, región `us-east1`, solo nivel gratuito mientras alcance.
-- Proyecto de Google Cloud: **creado** el 2026-11-20. Identificador `gobernanza-contable`, número `1062033118366`, facturación «My Billing Account 2», presupuesto de alerta de 1 USD. API habilitadas; la red `default` se borró en el bloque 3.
+- Proyecto de Google Cloud: **creado** el 2026-11-20. Identificador `gobernanza-contable`, presupuesto de alerta de 1 USD. API habilitadas; la red `default` se borró en el bloque 3.
 
 ## Dónde está cada cosa
 
@@ -92,7 +92,7 @@ Sobre un PostgreSQL 16 vacío y desechable (el script crea y borra el rol `app` 
 
 ## Estándar DevSecOps (SeguridadGeneral)
 
-Estándar DevSecOps v2.0 (2026-08-24), aplicado con `bootstrap-repo.sh` v2.5. Stack: `node` · Proveedor: `cloudrun` (pipeline `ci-multicloud.yml`) · Modo: `B0` con `produccion: false` (un solo proyecto de Google Cloud hace de staging; desvío aprobado, ver `.devsecops.yml`) · Estándar local: `/home/andres-alberdi/SeguridadGeneral`
+Estándar DevSecOps v2.0 (2026-08-24), aplicado con `bootstrap-repo.sh` v2.5. Stack: `node` · Proveedor: `cloudrun` (pipeline `ci-multicloud.yml`) · Modo: `B0` con `produccion: false` (un solo proyecto de Google Cloud hace de staging; desvío aprobado, ver `.devsecops.yml`) · Estándar local: `~/SeguridadGeneral`
 
 Esta sección es la política ejecutable del repositorio: lo que está aquí no admite interpretación. Cuando necesite detalle, lea el documento del estándar indicado en «Documentos de referencia» antes de actuar.
 
@@ -126,27 +126,27 @@ TypeScript queda fijado en 5.9 porque typescript-eslint y openapi-typescript tod
 5. **Nunca degrade reglas de seguridad de datos ni de IAM**: `firestore.rules`, `storage.rules`, políticas IAM, trust policies OIDC, roles de service accounts. Un cambio que amplíe permisos requiere justificación escrita en el PR y aprobación del propietario.
 6. **Nunca despliegue a producción** ni cree el tag `vX.Y.Z` sin instrucción explícita de una persona; nunca use `deploy.sh prod`, `--forzar`, `gh workflow run ci-*.yml` con `confirmar=DESPLEGAR`, ni apruebe un Environment.
 7. **No desactive controles**: no comente pasos de workflows, no añada `continue-on-error`, no relaje `bloquear_en`, no cree `.trivyignore`/`.semgrepignore` para ocultar hallazgos. Las excepciones van solo en `seguridad.excepciones` de `.devsecops.yml`, con `vence`, y las aprueba el propietario.
-8. **Acciones fijadas por SHA** con comentario de versión en todo workflow que edite (convenciones en `/home/andres-alberdi/SeguridadGeneral/00-gobernanza/00-convenciones.md`; tabla de SHAs vigente en `/home/andres-alberdi/SeguridadGeneral/02-pipelines/README.md`).
+8. **Acciones fijadas por SHA** con comentario de versión en todo workflow que edite (convenciones en `~/SeguridadGeneral/00-gobernanza/00-convenciones.md`; tabla de SHAs vigente en `~/SeguridadGeneral/02-pipelines/README.md`).
 9. **Revise el diff antes de proponer el commit** (`git diff --cached`) y use `.github/PULL_REQUEST_TEMPLATE.md` al abrir PRs.
 
 ### Documentos de referencia (léalos por ruta cuando la tarea lo requiera)
 
 | Tema | Documento |
 |---|---|
-| Convenciones (nombres, jobs, variables, manifiesto) | `/home/andres-alberdi/SeguridadGeneral/00-gobernanza/00-convenciones.md` |
-| Política maestra, fases, roles, severidades, excepciones | `/home/andres-alberdi/SeguridadGeneral/00-gobernanza/01-politica-cicd-devsecops.md` |
-| Flujo git, ramas, tags, Conventional Commits | `/home/andres-alberdi/SeguridadGeneral/00-gobernanza/02-flujo-git-y-versionado.md` |
-| Ambientes, modos A/B/B0, aprobaciones | `/home/andres-alberdi/SeguridadGeneral/00-gobernanza/03-ambientes-modos-y-aprobaciones.md` |
-| Herramientas y costos | `/home/andres-alberdi/SeguridadGeneral/00-gobernanza/04-matriz-herramientas-y-costos.md` |
-| Multicloud y manifiesto | `/home/andres-alberdi/SeguridadGeneral/00-gobernanza/05-estrategia-multicloud.md` |
-| Secretos y variables (nombres exactos) | `/home/andres-alberdi/SeguridadGeneral/01-seguridad/01-gestion-de-secretos.md` |
-| OIDC / WIF por nube | `/home/andres-alberdi/SeguridadGeneral/01-seguridad/02-identidad-federada-oidc.md` |
-| Hardening GCP/Firebase, AWS, OCI | `/home/andres-alberdi/SeguridadGeneral/01-seguridad/03-hardening-por-nube.md` |
-| Contenedores, IaC, SBOM, firma | `/home/andres-alberdi/SeguridadGeneral/01-seguridad/04-contenedores-iac-y-cadena-de-suministro.md` |
-| Rollback e incidentes | `/home/andres-alberdi/SeguridadGeneral/01-seguridad/06-rollback-e-incidentes.md` |
-| Workflows y configuración de escáneres | `/home/andres-alberdi/SeguridadGeneral/02-pipelines/README.md`, `workflows/`, `config/` |
-| Scripts operativos | `/home/andres-alberdi/SeguridadGeneral/03-scripts/` (`security-local.sh`, `bootstrap-repo.sh`) |
-| Esta integración | `/home/andres-alberdi/SeguridadGeneral/04-claude-code/README.md` |
+| Convenciones (nombres, jobs, variables, manifiesto) | `~/SeguridadGeneral/00-gobernanza/00-convenciones.md` |
+| Política maestra, fases, roles, severidades, excepciones | `~/SeguridadGeneral/00-gobernanza/01-politica-cicd-devsecops.md` |
+| Flujo git, ramas, tags, Conventional Commits | `~/SeguridadGeneral/00-gobernanza/02-flujo-git-y-versionado.md` |
+| Ambientes, modos A/B/B0, aprobaciones | `~/SeguridadGeneral/00-gobernanza/03-ambientes-modos-y-aprobaciones.md` |
+| Herramientas y costos | `~/SeguridadGeneral/00-gobernanza/04-matriz-herramientas-y-costos.md` |
+| Multicloud y manifiesto | `~/SeguridadGeneral/00-gobernanza/05-estrategia-multicloud.md` |
+| Secretos y variables (nombres exactos) | `~/SeguridadGeneral/01-seguridad/01-gestion-de-secretos.md` |
+| OIDC / WIF por nube | `~/SeguridadGeneral/01-seguridad/02-identidad-federada-oidc.md` |
+| Hardening GCP/Firebase, AWS, OCI | `~/SeguridadGeneral/01-seguridad/03-hardening-por-nube.md` |
+| Contenedores, IaC, SBOM, firma | `~/SeguridadGeneral/01-seguridad/04-contenedores-iac-y-cadena-de-suministro.md` |
+| Rollback e incidentes | `~/SeguridadGeneral/01-seguridad/06-rollback-e-incidentes.md` |
+| Workflows y configuración de escáneres | `~/SeguridadGeneral/02-pipelines/README.md`, `workflows/`, `config/` |
+| Scripts operativos | `~/SeguridadGeneral/03-scripts/` (`security-local.sh`, `bootstrap-repo.sh`) |
+| Esta integración | `~/SeguridadGeneral/04-claude-code/README.md` |
 
 ### Convenciones de código
 
@@ -162,7 +162,7 @@ TypeScript queda fijado en 5.9 porque typescript-eslint y openapi-typescript tod
 1. Lea `.security-reports/ultimo/resumen.md` (o el SARIF del pipeline). Clasifique por severidad y herramienta.
 2. CRITICAL/HIGH: corrija en la misma rama antes de continuar. Si es una dependencia, actualice a la versión con fix y vuelva a correr pruebas; si no hay fix, documente el análisis y proponga al propietario una excepción con `id`, `herramienta`, `componente`, `justificacion`, `aprobado_por`, `creado`, `vence` (máximo 90 días).
 3. MEDIUM: corrija si el costo es bajo; si no, regístrelo en el PR con fecha de compromiso (30 días).
-4. Secreto detectado (gitleaks, secret scanning): no lo borre "en silencio". Informe al propietario, rote la credencial y luego limpie el historial según `/home/andres-alberdi/SeguridadGeneral/01-seguridad/01-gestion-de-secretos.md`.
+4. Secreto detectado (gitleaks, secret scanning): no lo borre "en silencio". Informe al propietario, rote la credencial y luego limpie el historial según `~/SeguridadGeneral/01-seguridad/01-gestion-de-secretos.md`.
 5. Falso positivo: justifíquelo con evidencia (línea, contexto, por qué no es explotable) en la excepción; nunca editando la configuración del escáner para silenciar la regla completa.
 6. Delegue el análisis detallado al agente `seguridad` cuando el hallazgo no sea trivial; entregue su informe en el PR.
 
