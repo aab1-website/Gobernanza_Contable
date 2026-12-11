@@ -52,6 +52,7 @@ AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$AQUI/lib-alta.sh"
 
 GC_SERVICIO="${GC_SERVICIO:-api}"
+REFERER_WEB="https://gobernanza-contable.web.app/"
 NIT_PRUEBA="PRUEBA-0000002"
 RAZON_PRUEBA="Empresa de prueba de flujos"
 CORREO_SOLICITANTE="prueba-flujos-solicitante@gobernanza-contable.invalid"
@@ -159,10 +160,12 @@ trap 'exit 129' HUP
 
 # ---- Identity Platform: llamadas de persona (clave de API, sin credenciales de administrador) ----
 # idp_post URL < cuerpo: la respuesta completa queda en $RESP (puede traer tokens: nunca se imprime).
+# Lleva `Referer`: la clave de API gc-identidad-web se restringe por dominio (bloque 24) y una llamada
+# sin él, como la de este guion, se rechazaría. Es el dominio de la app web, sin secretos.
 idp_post() {
   local salida
   salida="$(curl --silent --show-error --max-time 30 --config <(printf 'header = "X-Goog-Api-Key: %s"\n' "$CLAVE_API") --request POST \
-    --header 'Content-Type: application/json' --data-binary @- --write-out $'\n%{http_code}' "$1")" \
+    --header 'Content-Type: application/json' --header "Referer: $REFERER_WEB" --data-binary @- --write-out $'\n%{http_code}' "$1")" \
     || fallo "No se pudo contactar con Identity Toolkit."
   CODIGO="${salida##*$'\n'}"
   RESP="${salida%$'\n'*}"
