@@ -124,6 +124,7 @@ export async function recorrerCriterio(page: Page, acceso: Acceso): Promise<void
       await crearRolSiFalta(page, rol);
     }
     await asignarRol(page, 'Bruno', 'Solicitante');
+    await asignarRol(page, 'Bruno', 'Tesorería');
     await expect(
       page
         .getByRole('row')
@@ -259,12 +260,14 @@ export async function recorrerCriterio(page: Page, acceso: Acceso): Promise<void
     }
     await salir(page);
 
-    // Bruno solicitó las instancias y no tiene el rol de pago: el motor rechaza el intento.
+    // Bruno tiene el rol de pago pero solicitó la compra: el motor rechaza por segregación de funciones.
     await acceso.ingresar(page, 'bruno');
     await abrirInstancia(page, 'Compra menor A');
     await expect(page.getByRole('heading', { name: /Registrar el paso: Pago/ })).toBeVisible();
     await registrarPasoManual(page, 'pago-indebido.txt');
-    await expect(page.getByRole('alert')).toContainText('Tesorería');
+    await expect(page.getByRole('alert')).toContainText(
+      'Segregación de funciones: quien solicita no ejecuta el pago',
+    );
     await salir(page);
 
     await acceso.ingresar(page, 'diego');
