@@ -18,5 +18,6 @@ allowBuilds:
 # CVE-2026-118764 (minimatch < 11.0.1, denegación de servicio con un glob manipulado):
 # typescript-eslint 8.72 pide ^10.2.2 y la corrección solo existe en la 11. Solo afecta
 # herramientas de desarrollo; se fuerza la 11 hasta que typescript-eslint la adopte.
+# 2026-12-10: sube a 11.0.10 por CVE-2026-141514 (severidad baja, corregida en 11.0.10).
 overrides:
-  'minimatch@>=10 <11.0.1': 11.0.8
+  'minimatch@>=10 <11.0.10': 11.0.10
