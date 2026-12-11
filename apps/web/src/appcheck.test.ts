@@ -1,9 +1,9 @@
-import type { FirebaseApp } from 'firebase/app';
-import { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import type { FirebaseApp } from '@firebase/app';
+import { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider } from '@firebase/app-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { iniciarAppCheck } from './appcheck';
 
-vi.mock('firebase/app-check', () => ({
+vi.mock('@firebase/app-check', () => ({
   initializeAppCheck: vi.fn(() => ({ marca: 'app-check' })),
   getToken: vi.fn(),
   ReCaptchaEnterpriseProvider: vi.fn(),

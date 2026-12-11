@@ -1,5 +1,5 @@
-import type { FirebaseApp } from 'firebase/app';
-import { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import type { FirebaseApp } from '@firebase/app';
+import { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider } from '@firebase/app-check';
 
 /**
  * Inicia App Check con reCAPTCHA Enterprise y devuelve la función que entrega el token para la

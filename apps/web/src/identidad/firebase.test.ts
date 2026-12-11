@@ -1,4 +1,4 @@
-import * as auth from 'firebase/auth';
+import * as auth from '@firebase/auth';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { crearProveedorFirebase } from './firebase';
 
@@ -8,8 +8,8 @@ const estado = vi.hoisted(() => ({
   oyente: null as null | ((usuario: unknown) => void),
 }));
 
-vi.mock('firebase/app', () => ({ initializeApp: vi.fn(() => ({ nombre: 'app' })) }));
-vi.mock('firebase/auth', () => ({
+vi.mock('@firebase/app', () => ({ initializeApp: vi.fn(() => ({ nombre: 'app' })) }));
+vi.mock('@firebase/auth', () => ({
   getAuth: vi.fn(() => estado),
   onAuthStateChanged: vi.fn((_: unknown, oyente: (usuario: unknown) => void) => {
     estado.oyente = oyente;

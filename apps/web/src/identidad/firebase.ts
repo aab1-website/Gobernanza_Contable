@@ -1,6 +1,6 @@
 // Proveedor real sobre Firebase Authentication (SDK modular). Solo cablea el SDK; lo ejercita el
 // E2E de staging (se excluye de la cobertura). La lógica de pantalla vive en el contrato.
-import { initializeApp, type FirebaseApp } from 'firebase/app';
+import { initializeApp, type FirebaseApp } from '@firebase/app';
 import {
   EmailAuthProvider,
   GoogleAuthProvider,
@@ -18,7 +18,7 @@ import {
   type MultiFactorResolver,
   type TotpSecret,
   type User,
-} from 'firebase/auth';
+} from '@firebase/auth';
 import type { ConfiguracionFirebase } from '../configuracion';
 import { ErrorIdentidad, codigoDeError } from './errores-identidad';
 import { crearEstado, type ProveedorIdentidad } from './proveedor';
