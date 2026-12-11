@@ -2,13 +2,14 @@
 # ==============================================================================
 # security-local.sh — Equivalente local de _reusable-security.yml
 # ==============================================================================
-# Versión: 2.9 | Fecha: 2026-12-01
+# Versión: 2.14 | Fecha: 2026-12-11
 # Documentos relacionados: 00-gobernanza/01-politica-cicd-devsecops.md (secciones 3.1, 6 y 8),
 #   02-pipelines/workflows/_reusable-security.yml, 02-pipelines/config/{gitleaks.toml,semgrep.yml,trivy.yaml}
 #
 # Uso:
 #   ./security-local.sh [--umbral HIGH|MEDIUM|LOW] [--instalar] [--ruta DIR]
 #                       [--solo herr1,herr2] [--sin-historial] [--informe DIR]
+#                       [--tf-vars ruta1.tfvars,ruta2.tfvars]
 #
 # Ejecuta con herramientas OSS los mismos controles de la fase
 # `seguridad-estatica` del pipeline: secretos (gitleaks), SAST (semgrep),
@@ -45,6 +46,10 @@
 # ejecuta el reusable una vez por componente: no va a los archivos de ignorado
 # (valen para todo el repositorio) y la aplica la consolidación, por la ruta
 # del hallazgo, solo si ningún otro componente cuyo job lo vería en CI lo ve.
+# Los componentes que comparten `ruta` comparten excepciones: CI resuelve el
+# componente del job por la ruta y se queda con el ÚLTIMO declarado, así que
+# aquí cada componente se cuenta por ese nombre efectivo, y una excepción
+# atada a otro componente de esa ruta queda sin efecto, igual que en CI.
 #
 # Resultado: informe en .security-reports/<fecha>/ (resumen.md, resumen.json y
 # la salida cruda de cada herramienta) y enlace .security-reports/ultimo.
@@ -57,7 +62,7 @@
 # ==============================================================================
 set -Eeuo pipefail
 
-readonly SCRIPT_VERSION="2.9"
+readonly SCRIPT_VERSION="2.14"
 readonly MANIFIESTO=".devsecops.yml"
 # Validador del manifiesto: el MISMO archivo que ejecuta el job `preparar` de
 # _reusable-security.yml. bootstrap-repo.sh lo copia desde
@@ -71,7 +76,7 @@ readonly TRIVY_VERSION="0.70.0"
 readonly OSV_SCANNER_VERSION="2.5.1"
 # Semgrep, Checkov y pip-audit se instalan con hashes desde los .txt que copia
 # bootstrap-repo.sh (generados en 02-pipelines/config/herramientas-python/).
-# Checkov es el de checkov-iac.txt (3.4.7, el de la imagen de checkov-action).
+# Checkov es el de checkov-iac.txt (3.4.11, el de la imagen de checkov-action).
 # Los .txt se buscan desde la raíz del repositorio de git (con respaldo al
 # directorio actual): la ayuda y --instalar no dependen de en qué subcarpeta se
 # invoque el script. HERRAMIENTAS_PY_REL es el nombre para los mensajes.
@@ -93,6 +98,15 @@ INSTALAR=0
 RUTA="."
 SOLO=""
 SIN_HISTORIAL=0
+TF_VARS="${TRIVY_TF_VARS:-}"   # tfvars para trivy (--tf-vars); la opción prevalece sobre la variable
+# Caché de trivy compartida por usuario, nunca una ruta relativa al repositorio: con
+# `cache.dir: .trivy-cache` cada copia de trabajo descargaba la base completa (el
+# 2026-12-10, 92 carpetas y 159,6 GB). La variable de entorno gana sobre
+# .github/trivy.yaml, así que también cubre las copias viejas de ese archivo.
+if [[ -z "${TRIVY_CACHE_DIR:-}" ]]; then
+  TRIVY_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/trivy"
+fi
+export TRIVY_CACHE_DIR
 INFORMES_BASE="$INFORMES_BASE_DEFECTO"
 INFORME_DIR=""
 declare -a FALTANTES=()
@@ -149,6 +163,10 @@ Opciones:
                               (npm-audit usa npm o pnpm según el lockfile de cada componente).
   --sin-historial            gitleaks analiza solo el árbol de trabajo (no el historial git).
   --informe <DIR>             Directorio base de informes (por defecto ${INFORMES_BASE_DEFECTO}/).
+  --tf-vars <rutas>           tfvars que trivy usa al analizar Terraform, separados por comas y
+                              relativos a --ruta, por defecto el directorio actual (también: variable TRIVY_TF_VARS;
+                              la opción prevalece). Sin ellos, un módulo con count = var.x ? 1 : 0 y
+                              valor por defecto false no se analiza. Equivale a trivy_tf_vars del CI.
   -h, --help                  Muestra esta ayuda.
 
 Excepciones: la única fuente es ${MANIFIESTO} (seguridad.excepciones[]: id,
@@ -175,6 +193,7 @@ analizar_argumentos() {
       --solo)     [[ $# -ge 2 ]] || die 2 "--solo requiere una lista"; SOLO="$2"; shift ;;
       --sin-historial) SIN_HISTORIAL=1 ;;
       --informe)  [[ $# -ge 2 ]] || die 2 "--informe requiere un directorio"; INFORMES_BASE="$2"; shift ;;
+      --tf-vars)  [[ $# -ge 2 ]] || die 2 "--tf-vars requiere una lista de rutas"; TF_VARS="$2"; shift ;;
       -h|--help)  mostrar_ayuda; exit 0 ;;
       *) log_error "Argumento no reconocido: $1"; mostrar_ayuda; exit 2 ;;
     esac
@@ -720,6 +739,8 @@ correr_trivy() {
   # .trivyignore.yaml se GENERA desde .devsecops.yml (mismo archivo que declara
   # ignorefile en .github/trivy.yaml); se pasa explícito por si no hay config.
   [[ -f .trivyignore.yaml ]] && args+=(--ignorefile .trivyignore.yaml)
+  # tfvars del ambiente: enciende los módulos con count por variable (--tf-vars o TRIVY_TF_VARS).
+  [[ -n "$TF_VARS" ]] && args+=(--tf-vars "$TF_VARS")
   trivy "${args[@]}" . >"$INFORME_DIR/trivy.log" 2>&1 || log_warn "trivy terminó con error; revise $INFORME_DIR/trivy.log"
   registrar_ejecucion trivy "$INFORME_DIR/trivy.json"
 }
@@ -734,10 +755,20 @@ correr_checkov() {
   # (openapi, secrets…) y, como aquí sus hallazgos bloquean, daría bloqueos que
   # CI no tiene. --soft-fail solo evita que el código de salida corte el
   # script: el bloqueo lo decide la consolidación, con cualquier umbral.
+  # Omisión de worktrees anidados: Checkov 3.4.7 y 3.4.11 (filter_ignored_paths, en
+  # checkov/common/runners/base_runner.py) trata un patrón que empieza con «.»
+  # como literal escapado y además prueba «p in full_path». La raíz del análisis
+  # es relativa («./») en dockerfile, kubernetes y github_actions, y absoluta en
+  # terraform. El patrón sin ancla «.claude/worktrees» coincidía con la ruta
+  # absoluta del propio worktree (…/.claude/worktrees/<n>/) y omitía todo el
+  # Terraform al correr desde un worktree. Se anclan ambas raíces.
+  local raiz_re
+  raiz_re="$(python3 -c 'import os, re; print(re.escape(os.getcwd()))')"
   local -a args=(-d . --framework "terraform,dockerfile,kubernetes,github_actions"
                  --output json --output-file-path "$INFORME_DIR/checkov" --quiet --soft-fail
                  --skip-path node_modules --skip-path .venv --skip-path "$INFORMES_BASE"
-                 --skip-path .claude/worktrees)
+                 --skip-path '^\./\.claude/worktrees(/|$)'
+                 --skip-path "^${raiz_re}/\.claude/worktrees(/|\$)")
   # Excepciones vigentes del manifiesto (IDs CKV_* separados por comas)
   [[ -n "$CHECKOV_SKIP" ]] && args+=(--skip-check "$CHECKOV_SKIP")
   checkov "${args[@]}" >"$INFORME_DIR/checkov.log" 2>&1 || true
@@ -1011,16 +1042,14 @@ def alias_trivy():
     Trivy exceptúa una misconfiguración por cualquiera de ellos (`DS002`,
     `AVD-DS-0002`, `least-privilege-user`…), pero su JSON no los publica (medido
     con 0.70.0: ni AVDID ni aliases); el Namespace es el `package` de la regla.
-    Se leen del paquete de reglas de la caché que usó trivy: TRIVY_CACHE_DIR, si
-    no `cache.dir` de .github/trivy.yaml, si no la caché por defecto."""
-    base = os.environ.get("TRIVY_CACHE_DIR")
+    Se leen del paquete de reglas de la caché que usó trivy: TRIVY_CACHE_DIR (que
+    el script exporta siempre, y que gana sobre `cache.dir` de .github/trivy.yaml),
+    si no la caché compartida por defecto."""
     try:
         import yaml  # type: ignore
-        if not base and os.path.isfile(".github/trivy.yaml"):
-            with open(".github/trivy.yaml", encoding="utf-8") as f:
-                base = ((yaml.safe_load(f) or {}).get("cache") or {}).get("dir")
     except Exception:  # noqa: BLE001
-        return None, "PyYAML no disponible o .github/trivy.yaml ilegible"
+        return None, "PyYAML no disponible"
+    base = os.environ.get("TRIVY_CACHE_DIR")
     base = base or os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "trivy")
     raiz = os.path.join(base, "policy", "content", "policies")
     if not os.path.isdir(raiz):
@@ -1208,6 +1237,15 @@ if os.path.isfile(manifiesto):
 
 vigentes, vencidas = [], []
 declarados = {n for n, _ in componentes}
+# CI (paso de excepciones de preparar) resuelve el componente del job por su
+# `ruta` y se queda con el último declarado: los demás de esa ruta no existen
+# para las excepciones. Se replica aquí: cada componente pasa a su nombre efectivo.
+efectivo_de = {}
+rutas_de = {}
+for n, r in componentes:
+    efectivo_de[r] = n
+    rutas_de.setdefault(n, []).append(r)
+componentes = [(efectivo_de[r], r) for _, r in componentes]
 for e in excepciones:
     ident = str(e.get("id", "")).strip()
     vence = e.get("vence")
@@ -1223,6 +1261,11 @@ for e in excepciones:
         # En CI la validación del manifiesto falla; aquí, al menos, no se aplica.
         vencidas.append((ident, f"componente '{e['componente']}' no declarado en componentes[].nombre"))
         continue
+    if e.get("componente") and all(efectivo_de[r] != e["componente"] for r in rutas_de[e["componente"]]):
+        r = rutas_de[e["componente"]][0]
+        vencidas.append((ident, f"sin efecto: el CI aplica en la ruta '{r}' las excepciones de "
+                                f"'{efectivo_de[r]}', el último componente que la declara, no las de '{e['componente']}'"))
+        continue
     vigentes.append(e)
 
 
@@ -1237,6 +1280,8 @@ def ven_en_ci(h):
         ven = [n for n, c in componentes if c == r]
     else:
         ven = [n for n, c in componentes if c == "." or r == c or r.startswith(c + "/")]
+    # Dos componentes con la misma `ruta` resuelven el mismo nombre efectivo: se informa una vez.
+    ven = list(dict.fromkeys(ven))
     return ven or [None]  # fuera de todo componente: solo valen las excepciones sin `componente`
 
 
