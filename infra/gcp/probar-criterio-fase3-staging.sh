@@ -10,8 +10,9 @@
 #  2. Contraseñas generadas en memoria y rotadas en cada corrida: nunca se imprimen ni se guardan. Pasan
 #     a Playwright por el entorno de su proceso (no por argv). Los códigos TOTP los calcula la
 #     especificación con `otpauth` a partir de la clave que muestra la pantalla «Cuenta».
-#  3. Sin traza, video ni capturas de Playwright: guardarían contraseñas, códigos, la clave TOTP y
-#     tokens. La salida de Playwright queda en GC_SALIDA (carpeta temporal nueva por defecto; el guion
+#  3. Sin traza, video ni capturas automáticas de Playwright: guardarían contraseñas, códigos, la clave
+#     TOTP y tokens. La evidencia son capturas por paso con máscara sobre la clave, el QR, las
+#     contraseñas y el código (decisión de Andres). La salida de Playwright queda en GC_SALIDA (carpeta temporal nueva por defecto; el guion
 #     imprime su ruta).
 #  4. Al terminar (también si falla) retira el TOTP de las cuatro personas (retirar-totp.sh), inhabilita
 #     sus cuentas de Identity Platform (`disableUser`, que además revoca los tokens de refresco) y las

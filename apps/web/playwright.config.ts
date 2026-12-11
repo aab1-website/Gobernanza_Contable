@@ -8,8 +8,8 @@ import { defineConfig, devices } from '@playwright/test';
 // tiene su especificación y se corre con `infra/gcp/probar-criterio-fase3-staging.sh`
 // (`E2E_STAGING=1`).
 const PUERTO_WEB = 4173;
-// E2E de staging (identidad real): sin servidor local y con sin traza, video ni capturas (llevarían credenciales) y con la
-// salida en la carpeta que indique `E2E_SALIDA`.
+// E2E de staging (identidad real): sin servidor local, sin traza, video ni capturas automáticas (llevarían
+// credenciales); las capturas por paso las toma el recorrido con máscara. Salida en `E2E_SALIDA`.
 const staging = process.env['E2E_STAGING'] === '1';
 
 export default defineConfig({
