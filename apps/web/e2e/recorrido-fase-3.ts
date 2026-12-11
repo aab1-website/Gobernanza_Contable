@@ -64,7 +64,9 @@ async function crearRolSiFalta(page: Page, nombre: string): Promise<void> {
 }
 
 async function asignarRol(page: Page, persona: string, rol: string): Promise<void> {
-  const fila = page.getByRole('row').filter({ has: page.getByText(persona, { exact: true }) });
+  // En local el nombre es «Bruno»; en staging, «Bruno (prueba de la fase 3)»: se busca por el inicio.
+  const nombre = new RegExp(`^${persona}(\\s|$)`);
+  const fila = page.getByRole('row').filter({ has: page.getByText(nombre) });
   await fila.getByLabel('Rol por asignar').selectOption({ label: rol });
   await fila.getByRole('button', { name: 'Asignar' }).click();
 }
