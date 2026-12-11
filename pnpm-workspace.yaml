@@ -13,7 +13,9 @@ minimumReleaseAge: 10080
 trustPolicy: no-downgrade
 blockExoticSubdeps: true
 allowBuilds:
+  '@firebase/util': false
   esbuild: false
+  protobufjs: false
 
 # CVE-2026-118764 (minimatch < 11.0.1, denegación de servicio con un glob manipulado):
 # typescript-eslint 8.72 pide ^10.2.2 y la corrección solo existe en la 11. Solo afecta
