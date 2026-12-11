@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { useApi, useEmpresa } from '../../api/contexto';
 import { claveConsulta, useMutacionApi } from '../../api/consultas';
 import { datosOError } from '../../api/errores';
-import { cabecera, useFlujos } from '../../ui/datos';
+import { cabecera, useFlujos, useYo } from '../../ui/datos';
 import { irA } from '../../ui/hash';
 import { MensajeError } from '../../ui/MensajeError';
 
@@ -95,6 +95,7 @@ function FormularioNuevoFlujo({ alCerrar }: { alCerrar: () => void }) {
 
 export default function Pantalla() {
   const flujos = useFlujos();
+  const esAdministrador = useYo().data?.esAdministrador === true;
   const [creando, setCreando] = useState(false);
 
   return (
@@ -105,17 +106,19 @@ export default function Pantalla() {
         gobernanza. Los cambios son solo suyos; las instancias en curso conservan la versión con la
         que nacieron.
       </p>
-      <div className="row" style={{ marginBottom: 12 }}>
-        <button
-          type="button"
-          className="pri"
-          onClick={() => {
-            setCreando(true);
-          }}
-        >
-          Nuevo flujo
-        </button>
-      </div>
+      {esAdministrador && (
+        <div className="row" style={{ marginBottom: 12 }}>
+          <button
+            type="button"
+            className="pri"
+            onClick={() => {
+              setCreando(true);
+            }}
+          >
+            Nuevo flujo
+          </button>
+        </div>
+      )}
       {creando && (
         <FormularioNuevoFlujo
           alCerrar={() => {

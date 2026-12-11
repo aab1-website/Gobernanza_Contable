@@ -89,6 +89,16 @@ describe('pantalla Parámetros', () => {
     expect(envios[1]?.metodo).toBe('DELETE');
   });
 
+  it('rechaza la notación exponencial en el valor', async () => {
+    montar({});
+    const valor = await screen.findByLabelText('Valor propio de tope_efectivo');
+    await userEvent.type(valor, '1e3');
+    expect(screen.getByRole('button', { name: 'Fijar' })).toHaveProperty('disabled', true);
+    await userEvent.clear(valor);
+    await userEvent.type(valor, '1000.5');
+    expect(screen.getByRole('button', { name: 'Fijar' })).toHaveProperty('disabled', false);
+  });
+
   it('no deja fijar una vigencia pasada y muestra el mensaje de la base ante un 422', async () => {
     montar({
       'PUT /parametros/tope_efectivo': () =>

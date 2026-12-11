@@ -29,6 +29,14 @@ afterEach(() => {
   window.location.hash = '';
 });
 
+const YO = {
+  usuarioId: 'u1',
+  nombre: 'Ana',
+  roles: [],
+  esAdministrador: true,
+  segundoFactor: 'totp',
+};
+
 const CONTROLES = [
   { codigo: 'registro_final', descripcion: 'd', norma: 'n', severidad: 'error' },
   { codigo: 'decision_previa_registro', descripcion: 'd', norma: 'n', severidad: 'aviso' },
@@ -60,6 +68,7 @@ function flujo(versionVigente: number | null) {
 
 function rutasBase(versionVigente: number | null, extra: Record<string, unknown> = {}) {
   return {
+    'GET /yo': YO,
     'GET /flujos': [flujo(versionVigente)],
     'GET /roles': ROLES,
     'GET /controles': CONTROLES,
@@ -87,7 +96,7 @@ describe('pantalla Diseñador', () => {
   it('un flujo sin versión empieza vacío y muestra el error de validarFlujo (sin registro)', async () => {
     montar(rutasBase(null));
     expect(await screen.findByText(/El flujo no termina en un paso de Registro/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Publicar versión 1' })).toHaveProperty(
+    expect(await screen.findByRole('button', { name: 'Publicar versión 1' })).toHaveProperty(
       'disabled',
       true,
     );
@@ -111,7 +120,7 @@ describe('pantalla Diseñador', () => {
     expect(screen.getByText('2. Solicitar compra')).toBeTruthy();
     expect(screen.getByText('Cambios sin publicar')).toBeTruthy();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Publicar versión 2' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Publicar versión 2' }));
     expect(await screen.findByText('Versión 2 publicada.')).toBeTruthy();
     expect(screen.getByText('Aviso de prueba')).toBeTruthy();
     expect(publicaciones).toHaveLength(1);
@@ -132,7 +141,7 @@ describe('pantalla Diseñador', () => {
     expect(envio?.cabeceras.get('X-Empresa-Id')).toBe('e0000000-0000-4000-8000-000000000001');
     // Tras publicar ya no quedan cambios pendientes y el botón ofrece la versión siguiente.
     expect(screen.queryByText('Cambios sin publicar')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Publicar versión 3' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Publicar versión 3' })).toBeTruthy();
   });
 
   it('un 422 muestra la lista de errores de la API', async () => {
@@ -147,10 +156,58 @@ describe('pantalla Diseñador', () => {
       }),
     );
     await screen.findByText('1. Solicitar compra');
-    await userEvent.click(screen.getByRole('button', { name: 'Publicar versión 2' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Publicar versión 2' }));
     const alerta = await screen.findByRole('alert');
     expect(within(alerta).getByText('Falta la decisión previa')).toBeTruthy();
     expect(within(alerta).getByText('El rol «X» no existe')).toBeTruthy();
+  });
+
+  it('los avisos del 201 y el éxito siguen visibles cuando /flujos devuelve la versión nueva', async () => {
+    let vigente = 1;
+    const pasosV2 = { version: 2, publicadaEn: '2026-12-02T00:00:00Z', pasos: PASOS };
+    montar(
+      rutasBase(1, {
+        'GET /flujos': () => respuestaJson([flujo(vigente)]),
+        [`GET /flujos/${FLUJO}/versiones/2`]: pasosV2,
+        [`POST /flujos/${FLUJO}/versiones`]: () => {
+          vigente = 2;
+          return respuestaJson({ version: 2, avisos: ['Aviso de prueba'] }, 201);
+        },
+      }),
+    );
+    await screen.findByText('1. Solicitar compra');
+    await userEvent.click(await screen.findByRole('button', { name: 'Publicar versión 2' }));
+    await screen.findByRole('button', { name: 'Publicar versión 3' });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.getByText('Aviso de prueba')).toBeTruthy();
+    expect(screen.getByText('Versión 2 publicada.')).toBeTruthy();
+  });
+
+  it('quien no es administrador no ve «Publicar»', async () => {
+    montar(rutasBase(1, { 'GET /yo': { ...YO, esAdministrador: false } }));
+    await screen.findByText('1. Solicitar compra');
+    expect(screen.queryByRole('button', { name: /Publicar versión/ })).toBeNull();
+  });
+
+  it('con un borrador sin publicar, «Ir a Cuenta» pide confirmación antes de salir', async () => {
+    montar(
+      rutasBase(1, {
+        [`POST /flujos/${FLUJO}/versiones`]: () =>
+          respuestaProblema(403, {
+            title: 'Prohibido',
+            detail: 'Se requiere verificación en dos pasos',
+          }),
+      }),
+    );
+    await screen.findByText('1. Solicitar compra');
+    await userEvent.click(screen.getByRole('button', { name: 'Automático' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Publicar versión 2' }));
+    const enlace = await screen.findByRole('link', { name: 'Ir a Cuenta' });
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const cancelado = fireEvent.click(enlace);
+    expect(confirmar).toHaveBeenCalledTimes(1);
+    expect(cancelado).toBe(false);
+    confirmar.mockRestore();
   });
 
   it('un 403 de segundo factor lleva a la pantalla Cuenta', async () => {
@@ -164,7 +221,7 @@ describe('pantalla Diseñador', () => {
       }),
     );
     await screen.findByText('1. Solicitar compra');
-    await userEvent.click(screen.getByRole('button', { name: 'Publicar versión 2' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Publicar versión 2' }));
     const enlace = await screen.findByRole('link', { name: 'Ir a Cuenta' });
     expect(enlace.getAttribute('href')).toBe('#/cuenta');
   });
@@ -188,7 +245,7 @@ describe('pantalla Diseñador', () => {
     expect(
       screen.getAllByText(/el límite de autonomía debe ser un importe/).length,
     ).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: 'Publicar versión 1' })).toHaveProperty(
+    expect(await screen.findByRole('button', { name: 'Publicar versión 1' })).toHaveProperty(
       'disabled',
       true,
     );

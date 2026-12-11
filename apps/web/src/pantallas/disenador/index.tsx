@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApi, useEmpresa } from '../../api/contexto';
 import { claveConsulta, useMutacionApi } from '../../api/consultas';
 import { datosOError } from '../../api/errores';
-import { cabecera, useControles, useFlujos, useRoles } from '../../ui/datos';
+import { cabecera, useControles, useFlujos, useRoles, useYo } from '../../ui/datos';
 import { irA, useParametroHash } from '../../ui/hash';
 import { ListaAvisos, MensajeError } from '../../ui/MensajeError';
 import { Lienzo } from './Lienzo';
@@ -46,6 +46,7 @@ function Editor({
   const api = useApi();
   const { empresaId } = useEmpresa();
   const queryClient = useQueryClient();
+  const esAdministrador = useYo().data?.esAdministrador === true;
   const [pasos, setPasos] = useState<PasoEditable[]>(() => desdeContrato(inicial));
   const [seleccionado, setSeleccionado] = useState<number | null>(null);
   const [version, setVersion] = useState(flujo.versionVigente ?? 0);
@@ -164,24 +165,26 @@ function Editor({
         </div>
         <div className="row">
           <span className="mono">v{version}</span>
-          <button
-            type="button"
-            className="pri"
-            disabled={!puedePublicar}
-            onClick={() => {
-              setMensajeExito(null);
-              setAvisos([]);
-              mutar(contrato);
-            }}
-          >
-            {`Publicar versión ${String(version + 1)}`}
-          </button>
+          {esAdministrador && (
+            <button
+              type="button"
+              className="pri"
+              disabled={!puedePublicar}
+              onClick={() => {
+                setMensajeExito(null);
+                setAvisos([]);
+                mutar(contrato);
+              }}
+            >
+              {`Publicar versión ${String(version + 1)}`}
+            </button>
+          )}
           {hayCambios && <span className="pill p-warn">Cambios sin publicar</span>}
         </div>
         {pasos.length < 2 && (
           <div className="small mut">Un flujo necesita al menos dos pasos para publicarse.</div>
         )}
-        {mutacion.isError && <MensajeError error={mutacion.error} />}
+        {mutacion.isError && <MensajeError error={mutacion.error} confirmarSalida={hayCambios} />}
         {mensajeExito !== null && <div className="msg m-ok">{mensajeExito}</div>}
         <ListaAvisos titulo="Avisos de la validación" avisos={avisos} />
       </div>
@@ -232,7 +235,8 @@ function EditorDeFlujo({ flujo }: { flujo: Flujo }) {
   const { empresaId } = useEmpresa();
   const roles = useRoles();
   const controles = useControles();
-  const version = flujo.versionVigente;
+  // La versión se fija al montar: recargar `/flujos` tras publicar no debe desmontar el editor.
+  const [version] = useState(flujo.versionVigente);
   const detalle = useQuery({
     queryKey: claveConsulta(empresaId, 'flujo-version', flujo.id, version),
     enabled: empresaId !== null && version !== null,

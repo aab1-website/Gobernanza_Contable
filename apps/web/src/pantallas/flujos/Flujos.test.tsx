@@ -11,6 +11,14 @@ afterEach(() => {
   window.location.hash = '';
 });
 
+const YO = {
+  usuarioId: 'u1',
+  nombre: 'Ana',
+  roles: [],
+  esAdministrador: true,
+  segundoFactor: 'totp',
+};
+
 const FLUJOS = [
   {
     id: 'f0000000-0000-4000-8000-000000000001',
@@ -31,7 +39,7 @@ const FLUJOS = [
 
 describe('pantalla Flujos', () => {
   it('lista los flujos y lleva a Diseñar y a Ejecutar con el flujo elegido', async () => {
-    const entorno = crearEntorno({ 'GET /flujos': FLUJOS });
+    const entorno = crearEntorno({ 'GET /yo': YO, 'GET /flujos': FLUJOS });
     render(
       <entorno.Envoltorio>
         <Pantalla />
@@ -50,6 +58,7 @@ describe('pantalla Flujos', () => {
   it('«Nuevo flujo» envía nombre, familia y tratamiento con clave de idempotencia', async () => {
     const envios: SolicitudVista[] = [];
     const entorno = crearEntorno({
+      'GET /yo': YO,
       'GET /flujos': FLUJOS,
       'POST /flujos': (s: SolicitudVista) => {
         envios.push(s);
@@ -83,8 +92,23 @@ describe('pantalla Flujos', () => {
     });
   });
 
+  it('quien no es administrador no ve «Nuevo flujo»', async () => {
+    const entorno = crearEntorno({
+      'GET /yo': { ...YO, esAdministrador: false },
+      'GET /flujos': FLUJOS,
+    });
+    render(
+      <entorno.Envoltorio>
+        <Pantalla />
+      </entorno.Envoltorio>,
+    );
+    await screen.findByText('Compra de bienes');
+    expect(screen.queryByRole('button', { name: 'Nuevo flujo' })).toBeNull();
+  });
+
   it('muestra el error de la API al crear', async () => {
     const entorno = crearEntorno({
+      'GET /yo': YO,
       'GET /flujos': [],
       'POST /flujos': () =>
         respuestaProblema(403, { title: 'Prohibido', detail: 'Se requiere el rol Administrador' }),

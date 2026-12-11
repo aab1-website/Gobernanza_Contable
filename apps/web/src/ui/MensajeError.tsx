@@ -5,7 +5,14 @@ import { destinoDeVista } from './hash';
  * Error de la API en español. Un 403 de segundo factor (D-e3) lleva a la pantalla «Cuenta»; un 422
  * lista los `errores` que devuelve la API.
  */
-export function MensajeError({ error }: { error: unknown }) {
+export function MensajeError({
+  error,
+  confirmarSalida = false,
+}: {
+  error: unknown;
+  /** Con cambios sin guardar, «Ir a Cuenta» pide confirmación (el hash no dispara `beforeunload`). */
+  confirmarSalida?: boolean;
+}) {
   if (error === null || error === undefined) return null;
   if (!(error instanceof ErrorApi)) {
     return (
@@ -28,7 +35,21 @@ export function MensajeError({ error }: { error: unknown }) {
       )}
       {requiereSegundoFactor(error) && (
         <div>
-          <a href={destinoDeVista('cuenta')}>Ir a Cuenta</a>
+          <a
+            href={destinoDeVista('cuenta')}
+            onClick={(e) => {
+              if (
+                confirmarSalida &&
+                !window.confirm(
+                  'Tiene cambios sin publicar que se perderán al salir. ¿Desea salir?',
+                )
+              ) {
+                e.preventDefault();
+              }
+            }}
+          >
+            Ir a Cuenta
+          </a>
         </div>
       )}
     </div>

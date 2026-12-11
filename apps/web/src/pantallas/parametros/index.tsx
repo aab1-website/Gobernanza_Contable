@@ -60,8 +60,9 @@ function FilaParametro({ p, esAdministrador }: { p: Parametro; esAdministrador: 
       await queryClient.invalidateQueries({ queryKey: claveConsulta(empresaId, 'parametros') });
     },
   );
-  const numero = Number(valor);
-  const valorValido = valor.trim() !== '' && Number.isFinite(numero) && numero >= 0;
+  // Solo dígitos con decimales opcionales: «1e3» y similares no son valores válidos.
+  const valorValido = /^\d+(\.\d+)?$/.test(valor.trim());
+  const numero = valorValido ? Number(valor.trim()) : 0;
   const fechaValida = desde >= hoy;
   const tienePropio = p.valorEmpresa !== undefined && p.valorEmpresa !== null;
 
