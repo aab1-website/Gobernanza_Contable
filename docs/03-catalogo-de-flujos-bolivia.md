@@ -84,6 +84,26 @@ Pasos: registro del rendimiento (M, Tesorería) → validar número de extracto 
 
 Una instancia bloqueada se destraba corrigiendo los datos; la corrección queda en la bitácora con quién la hizo y qué cambió. Solo la hace el solicitante y solo toca el dato de la regla bloqueada. Si la matriz no tiene regla para el importe, la instancia se bloquea (deniega por defecto). En la fase 2 las decisiones de agente escalan siempre a una persona: los agentes llegan en la fase 6.
 
+## Segregación de funciones en el pago y personas mínimas por flujo
+
+Desde la fase 3 (decisión D-a, opción a, de Andrés, 2026-12-03), quien **solicitó** la instancia o **aprobó** una decisión en ella no ejecuta un paso marcado como pago (`configuracion.pago`): la API responde 403 `segregacion_funciones` (COSO, principio 10; ISO 37001:2025, 8.3). Se suma a la regla anterior de que quien solicita no aprueba. Cada persona puede tener varios roles, pero no puede cubrir con ellos esas funciones en una misma instancia.
+
+Las personas distintas que necesita una instancia de cada flujo, como mínimo, son:
+
+| Flujo | Paso de pago | Personas mínimas | Quiénes |
+| --- | --- | --- | --- |
+| Compras a pago | Pago al proveedor (13) | 3 | Solicitante; quien aprueba (paso 4 por matriz y paso 12, que pueden ser la misma persona); Tesorería |
+| Planillas | Pago de sueldos | 3 | Quien inicia (RRHH); quien aprueba por matriz; Tesorería |
+| Donativos | Pago del donativo | 3 | Solicitante; quien aprueba (gerencia general); Tesorería |
+| Inversión en activos | Pago al proveedor | 3 | Solicitante; quien aprueba por matriz; Tesorería |
+| Gastos y rendiciones | Ninguno (la entrega del fondo no se marca como pago; decisión D14, a validar por un profesional) | 2 | Solicitante; quien aprueba |
+| Venta a cobro | Ninguno (el cobro no es pago) | 2 | Quien inicia; quien aprueba el crédito |
+| Intereses e inversiones financieras | Ninguno | 2 | Tesorería, que registra; gerente financiero, que aprueba |
+
+En los flujos sin paso de pago, las dos personas salen de la regla de que quien solicita no aprueba.
+
+Una empresa con menos personas de las indicadas queda bloqueada en el paso de pago; la interfaz muestra el mensaje de la API. La decisión alternativa (b), que además impedía decidir dos veces en la misma instancia, se descartó: habría exigido al menos cuatro personas y cambiar la plantilla de Compras. La opción (c), con exclusiones configurables por paso en el diseñador, no se construyó. El control depende de que el diseño marque `pago` en el paso manual; no marcarlo lo desactiva para ese paso (riesgo anotado en el PR del motor, con dueño en las pantallas de diseño).
+
 ## Validaciones del diseño
 
 El diseñador revisa cada flujo mientras se edita:

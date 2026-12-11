@@ -103,7 +103,7 @@ flowchart LR
 - El rol de base de datos de la aplicación no es dueño de las tablas y no tiene `BYPASSRLS`. Las migraciones usan otro rol.
 - Un disparador impide que una empresa fije un parámetro global o un valor menos estricto que el global.
 
-Estas reglas ya están probadas. `db/pruebas/aislamiento_y_parametros.sql` ejecuta 109 comprobaciones (una por línea de `aislamiento_y_parametros.esperado`) con varias empresas y un rol sin privilegios, y todas dan el resultado esperado: sin empresa fijada no se ve nada, una empresa no puede leer, insertar ni modificar filas de otra, los parámetros menos estrictos se rechazan, el diseño publicado y la instancia no cambian y la bitácora no admite cambios ni borrados, y su cadena se verifica. Esa prueba debe correr en la canalización en cada cambio de esquema.
+Estas reglas ya están probadas. `db/pruebas/aislamiento_y_parametros.sql` ejecuta 140 comprobaciones (una por línea de `aislamiento_y_parametros.esperado`) con varias empresas y un rol sin privilegios, y todas dan el resultado esperado: sin empresa fijada no se ve nada, una empresa no puede leer, insertar ni modificar filas de otra, los parámetros menos estrictos se rechazan, el diseño publicado y la instancia no cambian y la bitácora no admite cambios ni borrados, y su cadena se verifica. Esa prueba debe correr en la canalización en cada cambio de esquema.
 
 ### 4.3 Control de versiones y flujo de trabajo
 
@@ -126,9 +126,11 @@ Estas reglas ya están probadas. `db/pruebas/aislamiento_y_parametros.sql` ejecu
 
 Google Cloud, región `us-east1`, solo con nivel gratuito mientras alcance. El detalle de servicios, límites y sustituciones está en `05-gcp-nivel-gratuito.md`.
 
-- **API:** una imagen Docker en Cloud Run, con escala a cero. Desde el bloque 5 de la fase 1 corre como servicio privado `api` (Node 24, Fastify), con una imagen por digest firmada con cosign, salida directa a la VPC hacia la VM y un despliegue automático a `staging` en cada push a `main`; un solo proyecto de Google Cloud hace de staging hasta la fase 7 (docs/05).
+- **API:** una imagen Docker en Cloud Run, con escala a cero. Desde el bloque 5 de la fase 1 corre como servicio `api` (Node 24, Fastify), con una imagen por digest firmada con cosign, salida directa a la VPC hacia la VM y un despliegue automático a `staging` en cada push a `main`. Fue privado hasta la fase 3; desde entonces es público (ver «Cliente web y API pública» más abajo); un solo proyecto de Google Cloud hace de staging hasta la fase 7 (docs/05).
 - **Base de datos:** PostgreSQL 16 en una VM e2-micro. Cloud SQL no tiene nivel gratuito permanente; es lo primero que se pagará cuando haya datos reales de una empresa.
-- **Cliente y evidencias:** Cloud Storage en la misma región.
+- **Cliente web:** la SPA de `apps/web` se compila con Vite y se publica en Firebase Hosting (`gobernanza-contable.web.app`, sin dominio propio). Un solo origen: `firebase.json` reescribe `/v1/**` al servicio `api` de Cloud Run en `us-east1`, de modo que no hay CORS. La CSP, HSTS y demás cabeceras de seguridad las fija Hosting; `/` y `/index.html` van con `no-cache` y los activos con huella son `immutable`. El despliegue de Hosting es parte del pipeline de `main` (componente `web` de `.devsecops.yml`) y `verificar-dist` rechaza publicar una compilación de prueba.
+- **Cliente web y API pública:** Hosting solo puede reescribir hacia un servicio que admita llamadas sin token de Google, así que el invocador `allUsers` del servicio `api` lo agrega Terraform (`api_publica`, con botón de Andrés). La protección pasa al código, como pide CR-03 para una API pública consumida por una SPA: JWT de Identity Platform verificado, App Check (§4.6 y §4.7), límites de tasa, `max-instances` y el presupuesto de alerta. Se deshace con `api_publica=false`. La reescritura a `us-east1` se comprobó en un canal de vista previa el 2026-12-11 (detalle en `docs/05` y `docs/07`).
+- **Evidencias:** Cloud Storage en la misma región (fase 5).
 - **Canalización (push a `main`):** compilar → pruebas con cobertura mínima y de contrato → prueba de aislamiento RLS → análisis de seguridad → imagen compilada, escaneada (Trivy) y con SBOM → publicación en Artifact Registry y firma con cosign → verificación de la firma → despliegue de una revisión nueva en Cloud Run (toma el 100 % del tráfico, sin traslado gradual) → prueba de humo y ZAP con token de identidad, que incluye la verificación de salud. Las migraciones son manuales por IAP, con autorización, y no forman parte del pipeline; la revisión anterior queda disponible para volver atrás.
 - **Sin tiempo de inactividad en la API:** revisiones de Cloud Run y migraciones en dos pasos (expandir, luego contraer). La base en una sola VM sí tiene ventanas de mantenimiento.
 - **Entornos:** un solo proyecto de Google Cloud al inicio. Desarrollo y pruebas corren en local con contenedores; separar entornos en la nube duplicaría recursos fuera del nivel gratuito.
@@ -137,8 +139,8 @@ Google Cloud, región `us-east1`, solo con nivel gratuito mientras alcance. El d
 ### 4.6 Alta seguridad
 
 - **Modelo de confianza cero:** toda petición se autentica y autoriza; ninguna red interna se considera confiable.
-- **Identidad:** Identity Platform; tokens de ID de una hora verificados en la API (RS256, emisor y audiencia exactos, proveedores permitidos) y la persona activa resuelta en la base en cada petición, de modo que desactivarla corta el acceso sin esperar al vencimiento del token. Alta solo por invitación. Autenticación reforzada para aprobar: TOTP habilitado desde el bloque 6 y exigido desde la fase 2 (decidir exige un TOTP de 12 horas o menos).
-- **Autorización en tres capas:** rol exigido por el paso, segregación de funciones (quien solicita no aprueba) y RLS como última barrera.
+- **Identidad:** Identity Platform; tokens de ID de una hora verificados en la API (RS256, emisor y audiencia exactos, proveedores permitidos) y App Check desde la fase 3 y la persona activa resuelta en la base en cada petición, de modo que desactivarla corta el acceso sin esperar al vencimiento del token. Alta solo por invitación. Autenticación reforzada para aprobar: TOTP habilitado desde el bloque 6 y exigido desde la fase 2 (decidir exige un TOTP de 12 horas o menos).
+- **Autorización en tres capas:** rol exigido por el paso, segregación de funciones (quien solicita no aprueba, y quien solicita o aprueba no ejecuta el paso de pago) y RLS como última barrera.
 - **Cifrado:** TLS 1.3 en tránsito; cifrado en reposo en base de datos y almacén de evidencias; secretos en un gestor de secretos.
 - **OWASP Top 10:** consultas parametrizadas, validación de esquema en toda entrada, cabeceras de seguridad y política de contenido estricta, registro de eventos de seguridad, análisis de dependencias.
 - **Evidencias:** cada archivo se guarda con su huella SHA-256 y fecha de conservación; se sirve con URL firmada de corta duración.
@@ -156,7 +158,14 @@ Google Cloud, región `us-east1`, solo con nivel gratuito mientras alcance. El d
 | Exportación al libro mayor | 6 por hora por empresa | Operación pesada |
 | Llamadas al agente de IA | Cuota diaria por empresa | Control de costo |
 
-Sin balanceador ni Cloud Armor, que son de pago, los límites se aplican en un middleware de la API con contadores en una tabla de PostgreSQL. Además, el número máximo de instancias de Cloud Run acota el consumo total. Las respuestas `429` incluyen `Retry-After`. Cuando haya más de una instancia sostenida, los contadores pasan a Redis.
+Sin balanceador ni Cloud Armor, que son de pago, los límites se aplican en la API. Además, el número máximo de instancias de Cloud Run acota el consumo total. Las respuestas `429` incluyen `Retry-After`. Cuando haya más de una instancia sostenida, los contadores pasan a Redis.
+
+**Construido en la fase 3** (`apps/api/src/limites.ts`, migración 0005; variable `LIMITES_TASA`):
+
+- **Por IP, sin autenticar:** 30 por minuto, en memoria de cada instancia; las direcciones IPv6 se agrupan por /64. La IP del cliente es la entrada de `X-Forwarded-For` que indica `IP_SALTOS_PROXY` (cantidad de proxies propios; detrás de Hosting hay que medirla, porque un valor equivocado agrupa a todos los clientes o deja que el cliente evada el límite). Las IP no se registran.
+- **Por persona (300), por empresa (3.000) y decisiones (20 por persona):** en PostgreSQL, con la función `consumir_cupos` (ventana fija de 60 s, `SECURITY DEFINER`, tabla `cupo_tasa` con RLS `FORCE`). Se llama en una sentencia propia antes de la transacción de negocio. El cupo de una empresa solo se cuenta si la persona tiene membresía activa en ella, de modo que un `X-Empresa-Id` ajeno no agota la cuota de otra empresa.
+- **Sin construir:** exportación al libro mayor (fase 4) y llamadas al agente de IA (fase 6).
+- **App Check** (`apps/api/src/app-check.ts`): el cliente envía `X-Firebase-AppCheck` y la API lo verifica con `jose` (RS256, emisor y audiencia exactos, la app web en la lista admitida). `APPCHECK_MODO` vale `apagado`, `observar` (verifica y registra el resultado sin bloquear) o `exigir` (401 sin token válido; con el JWKS caído falla cerrado). En staging se observa 7 días y después se exige; `production` rechaza `apagado`.
 
 ### 4.8 Caché multinivel
 
@@ -171,7 +180,8 @@ Sin balanceador ni Cloud Armor, que son de pago, los límites se aplican en un m
 - **Tipo:** SPA con React y TypeScript, compilada con Vite. No hay contenido público que justifique renderizado en servidor.
 - **Capas:** componentes de interfaz sin lógica de negocio, capa de servicios generada desde el contrato OpenAPI, y estado de servidor con TanStack Query. El estado local de interfaz no se mezcla con el de servidor.
 - **Diseñador de flujos:** lienzo con React Flow sobre el mismo modelo de pasos del prototipo.
-- **Módulos de pantalla:** panel, catálogo de flujos, diseñador, matriz de autoridad, ejecución, tabla unificada, trazabilidad y parámetros. Son las ocho pantallas ya resueltas en el prototipo, con selector de empresa en la cabecera.
+- **Módulos de pantalla:** panel, catálogo de flujos, diseñador, matriz de autoridad, personas y roles, ejecución, cuenta, parámetros, tabla unificada y trazabilidad, con selector de empresa en la cabecera. La fase 3 construyó todas salvo las dos últimas, que son pestañas deshabilitadas («Disponible en la fase 4») hasta que existan `/registros` y `/traza`.
+- **Implementación (fase 3):** `apps/web`, con enrutador por hash, `openapi-fetch` sobre el contrato (envía `Authorization`, `X-Empresa-Id`, `X-Firebase-AppCheck` y una `Idempotency-Key` estable al reintentar) y caché de TanStack Query que se vacía al cambiar de empresa. Ingreso con correo y contraseña o Google, y TOTP enrolado desde «Cuenta». El diseño se edita en memoria, sin `localStorage`, con aviso de cambios sin publicar. El archivo de una evidencia no se sube: el navegador calcula su SHA-256 y envía solo los metadatos.
 - **Rendimiento:** carga diferida por pantalla, tablas virtualizadas para bitácora y tabla unificada.
 
 ## 5. Agentes de IA en las decisiones
@@ -216,7 +226,7 @@ Gobernanza_Contable/
 └── infra/terraform/            (al aprobar) infraestructura como código
 ```
 
-Las entradas marcadas «al aprobar» ya existen, salvo `apps/web/`, que llega en la fase 3. La estructura real está en la tabla «Dónde está cada cosa» de `CLAUDE.md`.
+Las entradas marcadas «al aprobar» ya existen. La estructura real está en la tabla «Dónde está cada cosa» de `CLAUDE.md`.
 
 ## 7. Tecnologías recomendadas
 
