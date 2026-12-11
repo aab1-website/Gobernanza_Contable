@@ -53,7 +53,7 @@ Fuentes, consultadas el 2026-11-23: cloud.google.com/iam/pricing, cloud.google.c
 | API | Cloud Run, facturación por solicitud | 2 millones de solicitudes; 180.000 vCPU-segundo; 360.000 GB-segundo; 1 GB de salida | Un servicio, escala a cero |
 | Base de datos | PostgreSQL 16 en una VM e2-micro de Compute Engine | 1 VM e2-micro; 30 GB de disco estándar; 1 GB de salida | Única instancia, con seguridad a nivel de fila |
 | Evidencias | Cloud Storage regional | 5 GB; 5.000 operaciones clase A; 50.000 clase B | Archivos adjuntos de cada acción |
-| Cliente web | Cloud Storage o Firebase Hosting | Dentro de los 5 GB anteriores, o el plan sin costo de Firebase | Activos estáticos de la SPA |
+| Cliente web | Firebase Hosting (elegido en la fase 3) | 10 GB de almacenamiento; transferencia de 360 MB por día o 10 GB al mes, según la fuente (ver «Recursos de la fase 3») | Activos estáticos de la SPA, con la API reescrita en el mismo origen |
 | Secretos | Secret Manager | 6 versiones activas; 10.000 accesos | Credenciales de base de datos y claves |
 | Imágenes | Artifact Registry | 0,5 GB | Una imagen de la API; borrar versiones antiguas |
 | Compilación | Cloud Build | 2.500 minutos | Canalización de integración y despliegue |
@@ -129,13 +129,17 @@ Seguridad del bloque:
 - **Diferidos:** PgBouncer (el pool en proceso y el tope de instancias bastan), Binary Authorization (exige KMS) y el trabajo de Cloud Run para las migraciones, que siguen manuales por IAP.
 - **Reglas de nombres:** `/healthz` no se usa porque Cloud Run reserva en `*.run.app` las rutas que terminan en «z»; la salud es `/salud`.
 
-Variables y secretos de GitHub (valores en el archivo de preparación del bloque; nada con valores reales en el repositorio):
+Variables y secretos de GitHub (nombres exactos; los valores no están en el repositorio). La tabla refleja el estado tras la fase 3; los de Firebase y App Check se explican en «Recursos de la fase 3».
 
 | Nombre | Tipo | Valor |
 | --- | --- | --- |
 | `GCP_WIF_PROVIDER` | Secreto | Salida `wif_provider` de Terraform |
 | `GCP_SA_DEPLOY_STAGING` | Secreto | Salida `cuenta_servicio_deploy_staging` |
 | `GCP_SA_DAST_STAGING` | Secreto | Salida `cuenta_servicio_dast_staging` |
+| `IDP_API_KEY` | Secreto | Clave web de Identity Platform. Era una variable; GitHub imprimía su valor en la cabecera del paso, por eso pasó a secreto y se rotó (2026-12-10). La fija `crear-usuario-prueba.sh` |
+| `PRUEBA_IDENTIDAD_CLAVE_STAGING` | Secreto | Contraseña de la persona de prueba de `prueba-identidad` |
+| `APPCHECK_DEBUG_TOKEN_STAGING` | Secreto | Token de depuración de App Check para `prueba-identidad` con el modo `exigir`. Aún no existe: se crea en el paso 10 del plan de la fase 3 |
+| `PRUEBA_IDENTIDAD_CORREO` | Variable | Correo de la persona de prueba (dominio `.invalid`) |
 | `GCP_REGION` | Variable | `us-east1` |
 | `ARTIFACT_REGISTRY_REPO` | Variable | `apps` |
 | `CLOUD_RUN_SA_STAGING` | Variable | Salida `cuenta_servicio_api_runtime` |
@@ -144,7 +148,16 @@ Variables y secretos de GitHub (valores en el archivo de preparación del bloque
 | `PGHOST_STAGING` | Variable | Salida `ip_interna_postgres` |
 | `HEALTH_PATH` | Variable | `/salud` |
 | `NODE_VERSION` | Variable | `24` |
+| `TERRAFORM_VERSION` | Variable | Versión de Terraform del CI (si falta, usa `~> 1.13`) |
+| `FIREBASE_WEB_APP_ID` | Variable | Identificador de la app web de Firebase (salida de Terraform). Es también la lista `APPCHECK_APP_IDS` de la API |
+| `RECAPTCHA_SITE_KEY` | Variable | Clave de sitio de reCAPTCHA Enterprise (salida de Terraform; pública) |
+| `APPCHECK_MODO_STAGING` | Variable | `observar` desde el despliegue de la fase 3; pasa a `exigir` a partir del 2026-12-18. El despliegue rechaza `apagado` con la API pública |
+| `APPCHECK_PROYECTO_NUMERO` | Variable | Número del proyecto (solo dígitos; de él salen el emisor y la audiencia de App Check) |
+| `IP_SALTOS_PROXY_STAGING` | Variable | Entradas que añaden los proxies propios a `X-Forwarded-For` (0 a 3). Hoy `1`; se mide detrás de Hosting (pendiente con dueño) |
+| `FIREBASE_DEPLOY_ONLY` | Variable | `hosting`: `firebase.json` solo declara Hosting y el despliegue falla cerrado con otro valor |
 | Environment `staging` | Entorno | Solo despliegues desde `main` |
+
+Las variables de la API (`APPCHECK_MODO`, `APPCHECK_PROYECTO_NUMERO`, `APPCHECK_APP_IDS`, `LIMITES_TASA`, `IP_SALTOS_PROXY`, entre otras) están en `apps/api/VARIABLES.md`; el despliegue las toma de las variables de arriba.
 
 ## Recursos de la fase 1, bloque 6 (identidad de personas)
 
@@ -157,7 +170,7 @@ Precios leídos el 2026-11-27 en https://cloud.google.com/identity-platform/pric
 | Identity Platform | `infra/terraform/base/identidad_personas.tf` | Correo con contraseña; alta y baja desde el cliente desactivadas; sin teléfono ni anónimo; MFA habilitado solo con TOTP; dominios autorizados `localhost` y el de Firebase del proyecto; registro de cada petición en Cloud Logging (dentro de los 50 GiB) |
 | Política de contraseñas y protección contra la enumeración | `infra/gcp/configurar-identidad.sh` | 12 caracteres o más con mayúscula, minúscula y número (ENFORCE). El proveedor de Terraform 8.11 no los admite |
 | Proveedor `google.com` | `infra/gcp/configurar-identidad.sh --google` | Cliente OAuth web creado por Andrés en la consola (pantalla de consentimiento con `openid`, `email` y `profile`); su secreto no pasa por Terraform ni queda en el estado |
-| Clave de API `gc-identidad-web` | `identidad_personas.tf` | Restringida a `identitytoolkit` y `securetoken`. Es un identificador público; la restricción por dominio y App Check llegan con el cliente web (fase 3) |
+| Clave de API `gc-identidad-web` | `identidad_personas.tf` | Restringida a `identitytoolkit` y `securetoken` (en la fase 3 se agregó `firebaseappcheck`). Es un identificador público; la restricción por referente está preparada y apagada (`clave_web_con_referentes`, ver «Recursos de la fase 3») |
 | Retiro de `roles/editor` de la cuenta por defecto de Compute | `identidad_personas.tf` | Nada la usa; reduce quién podría firmar tokens personalizados |
 | Persona y «Empresa de prueba» | `infra/gcp/crear-usuario-prueba.sh` | Solo datos ficticios en staging, para el job `prueba-identidad` |
 
@@ -165,18 +178,49 @@ Notas de operación:
 
 - **Proyecto de cuota.** La API de Identity Platform rechaza credenciales de usuario sin proyecto de cuota: Terraform se corre con `USER_PROJECT_OVERRIDE=true GOOGLE_BILLING_PROJECT=gobernanza-contable`, y los guiones envían `x-goog-user-project`.
 - **Sin `sms_region_config`.** La API no guarda una lista de permitidos vacía y dejaba una diferencia perpetua. Ningún SMS puede salir porque el teléfono está apagado y el único segundo factor es TOTP; los dos están declarados en Terraform.
-- **API privada.** Cloud Run sigue exigiendo `run.invoker`; el token de Google viaja en `X-Serverless-Authorization` y el de la persona en `Authorization`. Abrirla a internet (con App Check y límite de tasa por IP) se decide en la fase 3.
+- **API privada (hasta la fase 3).** Cloud Run exigía `run.invoker`; el token de Google viaja en `X-Serverless-Authorization` y el de la persona en `Authorization`. La fase 3 la abrió a internet (ver «Recursos de la fase 3»); los llamadores de los guiones y del CI siguen enviando el token de Google.
 - **Resuelto en la fase 2:**
   - La empresa activa se valida en la misma transacción de cada ruta: `enTransaccionDeEmpresa` es la única puerta para fijarla.
   - Decidir exige un TOTP de 12 horas o menos. Se probó en staging con TOTP real: 403 sin TOTP.
   - El dueño de `usuario_por_sub` es el rol `gc_definidor`, sin login (migración 0003).
   - La invitación de personas y el alta de empresas son guiones del repositorio (`infra/gcp/invitar-persona.sh`, `alta-empresa.sh`) que corre Claude con el botón de Andrés; no hay ruta de administración en la API ni permisos de IAM para crear cuentas desde Cloud Run.
   - `REVOKE TEMPORARY` en vigor en staging: ni `public` ni `app` crean tablas temporales.
+- **Resuelto en la fase 3:** la API se abrió a internet con App Check y límites de tasa por IP, persona, empresa y decisiones, y el TOTP se enrola desde el cliente web (pantalla «Cuenta»).
 - **Sigue pendiente:**
-  - Abrir la API a internet con App Check y límite de tasa por IP, persona y empresa (fase 3).
-  - Enrolar el TOTP desde el cliente web (fase 3); hoy solo lo enrola `infra/gcp/probar-flujos-staging.sh` durante la corrida y lo retira al final.
   - Cloud SQL antes de cargar datos reales (fase 7).
   - Anclaje externo de la última huella de la bitácora (producción).
+  - Los pendientes de la fase 3 con dueño están en `docs/07-cierre-fase-3.md`.
+
+## Recursos de la fase 3 (cliente web y API pública)
+
+Plan aprobado por Andrés el 2026-12-03 (decisiones D-c, D-c2 y D-c3, todas en su opción a). Costo esperado: 0 USD. Las cifras y las fuentes de abajo son las del plan, consultadas el 2026-12-03; lo que se comprobó en staging lleva su fecha.
+
+| Pieza | Dónde | Costo y límite | Fuente |
+| --- | --- | --- | --- |
+| Firebase Hosting, sitio `gobernanza-contable.web.app` (sin dominio propio) | `firebase.json`; despliegue del componente `web` de `.devsecops.yml` | 10 GB de almacenamiento. Transferencia: 360 MB por día en la página de precios y 10 GB al mes en la guía de cuotas (las dos fuentes se contradicen); por encima, 0,15 USD por GB | firebase.google.com/pricing y firebase.google.com/docs/hosting/usage-quotas-pricing |
+| Reescritura `/v1/**` → Cloud Run `api` | `firebase.json` | Una solicitud reescrita tiene un límite de 60 s. Misma región (`us-east1`), sin CORS | firebase.google.com/docs/hosting/full-config y firebase.google.com/docs/hosting/cloud-run |
+| App Check con reCAPTCHA Enterprise | `infra/terraform/base/cliente_web.tf` | 10.000 evaluaciones al mes gratis **por organización**; con facturación, de 10.001 a 100.000 se cobran 8 USD fijos. El proyecto no tiene organización: se confirma en la primera factura | docs.cloud.google.com/recaptcha/docs/billing-information y docs.cloud.google.com/recaptcha/docs/compare-tiers |
+| App Check verificado en la API | `apps/api/src/app-check.ts` | 0 USD (verificación local con el JWKS público) | firebase.google.com/docs/app-check/custom-resource-backend |
+| API pública (`allUsers` como invocador) | `infra/terraform/base/api_publica.tf` | Cloud Run: 2 millones de solicitudes, 180.000 vCPU-s y 360.000 GiB-s gratis, **compartidos por la cuenta de facturación**. Ver el peor caso abajo | cloud.google.com/run/pricing |
+| Límites de tasa | `apps/api/src/limites.ts`, `consumir_cupos` | 0 USD; una consulta más a PostgreSQL por solicitud autenticada (se vigila la latencia de `/salud` en la e2-micro) | — |
+
+**Reescritura de Hosting en `us-east1`.** La documentación de Firebase la admite y un informe de usuario decía lo contrario («Cloud Run region is not supported»). Se resolvió probando: el 2026-12-11 se publicó un canal temporal de vista previa (`prueba-f3`, vence el 2026-12-18) y la reescritura se aceptó; la API, todavía privada entonces, respondió 403. Quedó comprobado también que la CSP y las cabeceras llegan completas, que `/` y `/index.html` van con `no-cache`, que los activos son `immutable` y que la página carga sin violaciones de CSP. Hosting impone además su propio HSTS en `web.app` (`max-age=31556926; includeSubDomains; preload`), que reemplaza al de `firebase.json`. Alternativa descartada: API Gateway delante del Cloud Run privado (2 millones de llamadas gratis por cuenta y luego 3 USD por millón, más la salida por GB, 0,105 USD en Norteamérica; segundo contrato OpenAPI 2.0 y App Check igual en la API) y la API pública directa en `run.app` con CORS.
+
+**API pública y su peor caso de costo.** Con `max-instances=2`, dos instancias ocupadas todo el mes consumirían unos 5,18 millones de vCPU-s frente a 180.000 gratis. A la tarifa publicada de Cloud Run (unos 0,000024 USD por vCPU-s y 0,0000025 USD por GiB-s; **cifra aproximada de la preparación del plan, a confirmar en la página de precios**), ese peor caso ronda los 125 USD al mes si nadie corta el ataque. El presupuesto de 1 USD solo avisa. Mitigaciones: JWT verificado, App Check, límites de tasa y `max-instances`. Para cerrarla basta un `apply` con `api_publica=false` (un minuto) y `acceso: iam` en el manifiesto.
+
+**Cómo aplicar Terraform desde la fase 3.** La API se abrió el 2026-12-11 con `terraform apply -var api_publica=true`, con botón de Andrés (amplía IAM: `roles/run.invoker` para `allUsers` sobre el servicio `api`). La variable vale `false` por defecto: **todo `apply` posterior debe llevar `-var api_publica=true`**, o Terraform retirará el invocador y cerrará la API sin aviso (el humo y ZAP de `main` fallarían con 403). Antes de cada `apply`, el `plan` debe mostrar cero cambios sobre ese recurso.
+
+**IAM ampliado en esta fase** (con aprobación de Andrés): `roles/firebasehosting.admin` a nivel de proyecto para `deploy-staging` (ningún rol predefinido más estrecho permite publicar) e invocador `allUsers` en el servicio `api`. La identidad federada sigue limitada a `main` y al Environment `staging`. Mejora opcional: un rol personalizado que quite crear y borrar sitios.
+
+**Firebase y la clave de API.** `google_firebase_web_app` solo existe en el proveedor `google-beta` (8.12.0, fijado igual que `google`). Se registra con `api_key_id` para que Firebase no cree una clave sin restricciones. La clave `gc-identidad-web` se rotó el 2026-12-10 (pasó a `gc-identidad-web-2`, con las mismas restricciones) porque su valor había quedado visible en los registros del CI. Existe además una clave «Browser key (auto created by Firebase)» del 2026-11-27, con destinos amplios y sin uso, que se borra o se restringe aparte, con botón.
+
+**Restricción de la clave por referente.** `clave_web_con_referentes=true` limita la clave a `web.app`, `firebaseapp.com` y `localhost:5173`. Está apagada (`false`) porque rompe a los llamadores sin `Referer`; `prueba-identidad` ya lo envía. Se enciende con un `apply` después de la fase 3 (pendiente con dueño).
+
+**CSP y orígenes de Google.** Lección de otro proyecto del propietario: los orígenes de Google van en `script-src` **y** en `frame-src`. `firebase.json` los declara para el ingreso con Google y reCAPTCHA. El dominio `gobernanza-contable.web.app` está en `authorized_domains` de Identity Platform; los de los canales de vista previa no (se agrega el dominio exacto mientras dura la prueba, nunca `web.app` completo). En la clave de reCAPTCHA y en `authorized_domains` queda `localhost`, que se quita cuando App Check pase a `exigir`.
+
+**Variables y secretos nuevos:** ver la tabla de la fase 1, bloque 5.
+
+**Pendientes con dueño:** `docs/07-cierre-fase-3.md`.
 
 ## Límites prácticos de la base en e2-micro
 
@@ -197,7 +241,7 @@ Medidas obligatorias mientras se use:
 | Se exige un compromiso de disponibilidad | Cloud SQL con alta disponibilidad |
 | Más de 5 GB de evidencias | Almacenamiento adicional de Cloud Storage |
 | Más de una instancia de la API de forma sostenida | Redis gestionado para caché y límites compartidos |
-| Exposición pública con tráfico hostil | Balanceador con Cloud Armor |
+| Exposición pública con tráfico hostil (la API ya es pública desde la fase 3, protegida solo en el código) | Balanceador con Cloud Armor |
 
 La primera fila es la decisiva. El nivel gratuito es adecuado para desarrollo, pruebas y demostraciones; guardar el respaldo contable real de una empresa en una VM sin respaldo gestionado no es un riesgo que convenga asumir para ahorrar el costo de una base pequeña.
 

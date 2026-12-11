@@ -9,6 +9,7 @@ El esquema completo está en `db/schema.sql`. Este documento explica la tabla un
 | Gobernanza global | Plataforma | `parametro_def`, `parametro_pais`, `plantilla_flujo`, `control_obligatorio` | ¿Qué es común a todas las empresas? |
 | Tenencia | Plataforma y empresa | `empresa`, `usuario`, `membresia`, `rol`, `usuario_rol` | ¿Quién pertenece a qué empresa y con qué rol? |
 | Diseño | Empresa | `parametro_empresa`, `flujo`, `flujo_version`, `paso`, `regla_autoridad` | ¿Cómo debe hacerse en esta empresa? |
+| Borde | Plataforma | `cupo_tasa` (contador técnico de los límites de tasa, sin datos de negocio; RLS `FORCE` y una política solo para `gc_definidor`, y solo `consumir_cupos` llega a ella) | ¿Cuántas solicitudes lleva cada persona, empresa y decisión en el último minuto? |
 | Ejecución | Empresa | `instancia`, `accion`, `evidencia` | ¿Qué se hizo, quién, cuándo, por qué y con qué respaldo? |
 | Salida contable | Empresa | `registro_unificado`, `registro_linea` | ¿Qué debe llegar al libro mayor? |
 
@@ -105,7 +106,27 @@ Consecuencias:
 - La `huella_cierre` de un registro compromete toda la historia previa de la empresa hasta ese punto.
 - La verificación es un recorrido lineal que puede ejecutar un auditor sin acceso de escritura.
 
-Refuerzo recomendado para producción, aún no construido: publicar periódicamente la última huella fuera del sistema (correo certificado, sello de tiempo o un tercero). La asignación de `secuencia` serializada por empresa ya está en la base. La bitácora solo registra acciones de instancias: los cambios de diseño, parámetros, membresías y roles no entran a la cadena (decisión de Andrés pendiente).
+Refuerzo recomendado para producción, aún no construido: publicar periódicamente la última huella fuera del sistema (correo certificado, sello de tiempo o un tercero). La asignación de `secuencia` serializada por empresa ya está en la base. 
+### Cambios de gobernanza en la misma cadena
+
+Desde la fase 3 (migración 0005, decisión de Andrés del 2026-12-03) los cambios de gobernanza también entran a la cadena de la empresa, de modo que `verificar_cadena()` los cubre junto con las acciones de las instancias. Son acciones **sin instancia**:
+
+- `accion.instancia_id` admite nulo, con la restricción `accion_instancia_o_cambio_ck`: sin instancia, la acción no tiene paso, su actor es una persona o el sistema (nunca un agente) y `datos` lleva la clave `objeto`.
+- Registran cambios de diseño (flujos y versiones publicadas, con la huella del diseño), de parámetros, de matriz, de roles y de membresías. Las escrituras de la API dejan la acción en la misma transacción; una escritura rechazada no deja acción. Los guiones de `db/admin` registran «Alta por guion» con actor `sistema`, solo si hubo un cambio real; el formato de `datos` de esas acciones difiere del de la API y la pantalla de cambios admite ambos.
+- `GET /v1/cambios` las lista por cursor sin exponer correos ni `sub`; el panel muestra los últimos 20.
+- El índice parcial `accion_cambios_idx` las ubica por empresa y secuencia.
+- **No cambian las huellas existentes:** `accion_contenido_canonico` no se tocó, y un `instancia_id` nulo entra como `null` en el arreglo.
+- **Son permanentes.** Como toda acción, son inmutables: una migración posterior puede dejar de admitir acciones nuevas sin instancia, pero no quitar las ya escritas.
+
+## 5-bis. Matriz de autoridad sin superposición
+
+La matriz (`regla_autoridad`) asigna a cada tramo de importe, por familia, la regla que decide. Desde la migración 0005 no admite tramos superpuestos:
+
+- Un `CHECK` exige `vigente_hasta >= vigente_desde`.
+- El disparador `regla_autoridad_sin_superposicion` (`plpgsql`, `search_path` fijo) toma un candado consultivo por empresa y familia y rechaza una fila cuyo tramo `[desde, hasta)` se cruce con otro de la misma empresa y familia **y** cuya vigencia `[vigente_desde, vigente_hasta)` también se cruce. El mismo tramo en la otra familia, o con la vigencia anterior cerrada, o en otra empresa, no cuenta como superposición. No usa extensiones (se descartó `btree_gist`).
+- La API (`PUT /v1/matriz/{familia}`) responde 422 «Los tramos de la matriz se superponen.» y, para un vacío, devuelve un aviso («Desde Bs A en adelante no hay regla: …»). Un vacío no impide guardar, porque una instancia cuyo importe no tiene regla ya se bloquea (decisión 8 de la fase 2).
+- El motor conserva `matriz_ambigua` como segunda barrera.
+- Los guiones de alta ya comprobaban las superposiciones.
 
 ## 6. Entrega al sistema contable
 
@@ -119,7 +140,9 @@ La estructura está orientada a los módulos de ISO 21378:2019 (Libro Mayor, cl�
 | --- | --- |
 | `paso.norma` en cada paso | Compendio normativo: cita «Norma:edición, cláusula» |
 | `regla_autoridad` | COSO, principio 3; ISO 37001:2025, 5.3.3 |
-| Segregación solicitante/aprobador | COSO, principio 10; ISO 37001:2025, 8.3; ISO/IEC 27001 A.5.3 |
+| Segregación solicitante/aprobador, y de ambos frente al pago | COSO, principio 10; ISO 37001:2025, 8.3; ISO/IEC 27001 A.5.3 |
+| Cambios de gobernanza en la cadena | ISO/IEC 27001 A.8.15 |
+| El administrador no cambia sus propios roles | ISO/IEC 27001 A.5.3 y A.5.18 |
 | `accion` inmutable y encadenada | COSO, principio 11; ISO/IEC 27001 A.8.15; ISO 15489-1, 5.2.2 |
 | `evidencia.conservar_hasta` | ISO 15489-1, 8.5; Ley 2492, art. 59 |
 | Identificador único de la cadena | ISO 9001, 8.5.2 |
