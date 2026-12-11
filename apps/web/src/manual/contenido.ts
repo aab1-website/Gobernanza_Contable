@@ -130,7 +130,7 @@ export const SECCIONES: readonly Seccion[] = [
         '«Nuevo flujo» pide un nombre de 3 a 120 caracteres, la familia y el tratamiento fiscal. El botón aparece solo para quien administra la empresa.',
       ),
       p(
-        `${LECTURA} Para crear un flujo hace falta el rol «Administrador de la empresa» y la verificación en dos pasos reciente. Sin el rol, la plataforma responde «Sin permiso».`,
+        `${LECTURA} Para crear un flujo hace falta el rol «Administrador de la empresa» y la verificación en dos pasos reciente. La plataforma comprueba primero la verificación en dos pasos y después el rol; sin el rol responde «Sin permiso».`,
       ),
     ],
     fuentes: ['apps/web/src/pantallas/flujos/index.tsx', 'apps/api/src/rutas/diseno.ts'],
@@ -194,7 +194,7 @@ export const SECCIONES: readonly Seccion[] = [
         'Una familia sin tramos no puede decidir ninguna operación por matriz.',
       ),
       p(
-        `${LECTURA} Agregar, quitar y guardar tramos exige el rol «Administrador de la empresa» y la verificación en dos pasos reciente. Sin el rol, los campos aparecen deshabilitados.`,
+        `${LECTURA} Agregar, quitar y guardar tramos exige el rol «Administrador de la empresa» y la verificación en dos pasos reciente. La plataforma comprueba primero la verificación en dos pasos y después el rol. Sin el rol, los campos aparecen deshabilitados.`,
       ),
     ],
     fuentes: [
@@ -214,7 +214,7 @@ export const SECCIONES: readonly Seccion[] = [
         'Nueva instancia: elija el flujo e indique descripción, contraparte, importe en Bs, número y fecha del documento, medio de pago (transferencia, cheque o efectivo), si tiene factura y, en costos con IVA, si es un bien o un servicio. Las declaraciones del solicitante (contraparte verificada y gasto dentro del presupuesto) las hace quien inicia la operación. La fecha del documento no puede ser posterior a hoy.',
         'Paso manual: si le corresponde, escriba una nota y adjunte evidencias; luego «Registrar paso». El archivo no se sube: la plataforma registra solo su huella digital.',
         'Decisión: lea los criterios, escriba el fundamento (mínimo 10 caracteres) y pulse «Aprobar» o «Rechazar». Una operación rechazada termina ahí.',
-        'Corregir y reintentar: cuando una regla automática no se cumple, la operación queda «Bloqueada». Solo quien la solicitó puede corregir el dato que usa esa regla, con un fundamento de al menos 10 caracteres, y la operación se reintenta. Si el bloqueo es por la matriz o por la configuración del paso, no hay datos que corregir: se reintenta tras arreglar la causa.',
+        'Corregir y reintentar: cuando una regla automática no se cumple, la operación queda «Bloqueada». Solo quien la solicitó puede corregir el dato que usa esa regla y reintentar, desde «Corregir y reintentar», con un fundamento de al menos 10 caracteres. Si el bloqueo es por la matriz o por la configuración del paso, no hay datos que corregir: quien la solicitó la reintenta sin corregir nada, una vez arreglada la causa.',
         'Cada operación muestra su recorrido por pasos y su bitácora, con el fundamento y las huellas de cada acción.',
       ),
       p(
@@ -264,7 +264,7 @@ export const SECCIONES: readonly Seccion[] = [
         '«Fijar» guarda el valor propio con su fecha de vigencia y «Retirar» lo elimina para volver al valor global.',
       ),
       p(
-        `${LECTURA} Fijar y retirar valores exige el rol «Administrador de la empresa» y la verificación en dos pasos reciente; los controles de edición aparecen solo para quien administra.`,
+        `${LECTURA} Fijar y retirar valores exige el rol «Administrador de la empresa» y la verificación en dos pasos reciente (se comprueba primero la verificación y después el rol); los controles de edición aparecen solo para quien administra.`,
       ),
     ],
     fuentes: ['apps/web/src/pantallas/parametros/index.tsx', 'apps/api/src/rutas/parametros.ts'],
@@ -283,7 +283,11 @@ export const SECCIONES: readonly Seccion[] = [
         'El rol «Administrador de la empresa» es el que habilita los cambios de diseño, matriz, parámetros y personas.',
       ),
       p(
-        `${LECTURA} Crear roles, asignarlos y retirarlos, y activar o desactivar membresías exige el rol «Administrador de la empresa» y la verificación en dos pasos reciente.`,
+        `${LECTURA} Crear roles, asignarlos y retirarlos, y activar o desactivar membresías exige el rol «Administrador de la empresa» y la verificación en dos pasos reciente (se comprueba primero la verificación y después el rol).`,
+      ),
+      lista(
+        'Nadie cambia sus propios roles ni su propia membresía: «No puede cambiar sus propios roles ni su membresía; lo hace otro administrador.»',
+        'La empresa debe conservar al menos un administrador: «La empresa debe conservar al menos una persona con el rol «Administrador de la empresa».»',
       ),
     ],
     fuentes: [
@@ -322,7 +326,7 @@ export const SECCIONES: readonly Seccion[] = [
         'El pago no lo ejecuta quien solicitó la operación ni quien aprobó una decisión de esa misma operación.',
         'Solo quien solicitó una operación bloqueada puede corregir sus datos.',
         'Toda decisión y toda corrección exigen un fundamento de al menos 10 caracteres.',
-        'Al diseñar un flujo, el control de segregación avisa si el rol que aprueba es el mismo que solicita.',
+        'Al diseñar un flujo, el control de segregación señala una decisión que no va por matriz cuando el rol que decide es el mismo del primer paso, si este es manual. Según la configuración global puede ser un error, que impide publicar, o un aviso.',
       ),
       p(
         'Agentes de IA: hasta la fase 6 no hay agente habilitado. Si un paso se configura con un agente, la decisión siempre pasa a una persona. Cuando se habilite, el agente nunca decidirá por encima del menor de tres límites: el del paso, el de la empresa y el global.',
@@ -343,7 +347,7 @@ export const SECCIONES: readonly Seccion[] = [
       ),
       lista(
         '«No autorizado» («La solicitud no se pudo completar (código 401)»): la sesión no es válida o venció. Ingrese de nuevo.',
-        '«Sin permiso» con «Se requiere el rol «Administrador de la empresa»»: la acción es de administración y su cuenta no tiene ese rol vigente hoy. Pídalo a un administrador.',
+        '«Sin permiso» con «Se requiere el rol «Administrador de la empresa»»: la acción es de administración y su cuenta no tiene ese rol vigente hoy (se comprueba después de la verificación en dos pasos). Pídalo a un administrador.',
         '«Sin permiso» por rol en un paso: «La decisión del paso … corresponde al rol …» o «El paso … lo ejecuta el rol …». Otro rol debe actuar.',
         '«Sin permiso» por segregación de funciones: «Segregación de funciones: quien solicita no puede aprobar.», «quien solicita no ejecuta el pago» o «quien aprobó una decisión de esta instancia no ejecuta el pago». Debe actuar otra persona.',
         '«Verificación en dos pasos» («Esta acción exige verificación en dos pasos reciente. Ingrese de nuevo con el código de su aplicación desde «Cuenta».»): la sesión no trae el código o su ingreso tiene más de 12 horas. Si nunca la activó, hágalo en «Cuenta»; si venció, ingrese de nuevo con el código.',

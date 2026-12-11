@@ -47,6 +47,8 @@ test('menú y manual', async ({ page }) => {
   await boton.click();
   await expect(boton).toHaveAttribute('aria-expanded', 'false');
   await page.reload();
+  // La identidad de prueba vive solo en memoria: tras recargar hay que ingresar de nuevo.
+  await ingresar(page, 'ana');
   await expect(page.getByRole('button', { name: 'Menú' })).toHaveAttribute(
     'aria-expanded',
     'false',

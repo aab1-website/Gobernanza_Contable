@@ -118,6 +118,18 @@ describe('menú lateral en pantalla angosta', () => {
     expect(window.localStorage.getItem('gc.menu')).toBeNull();
   });
 
+  it('Escape con la ayuda abierta cierra solo la ayuda y no el menú', async () => {
+    montar();
+    await userEvent.click(await screen.findByRole('button', { name: 'Menú' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Ayuda: Panel' }));
+    expect(screen.getByRole('region')).toBeTruthy();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(botonMenu().getAttribute('aria-expanded')).toBe('true');
+    await userEvent.keyboard('{Escape}');
+    expect(botonMenu().getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('elegir una vista cierra el panel', async () => {
     montar();
     await userEvent.click(await screen.findByRole('button', { name: 'Menú' }));

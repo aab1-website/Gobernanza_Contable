@@ -16,12 +16,14 @@ export function AyudaRapida({ vista }: { vista: IdVista }) {
     if (!abierta) return;
     const alTeclear = (evento: KeyboardEvent) => {
       if (evento.key !== 'Escape') return;
+      // Cierra solo lo más interno: el menú, que escucha en `document`, no recibe esta pulsación.
+      evento.stopPropagation();
       setAbierta(false);
       boton.current?.focus();
     };
-    document.addEventListener('keydown', alTeclear);
+    window.addEventListener('keydown', alTeclear, true);
     return () => {
-      document.removeEventListener('keydown', alTeclear);
+      window.removeEventListener('keydown', alTeclear, true);
     };
   }, [abierta]);
 
