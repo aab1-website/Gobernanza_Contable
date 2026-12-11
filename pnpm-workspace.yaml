@@ -13,6 +13,7 @@ minimumReleaseAge: 10080
 trustPolicy: no-downgrade
 blockExoticSubdeps: true
 allowBuilds:
+  '@firebase/util': false
   esbuild: false
 
 # CVE-2026-118764 (minimatch < 11.0.1, denegación de servicio con un glob manipulado):

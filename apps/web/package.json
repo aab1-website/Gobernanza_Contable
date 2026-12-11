@@ -4,6 +4,35 @@
   "private": true,
   "description": "SPA en React, Vite, TanStack Query y React Flow (fase 3)",
   "type": "module",
-  "exports": "./dist/index.js",
-  "types": "./dist/index.d.ts"
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "verificar-dist": "node scripts/verificar-dist.mjs"
+  },
+  "dependencies": {
+    "@firebase/app": "0.16.7",
+    "@firebase/app-check": "0.13.2",
+    "@firebase/auth": "1.13.11",
+    "@gobernanza/contrato": "workspace:*",
+    "@gobernanza/motor": "workspace:*",
+    "@tanstack/react-query": "^5.108.4",
+    "@xyflow/react": "^13.0.3",
+    "openapi-fetch": "^0.17.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "jsdom": "^31.0.1",
+    "vite": "^8.4.1"
+  }
 }
