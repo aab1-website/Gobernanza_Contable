@@ -13,4 +13,5 @@ export const PANTALLAS: Readonly<Record<IdVista, LazyExoticComponent<ComponentTy
   parametros: lazy(() => import('./parametros/index')),
   personas: lazy(() => import('./personas/index')),
   cuenta: lazy(() => import('./cuenta/index')),
+  manual: lazy(() => import('./manual/index')),
 };

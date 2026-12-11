@@ -6,6 +6,7 @@ import { datosOError } from '../../api/errores';
 import { cabecera, useRoles, useYo } from '../../ui/datos';
 import { ListaAvisos, MensajeError } from '../../ui/MensajeError';
 import { analizarTramos, nuevaClaveFila, type FilaTramo } from './modelo';
+import { Encabezado } from '../../ayuda/Encabezado';
 
 type Familia = 'costo' | 'ingreso';
 
@@ -203,7 +204,7 @@ export default function Pantalla() {
 
   return (
     <section>
-      <h2>Matriz de autoridad</h2>
+      <Encabezado vista="matriz" />
       <p className="lead">
         Define qué rol aprueba según la familia y el importe. Los pasos de decisión configurados
         «por matriz» la consultan al ejecutarse (COSO, principio 3; ISO 37001, 5.3.3).

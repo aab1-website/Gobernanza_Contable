@@ -6,6 +6,7 @@ import { datosOError } from '../../api/errores';
 import { cabecera, useFlujos, useYo } from '../../ui/datos';
 import { irA } from '../../ui/hash';
 import { MensajeError } from '../../ui/MensajeError';
+import { Encabezado } from '../../ayuda/Encabezado';
 
 type Familia = 'costo' | 'ingreso';
 type Tratamiento = 'iva' | 'sin_iva';
@@ -100,7 +101,7 @@ export default function Pantalla() {
 
   return (
     <section>
-      <h2>Flujos</h2>
+      <Encabezado vista="flujos" />
       <p className="lead">
         Cada empresa parte de las plantillas globales de flujos estándar y las adapta a su
         gobernanza. Los cambios son solo suyos; las instancias en curso conservan la versión con la

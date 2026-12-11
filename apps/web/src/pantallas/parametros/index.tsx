@@ -5,6 +5,7 @@ import { claveConsulta, useMutacionApi } from '../../api/consultas';
 import { datosOError } from '../../api/errores';
 import { cabecera, useYo } from '../../ui/datos';
 import { MensajeError } from '../../ui/MensajeError';
+import { Encabezado } from '../../ayuda/Encabezado';
 
 /** Fecha de hoy en La Paz (`AAAA-MM-DD`), la que usa la API para las vigencias. */
 export function hoyEnLaPaz(ahora: Date = new Date()): string {
@@ -165,7 +166,7 @@ export default function Pantalla() {
 
   return (
     <section>
-      <h2>Parámetros</h2>
+      <Encabezado vista="parametros" />
       <p className="lead">
         Valor global, valor propio de la empresa y el vigente hoy, con su base normativa. Un valor
         propio solo puede ser más estricto que el global y rige desde hoy o una fecha posterior.

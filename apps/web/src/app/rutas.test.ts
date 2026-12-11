@@ -7,6 +7,7 @@ describe('rutas por hash', () => {
     expect(vistaDeHash('#/flujos')).toBe('flujos');
     expect(vistaDeHash('#cuenta')).toBe('cuenta');
     expect(vistaDeHash('#/disenador/abc?x=1')).toBe('disenador');
+    expect(vistaDeHash('#/manual?seccion=ejecucion')).toBe('manual');
   });
 
   it('una vista desconocida o vacía lleva al panel', () => {
@@ -18,7 +19,7 @@ describe('rutas por hash', () => {
     for (const vista of VISTAS) expect(vistaDeHash(hashDeVista(vista.id))).toBe(vista.id);
   });
 
-  it('declara las diez vistas, con tabla y traza deshabilitadas', () => {
+  it('declara las once vistas, con tabla y traza deshabilitadas', () => {
     expect(VISTAS.map((v) => v.id)).toEqual([
       'panel',
       'flujos',
@@ -30,6 +31,7 @@ describe('rutas por hash', () => {
       'parametros',
       'personas',
       'cuenta',
+      'manual',
     ]);
     expect(VISTAS.filter((v) => 'deshabilitada' in v).map((v) => v.id)).toEqual(['tabla', 'traza']);
   });

@@ -7,6 +7,7 @@ import { datosOError } from '../../api/errores';
 import { useProveedorIdentidad, useEstadoIdentidad } from '../../identidad/contexto';
 import type { EnrolamientoTotp } from '../../identidad/proveedor';
 import { useEmpresaActiva } from '../ejecucion/comun';
+import { Encabezado } from '../../ayuda/Encabezado';
 
 function useYo(empresaId: string | null) {
   const api = useApi();
@@ -151,7 +152,7 @@ export default function Pantalla() {
 
   return (
     <section>
-      <h2>Cuenta</h2>
+      <Encabezado vista="cuenta" />
       <div className="stack">
         <div className="panel stack">
           {correo !== null && <p>Persona: {correo}</p>}

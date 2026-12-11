@@ -59,7 +59,10 @@ describe('pantalla Parámetros', () => {
     expect(await screen.findByText('Alícuota del IVA')).toBeTruthy();
     expect(screen.getByText('Ley 843, art. 15')).toBeTruthy();
     expect(screen.getByText('Solo global')).toBeTruthy();
-    expect(screen.queryByRole('button')).toBeNull();
+    // El botón «Ayuda» es de lectura; lo que no debe aparecer son los botones de escritura.
+    expect(screen.queryAllByRole('button').filter((b) => b.textContent !== 'Ayuda')).toHaveLength(
+      0,
+    );
   });
 
   it('fija un valor con vigencia desde hoy o posterior y lo retira', async () => {

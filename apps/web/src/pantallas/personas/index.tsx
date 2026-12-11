@@ -5,6 +5,7 @@ import { claveConsulta, useMutacionApi } from '../../api/consultas';
 import { datosOError } from '../../api/errores';
 import { cabecera, useRoles, useYo } from '../../ui/datos';
 import { MensajeError } from '../../ui/MensajeError';
+import { Encabezado } from '../../ayuda/Encabezado';
 
 type Accion =
   | { tipo: 'asignar'; usuarioId: string; rolId: string }
@@ -124,7 +125,7 @@ export default function Pantalla() {
 
   return (
     <section>
-      <h2>Personas</h2>
+      <Encabezado vista="personas" />
       <p className="lead">
         La invitación de personas nuevas la hace el administrador de la plataforma. Aquí se asignan
         sus roles y se activa o desactiva su membresía en la empresa.

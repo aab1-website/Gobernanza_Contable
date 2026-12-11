@@ -1,7 +1,9 @@
-export function Marcador({ titulo, texto }: { titulo: string; texto: string }) {
+import { Encabezado } from '../ayuda/Encabezado';
+
+export function Marcador({ vista, texto }: { vista: 'tabla' | 'traza'; texto: string }) {
   return (
     <section>
-      <h2>{titulo}</h2>
+      <Encabezado vista={vista} />
       <p className="lead">{texto}</p>
     </section>
   );

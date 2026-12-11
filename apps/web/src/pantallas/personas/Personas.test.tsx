@@ -54,7 +54,10 @@ describe('pantalla Personas', () => {
     expect(
       screen.getByText(/La invitación de personas nuevas la hace el administrador/),
     ).toBeTruthy();
-    expect(screen.queryByRole('button')).toBeNull();
+    // El botón «Ayuda» es de lectura; lo que no debe aparecer son los botones de escritura.
+    expect(screen.queryAllByRole('button').filter((b) => b.textContent !== 'Ayuda')).toHaveLength(
+      0,
+    );
     expect(screen.queryByLabelText('Nuevo rol')).toBeNull();
     expect(screen.queryByText('Desactivar membresía')).toBeNull();
   });
