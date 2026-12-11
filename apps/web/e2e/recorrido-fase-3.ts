@@ -19,7 +19,31 @@ export interface Acceso {
   enrolarTotp(page: Page, persona: Persona): Promise<void>;
 }
 
+// Capturas de evidencia: solo en staging (`E2E_STAGING=1`; en el CI y en local no se toman, salvo que
+// se fuerce `E2E_CAPTURAS=1` para comprobar la máscara). Van al directorio de salida de Playwright
+// (`E2E_SALIDA`). Se tapan siempre la clave TOTP, su código QR, todo campo de contraseña y el código
+// TOTP: en staging son credenciales reales.
+const CAPTURAS = process.env['E2E_STAGING'] === '1' || process.env['E2E_CAPTURAS'] === '1';
+let numeroCaptura = 0;
+
+export async function capturar(page: Page, etiqueta: string): Promise<void> {
+  if (!CAPTURAS) return;
+  numeroCaptura += 1;
+  const nombre = `${String(numeroCaptura).padStart(2, '0')}-${etiqueta}.png`;
+  await page.screenshot({
+    path: test.info().outputPath(nombre),
+    mask: [
+      page.locator('code.mono'),
+      page.locator('canvas'),
+      page.locator('input[type=password]'),
+      page.locator('input[autocomplete=one-time-code]'),
+    ],
+  });
+}
+
 export async function salir(page: Page): Promise<void> {
+  // Una captura del estado en que termina cada tramo del recorrido, antes de cerrar la sesión.
+  await capturar(page, new URL(page.url()).hash.replace(/^#\/?/, '').split('?')[0] || 'inicio');
   await page.getByRole('button', { name: 'Salir' }).click();
   await expect(page.getByRole('heading', { name: 'Ingresar' })).toBeVisible();
 }
@@ -300,6 +324,7 @@ export async function recorrerCriterio(page: Page, acceso: Acceso): Promise<void
     await irA(page, 'Panel');
     await page.getByRole('button', { name: 'Verificar integridad' }).click();
     await expect(page.getByText(/Cadena íntegra: \d+ acciones verificadas/)).toBeVisible();
+    await capturar(page, 'panel-integridad');
     // D-b: el panel muestra los cambios de gobernanza de Ana.
     await expect(page.getByRole('row').filter({ hasText: 'Ana' }).first()).toBeVisible();
     await salir(page);
@@ -338,5 +363,6 @@ export async function recorrerCriterio(page: Page, acceso: Acceso): Promise<void
     const recorrido = page.getByRole('list', { name: 'Recorrido' });
     await expect(recorrido.getByText('Pago', { exact: true })).toBeVisible();
     await expect(recorrido).not.toContainText('Pago a proveedor');
+    await capturar(page, 'instancia-conserva-v1');
   });
 }

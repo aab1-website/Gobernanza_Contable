@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { irA, recorrerCriterio, type Acceso, type Persona } from './recorrido-fase-3.js';
+import { capturar, irA, recorrerCriterio, type Acceso, type Persona } from './recorrido-fase-3.js';
 
 // E2E del CI: el criterio de salida de la fase 3 con la identidad de prueba (sin Google). Las
 // personas las siembra `db/pruebas/preparar_e2e.sh`; el servidor de prueba acepta cualquier código.
@@ -23,6 +23,7 @@ async function enrolarTotp(page: Page, persona: Persona): Promise<void> {
   await irA(page, 'Cuenta');
   await page.getByRole('button', { name: 'Activar verificación en dos pasos' }).click();
   await expect(page.locator('code.mono')).not.toBeEmpty();
+  await capturar(page, `cuenta-clave-totp-${persona}`);
   await page.getByLabel('Código de 6 dígitos').fill(CODIGO_TOTP);
   await page.getByRole('button', { name: 'Confirmar' }).click();
   await expect(page.getByText('Verificación en dos pasos activada')).toBeVisible();

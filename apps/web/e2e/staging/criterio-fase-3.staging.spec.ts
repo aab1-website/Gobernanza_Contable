@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { TOTP } from 'otpauth';
-import { irA, recorrerCriterio, type Acceso, type Persona } from '../recorrido-fase-3.js';
+import { capturar, irA, recorrerCriterio, type Acceso, type Persona } from '../recorrido-fase-3.js';
 
 // E2E de staging: el mismo recorrido del criterio de salida de la fase 3 con identidad real
 // (Identity Platform). Lo corre `infra/gcp/probar-criterio-fase3-staging.sh`, que crea las cuatro
@@ -57,6 +57,7 @@ async function enrolarTotp(page: Page, persona: Persona): Promise<void> {
   await page.getByRole('button', { name: 'Activar verificación en dos pasos' }).click();
   const clave = (await page.locator('code.mono').innerText()).trim();
   secretos.set(persona, clave);
+  await capturar(page, `cuenta-clave-totp-${persona}`);
   await page.getByLabel('Código de 6 dígitos').fill(await codigoNuevo(persona));
   await page.getByRole('button', { name: 'Confirmar' }).click();
   await expect(page.getByText('Verificación en dos pasos activada')).toBeVisible({
