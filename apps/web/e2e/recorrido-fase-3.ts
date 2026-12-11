@@ -211,6 +211,8 @@ export async function recorrerCriterio(page: Page, acceso: Acceso): Promise<void
 
     await page.getByRole('button', { name: 'Publicar versión 1' }).click();
     await expect(page.getByText('Versión 1 publicada.')).toBeVisible();
+    // Un diseño que cumple todos los controles se publica sin avisos.
+    await expect(page.getByText('Avisos de la validación')).toHaveCount(0);
     await salir(page);
   });
 
@@ -247,6 +249,10 @@ export async function recorrerCriterio(page: Page, acceso: Acceso): Promise<void
   await test.step('6. Carla aprueba con fundamento; Bruno no puede pagar; Diego paga', async () => {
     await acceso.ingresar(page, 'carla');
     await acceso.enrolarTotp(page, 'carla');
+    // Las dos instancias le corresponden a la vez.
+    await irABandeja(page);
+    await expect(page.getByRole('button', { name: /Compra menor A/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Compra mayor B/ })).toBeVisible();
     for (const descripcion of ['Compra menor A', 'Compra mayor B']) {
       await irABandeja(page);
       await expect(page.getByRole('tab', { name: 'Me corresponden' })).toHaveAttribute(
@@ -287,8 +293,10 @@ export async function recorrerCriterio(page: Page, acceso: Acceso): Promise<void
     await irABandeja(page);
     await page.getByRole('tab', { name: 'Todas' }).click();
     await expect(page.getByText(/Completadas: 2/)).toBeVisible();
-    await abrirInstancia(page, 'Compra menor A');
-    await expect(page.getByLabel('Bitácora')).toContainText(/R-\d{4}/);
+    for (const descripcion of ['Compra menor A', 'Compra mayor B']) {
+      await abrirInstancia(page, descripcion);
+      await expect(page.getByLabel('Bitácora')).toContainText(/R-\d{4}/);
+    }
     await irA(page, 'Panel');
     await page.getByRole('button', { name: 'Verificar integridad' }).click();
     await expect(page.getByText(/Cadena íntegra: \d+ acciones verificadas/)).toBeVisible();
@@ -317,8 +325,12 @@ export async function recorrerCriterio(page: Page, acceso: Acceso): Promise<void
       .click();
     await page.getByText('6. Pago', { exact: true }).click();
     await page.getByLabel('Nombre del paso').fill('Pago a proveedor');
+    // La v2 también quita los criterios de la aprobación: la publicación sigue, con su aviso.
+    await page.getByText('5. Aprobación', { exact: true }).click();
+    await page.getByLabel('Criterios de decisión').fill('');
     await page.getByRole('button', { name: 'Publicar versión 2' }).click();
     await expect(page.getByText('Versión 2 publicada.')).toBeVisible();
+    await expect(page.getByText('Avisos de la validación')).toBeVisible();
     await salir(page);
 
     await acceso.ingresar(page, 'bruno');

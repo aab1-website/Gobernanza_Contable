@@ -8,8 +8,8 @@ import { defineConfig, devices } from '@playwright/test';
 // tiene su especificación y se corre con `infra/gcp/probar-criterio-fase3-staging.sh`
 // (`E2E_STAGING=1`).
 const PUERTO_WEB = 4173;
-// E2E de staging (identidad real): sin servidor local y con el video y la traza en la carpeta que
-// indique `E2E_SALIDA` (el guion de staging la deja en el scratchpad).
+// E2E de staging (identidad real): sin servidor local y con sin traza, video ni capturas (llevarían credenciales) y con la
+// salida en la carpeta que indique `E2E_SALIDA`.
 const staging = process.env['E2E_STAGING'] === '1';
 
 export default defineConfig({
@@ -31,9 +31,11 @@ export default defineConfig({
       ? (process.env['FASE3_URL'] ?? 'https://gobernanza-contable.web.app')
       : `http://127.0.0.1:${String(PUERTO_WEB)}`,
     actionTimeout: 15_000,
-    trace: 'on',
-    video: 'on',
-    screenshot: 'only-on-failure',
+    // En staging ni traza ni video: la traza guarda lo escrito (contraseñas, códigos y la clave TOTP)
+    // y las respuestas de red (tokens), y el video muestra la clave TOTP en «Cuenta».
+    trace: staging ? 'off' : 'on',
+    video: staging ? 'off' : 'on',
+    screenshot: staging ? 'off' : 'only-on-failure',
     locale: 'es-BO',
     timezoneId: 'America/La_Paz',
   },

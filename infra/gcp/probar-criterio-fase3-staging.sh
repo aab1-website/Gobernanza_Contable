@@ -10,10 +10,12 @@
 #  2. Contraseñas generadas en memoria y rotadas en cada corrida: nunca se imprimen ni se guardan. Pasan
 #     a Playwright por el entorno de su proceso (no por argv). Los códigos TOTP los calcula la
 #     especificación con `otpauth` a partir de la clave que muestra la pantalla «Cuenta».
-#  3. Video y traza de Playwright quedan en GC_SALIDA (por defecto una carpeta nueva bajo TMPDIR; el
-#     guion imprime su ruta al final). Cópielos a un lugar permanente: es una carpeta temporal.
-#  4. Al terminar (también si falla) retira el TOTP de las cuatro personas (retirar-totp.sh) y las
-#     desactiva en la base.
+#  3. Sin traza, video ni capturas de Playwright: guardarían contraseñas, códigos, la clave TOTP y
+#     tokens. La salida de Playwright queda en GC_SALIDA (carpeta temporal nueva por defecto; el guion
+#     imprime su ruta).
+#  4. Al terminar (también si falla) retira el TOTP de las cuatro personas (retirar-totp.sh), inhabilita
+#     sus cuentas de Identity Platform (`disableUser`, que además revoca los tokens de refresco) y las
+#     desactiva en la base. Se omiten las personas cuya cuenta no llegó a crearse.
 #
 # La empresa guarda lo que crea el recorrido (flujo, matriz, instancias): repetir la prueba exige otro
 # NIT (GC_NIT=PRUEBA-FASE3-2, por ejemplo). Las cuentas y la membresía se reutilizan o reactivan.
@@ -62,10 +64,13 @@ CUENTAS_CREADAS=0 # 1 una vez que se tocó alguna cuenta: la limpieza final solo
 retirar_y_desactivar() {
   local p rc=0
   for p in "${PERSONAS[@]}"; do
+    [ -n "${ID[$p]}" ] || continue
     bash "$AQUI/retirar-totp.sh" --correo "${CORREO[$p]}" --confirmar || { echo "ERROR: no se pudo retirar el TOTP de ${CORREO[$p]}." >&2; rc=1; }
   done
   for p in "${PERSONAS[@]}"; do
     [ -n "${ID[$p]}" ] || continue
+    ( llamar "${API_ADMIN}/accounts:update" < <(jq -n --arg id "${ID[$p]}" '{localId: $id, disableUser: true}'); [ "$CODIGO" = 200 ] ) \
+      || { echo "ERROR: no se pudo inhabilitar la cuenta de ${CORREO[$p]}." >&2; rc=1; }
     printf 'UPDATE usuario SET activo = false WHERE sub_idp = :'"'"'sub'"'"';\n' > "$TMP/desactivar.sql"
     sql_remoto "$TMP/desactivar.sql" "sub=${ID[$p]}" || { echo "ERROR: no se pudo desactivar a ${CORREO[$p]}." >&2; rc=1; }
   done
@@ -86,7 +91,7 @@ limpieza() {
   fi
   [ -z "$TMP" ] || rm -rf "$TMP"
   unset CLAVE TOKEN_ACCESO FASE3_CLAVE_ANA FASE3_CLAVE_BRUNO FASE3_CLAVE_CARLA FASE3_CLAVE_DIEGO
-  echo; echo "Video y traza de Playwright: $SALIDA"
+  echo; echo "Salida de Playwright: $SALIDA"
   exit "$rc"
 }
 trap limpieza EXIT
@@ -112,7 +117,7 @@ asegurar_cuenta() {
     echo "Cuenta creada: $correo"
   else
     llamar "${API_ADMIN}/accounts:update" < <(CLAVE_NUEVA="$clave" jq -n --arg id "$id" \
-      '{localId: $id, password: env.CLAVE_NUEVA, emailVerified: true}')
+      '{localId: $id, password: env.CLAVE_NUEVA, emailVerified: true, disableUser: false}')
     [ "$CODIGO" = 200 ] || fallo "Fijar la contraseña devolvió $CODIGO: $(mensaje_error)"
     echo "Cuenta existente: contraseña rotada: $correo"
   fi
