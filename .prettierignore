@@ -11,3 +11,5 @@ pnpm-lock.yaml
 .claude/
 .security-reports/
 packages/contrato/src/esquema.ts
+test-results/
+playwright-report/

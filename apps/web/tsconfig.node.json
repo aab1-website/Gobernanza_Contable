@@ -10,5 +10,11 @@
     "checkJs": true,
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "scripts", "src/verificar-dist.test.ts"]
+  "include": [
+    "vite.config.ts",
+    "playwright.config.ts",
+    "e2e",
+    "scripts",
+    "src/verificar-dist.test.ts"
+  ]
 }

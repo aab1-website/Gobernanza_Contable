@@ -7,6 +7,8 @@ export default tseslint.config(
     ignores: [
       '**/dist/**',
       '**/coverage/**',
+      '**/test-results/**',
+      '**/playwright-report/**',
       'prototipo/**',
       'packages/contrato/src/esquema.ts',
       '.security-reports/**',
