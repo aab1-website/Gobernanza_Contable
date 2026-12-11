@@ -11,12 +11,37 @@ modo: B0            # A | B | B0 (ver 00-gobernanza/03-ambientes-modos-y-aprobac
 # `produccion: true` y paso al modo B (licencias) o repositorio público, porque B0 se limita a 30 días.
 produccion: false
 cobertura_minima: 70
+# ORDEN OBLIGATORIO (fase 3, bloque 25): los dos componentes comparten `ruta: ./` y
+# _reusable-security.yml resuelve el componente de una ruta como el ÚLTIMO que la declara; las
+# excepciones de abajo están atadas a `gobernanza-contable`, que por eso va al final. Con la misma
+# ruta, calidad y seguridad-estatica corren UNA vez por ruta (DESVÍO LOCAL en ci-multicloud.yml,
+# salida `componentes_por_ruta` de preparar): dos corridas en la misma raíz repetían lo mismo y los
+# artefactos SARIF del reutilizable, que se nombran por ruta, chocaban.
 componentes:
+  # SPA (apps/web) en Firebase Hosting, con reescritura de /v1/** al servicio `api` de Cloud Run
+  # (firebase.json; decisión D-c (a) de Andres). Compila desde la raíz: el lockfile de pnpm vive
+  # ahí y Vite deja la salida en ./dist (apps/web/vite.config.ts).
+  - nombre: web
+    ruta: ./
+    stack: node
+    proveedor: firebase
+    acceso: publico
+    ambientes:
+      staging:
+        proyecto: gobernanza-contable
+        url: https://gobernanza-contable.web.app
+        site: gobernanza-contable
   - nombre: gobernanza-contable   # el nombre ata las excepciones de abajo (seguridad.excepciones[].componente)
     ruta: ./
     stack: node             # monorepositorio pnpm; la API vive en apps/api y el Dockerfile está en la raíz
     proveedor: cloudrun
-    acceso: iam             # servicio privado (CR-03): humo y ZAP se autentican con un ID token
+    # Pública desde la fase 3 (bloque 25, decisión D-c (a) de Andres): Firebase Hosting reescribe
+    # /v1/** a este servicio, y eso exige `allUsers` como invocador (infra/terraform/base/
+    # api_publica.tf, `api_publica=true`, con botón). La protección pasa al código (CR-03 para una
+    # API pública consumida por una SPA): JWT de Identity Platform verificado, App Check
+    # (APPCHECK_MODO_STAGING observar o exigir; el despliegue rechaza `apagado`), límites de tasa y
+    # `max-instances`. Deshacer: `api_publica=false` y `acceso: iam`.
+    acceso: publico
     salud_obligatoria: true # el humo exige 200 en /salud (HEALTH_PATH); un 404 o un 5xx hacen fallar
     ambientes:
       staging:
@@ -24,8 +49,9 @@ componentes:
         region: us-east1
         servicio: api
         repositorio: apps
-        # URL determinista de Cloud Run (SERVICIO-NÚMERO_DE_PROYECTO.REGIÓN.run.app). El servicio es
-        # privado: la prueba de humo y ZAP se autentican con un token de identidad (desvío local).
+        # URL determinista de Cloud Run (SERVICIO-NÚMERO_DE_PROYECTO.REGIÓN.run.app). Con
+        # `acceso: publico`, el humo y ZAP la llaman sin token de Google; prueba-identidad sigue
+        # enviándolo en X-Serverless-Authorization (desvío local).
         url: https://api-1062033118366.us-east1.run.app
         # Salida directa a VPC (CR-10) hacia la VM de PostgreSQL; la red y la subred las crea
         # infra/terraform/base (red.tf y api.tf); la subred lleva la región: si cambia la región,
@@ -45,7 +71,7 @@ componentes:
 # escáneres: los de seguridad-estatica, construir (Trivy, SBOM, firma) y DAST siguen corriendo en main.
 # Se retira cuando el estándar resuelva B3.
 seguridad:
-  dast: true                      # humo y ZAP autenticados contra el servicio privado de staging
+  dast: true                      # humo y ZAP contra la API y la web de staging
   bloquear_en: [CRITICAL, HIGH]   # se puede endurecer (añadir MEDIUM), nunca relajar
   # id, herramienta, componente, justificacion, aprobado_por, creado, vence
   excepciones:

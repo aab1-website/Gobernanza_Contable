@@ -24,6 +24,21 @@
 #      workflow_dispatch nunca se salta nada. Registrado en .devsecops.yml; se retira cuando el
 #      estándar resuelva B3. En un PR solo de documentación (B2), prueba-rls se salta como calidad y
 #      compuerta-pr lo acepta por la misma causa.
+#   7. Fase 3, bloque 25 (decisión D-c (a) de Andres: SPA en Firebase Hosting con reescritura de
+#      /v1/** a Cloud Run y API con `acceso: publico`):
+#      a. preparar publica `componentes_por_ruta` (un componente por ruta, el último que la declara,
+#         como lo resuelve _reusable-security.yml) y `api_staging`; calidad y seguridad-estatica
+#         usan la primera: `web` y `gobernanza-contable` comparten `ruta: ./`, repetían lo mismo y
+#         los SARIF del reutilizable, nombrados por ruta, chocaban.
+#      b. construir (firebase): Node 24, variables VITE_* de la compilación (solo fuera de PR) y
+#         verificar-dist, que rechaza la identidad de prueba en el paquete.
+#      c. desplegar-staging: verificación de variables antes de desplegar (fail closed; App Check
+#         en observar o exigir, nunca apagado con la API pública) y App Check, límites de tasa e
+#         IP_SALTOS_PROXY en la API.
+#      d. prueba-e2e: Playwright con Chromium contra la API real y PostgreSQL 16 efímero; mismo
+#         patrón de salto que prueba-rls y exigido por compuerta-pr.
+#      e. prueba-identidad: elige la API por proveedor (no por posición), envía Referer y, con
+#         App Check en exigir, un token de App Check obtenido del token de depuración.
 # Absorbidos por la plantilla y que ya no son desvío: escanear antes de publicar, etiqueta
 # SHA-RUN_ID-INTENTO, cosign con identidad exacta, CR-03 (--no-allow-unauthenticated y verificación
 # de que el servicio no es público), CR-10, Gitleaks como binario y salud_obligatoria (2.18).
@@ -34,9 +49,13 @@
 # proveedor de identidad (infra/terraform/base/identidad.tf).
 #
 # Variables de GitHub: GCP_REGION, ARTIFACT_REGISTRY_REPO, CLOUD_RUN_SA_STAGING, CLOUD_RUN_SECRETS,
-#   CLOUD_RUN_MAX_INSTANCES, PGHOST_STAGING, HEALTH_PATH, NODE_VERSION y PRUEBA_IDENTIDAD_CORREO.
+#   CLOUD_RUN_MAX_INSTANCES, PGHOST_STAGING, HEALTH_PATH, NODE_VERSION y PRUEBA_IDENTIDAD_CORREO;
+#   desde el bloque 25, FIREBASE_WEB_APP_ID, RECAPTCHA_SITE_KEY, APPCHECK_MODO_STAGING,
+#   APPCHECK_PROYECTO_NUMERO, IP_SALTOS_PROXY_STAGING y FIREBASE_DEPLOY_ONLY.
 #   Secretos: GCP_WIF_PROVIDER, GCP_SA_DEPLOY_STAGING, GCP_SA_DAST_STAGING,
-#   PRUEBA_IDENTIDAD_CLAVE_STAGING e IDP_API_KEY. Lista exacta: docs/05-gcp-nivel-gratuito.md.
+#   PRUEBA_IDENTIDAD_CLAVE_STAGING e IDP_API_KEY (también la clave web de la compilación), y
+#   APPCHECK_DEBUG_TOKEN_STAGING solo con APPCHECK_MODO_STAGING=exigir.
+#   Lista exacta: docs/05-gcp-nivel-gratuito.md.
 # -----------------------------------------------------------------------------
 # Para monorepos o proyectos con varios componentes en distintas nubes
 # (p. ej. web en Firebase + api en Cloud Run + infra en OCI). Lee el manifiesto
@@ -118,6 +137,12 @@ jobs:
       # DESVÍO LOCAL: 'true' solo en un push a refs/heads/main verificado por la API; si no, 'false'.
       main_ya_validado: ${{ steps.validado.outputs.main_ya_validado }}
       componentes: ${{ steps.m.outputs.componentes }}     # todos
+      # DESVÍO LOCAL (bloque 25): uno por ruta (el último que la declara), para calidad y
+      # seguridad-estatica; la API de staging (primer componente cloudrun) y la URL de la web
+      # (Referer) para prueba-identidad.
+      componentes_por_ruta: ${{ steps.m.outputs.componentes_por_ruta }}
+      api_staging: ${{ steps.m.outputs.api_staging }}
+      web_staging_url: ${{ steps.m.outputs.web_staging_url }}   # primer componente firebase
       desplegables: ${{ steps.m.outputs.desplegables }}   # proveedor != ninguno
       hay_desplegables: ${{ steps.m.outputs.hay_desplegables }}
       urls_staging: ${{ steps.m.outputs.urls_staging }}   # [{nombre,url}]
@@ -323,6 +348,28 @@ jobs:
               print("::error::El manifiesto declara produccion: false y esta ejecución es de producción (tag v* o workflow_dispatch): pode esta copia de ci-multicloud.yml o ponga produccion: true")
               sys.exit(1)
           ambiente = "production" if es_prod else "staging"
+          # DESVÍO LOCAL (bloque 25): un componente por ruta normalizada, el ÚLTIMO que la declara,
+          # que es el que _reusable-security.yml toma para las excepciones de esa ruta. Dos
+          # componentes en la misma ruta repetían calidad y seguridad-estatica sobre el mismo árbol
+          # y chocaban en los artefactos del reutilizable (se nombran por ruta). Si comparten ruta
+          # con distinto stack, se detiene: uno de los dos se quedaría sin sus controles.
+          por_ruta = {}
+          for c in comps:
+              clave = os.path.normpath(c["ruta"])
+              previo = por_ruta.get(clave)
+              if previo and previo["stack"] != c["stack"]:
+                  errores.append(f"componentes '{previo['nombre']}' y '{c['nombre']}': misma ruta ({c['ruta']}) con distinto stack; esta copia corre calidad y seguridad-estatica una vez por ruta")
+              por_ruta[clave] = c
+          api = next((c for c in comps if c["proveedor"] == "cloudrun" and c["staging"].get("url")), None)
+          api_staging = {"nombre": "", "url": "", "audiencia": "", "proyecto": ""} if api is None else {
+              "nombre": api["nombre"], "url": api["staging"]["url"],
+              "audiencia": api["staging"].get("audiencia", ""), "proyecto": api["staging"].get("proyecto", "")}
+          web = next((c for c in comps if c["proveedor"] == "firebase" and c["staging"].get("url")), None)
+          web_staging_url = "" if web is None else web["staging"]["url"].rstrip("/")
+          if errores:
+              for e in errores:
+                  print(f"::error::{e}")
+              sys.exit(1)
           desplegables = [c for c in comps if c["proveedor"] != "ninguno"]
           def urls(amb):
               return [{"nombre": c["nombre"], "url": c[amb]["url"], "acceso": c["acceso"],
@@ -331,6 +378,9 @@ jobs:
                       for c in comps if c[amb].get("url")]
           salida = {
               "componentes": json.dumps(comps),
+              "componentes_por_ruta": json.dumps(list(por_ruta.values())),
+              "api_staging": json.dumps(api_staging),
+              "web_staging_url": web_staging_url,
               "desplegables": json.dumps(desplegables),
               "hay_desplegables": str(bool(desplegables)).lower(),
               "urls_staging": json.dumps(urls("staging")),
@@ -360,7 +410,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        componente: ${{ fromJson(needs.preparar.outputs.componentes) }}
+        # DESVÍO LOCAL (bloque 25): una vez por ruta; ver componentes_por_ruta en preparar.
+        componente: ${{ fromJson(needs.preparar.outputs.componentes_por_ruta) }}
     defaults:
       run:
         working-directory: ${{ matrix.componente.ruta }}
@@ -556,7 +607,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        componente: ${{ fromJson(needs.preparar.outputs.componentes) }}
+        # DESVÍO LOCAL (bloque 25): una vez por ruta; ver componentes_por_ruta en preparar.
+        componente: ${{ fromJson(needs.preparar.outputs.componentes_por_ruta) }}
     permissions:
       contents: read
       # security-events: write solo lo usa el reusable cuando subir_sarif = true.
@@ -636,7 +688,8 @@ jobs:
         if: matrix.componente.proveedor == 'firebase'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ vars.NODE_VERSION || '22' }}
+          # DESVÍO LOCAL: Node 24 por defecto (engines >=24.15.0), como en calidad.
+          node-version: ${{ vars.NODE_VERSION || '24' }}
           cache: ${{ steps.pm.outputs.pm }}
           cache-dependency-path: ${{ matrix.componente.ruta }}/${{ steps.pm.outputs.lock }}
       - name: Build (firebase)
@@ -644,11 +697,37 @@ jobs:
         working-directory: ${{ matrix.componente.ruta }}
         env:
           PM: ${{ steps.pm.outputs.pm }}
+          # DESVÍO LOCAL (bloque 25): configuración pública de Firebase que Vite incrusta en el
+          # paquete (apps/web/src/configuracion.ts). Solo fuera de PR: un PR compila sin ella (la
+          # web solo falla al abrirse, y ese paquete no se despliega) y así el código de un PR no
+          # recibe la clave. La clave web es un secreto desde el 2026-12-10: GitHub imprime los
+          # valores de `vars` en la cabecera del paso, y la clave quedaba en los registros.
+          VITE_FIREBASE_API_KEY: ${{ github.event_name != 'pull_request' && secrets.IDP_API_KEY || '' }}
+          VITE_FIREBASE_APP_ID: ${{ github.event_name != 'pull_request' && vars.FIREBASE_WEB_APP_ID || '' }}
+          VITE_FIREBASE_PROJECT_ID: ${{ github.event_name != 'pull_request' && matrix.componente.staging.proyecto || '' }}
+          VITE_RECAPTCHA_SITE_KEY: ${{ github.event_name != 'pull_request' && vars.RECAPTCHA_SITE_KEY || '' }}
         run: |
           set -euo pipefail
+          # DESVÍO LOCAL (bloque 25): fuera de PR, una variable vacía publicaría una web que no
+          # arranca; se detiene antes de compilar y nombra la variable, nunca su valor.
+          if [[ "${PUBLICAR:-false}" == "true" ]]; then
+            for v in VITE_FIREBASE_API_KEY VITE_FIREBASE_APP_ID VITE_FIREBASE_PROJECT_ID VITE_RECAPTCHA_SITE_KEY; do
+              if [[ -z "${!v}" ]]; then
+                echo "::error::Falta $v para compilar la web (secreto IDP_API_KEY; variables FIREBASE_WEB_APP_ID y RECAPTCHA_SITE_KEY; proyecto del manifiesto)."
+                exit 1
+              fi
+            done
+            echo "::add-mask::$VITE_FIREBASE_API_KEY"
+          fi
           case "$PM" in pnpm) pnpm install --frozen-lockfile ;; *) npm ci ;; esac
           npm run build -- --mode "$APP_ENV"
           mkdir -p "$GITHUB_WORKSPACE/salida" && cp -r dist "$GITHUB_WORKSPACE/salida/dist"
+      # DESVÍO LOCAL (bloque 25): el paquete que se publica no puede traer la identidad de prueba
+      # del E2E (`__prueba`, VITE_IDENTIDAD); apps/web/scripts/verificar-dist.mjs lo comprueba.
+      - name: Verificar el paquete de la web (firebase)
+        if: matrix.componente.proveedor == 'firebase'
+        working-directory: ${{ matrix.componente.ruta }}
+        run: pnpm --filter @gobernanza/web verificar-dist "$GITHUB_WORKSPACE/salida/dist"
 
       # ---- contenedor (cloudrun | ecs): compilar → escanear → SBOM → publicar → firmar ----
       # Nada llega al registro hasta que Trivy y el SBOM pasan: si el escaneo falla, no queda
@@ -822,6 +901,39 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # DESVÍO LOCAL (bloque 25): las variables nuevas se comprueban ANTES de autenticar y desplegar.
+      # Una vacía haría que la API no arranque (APPCHECK_MODO="" no es un valor admitido) o que
+      # Firebase intente desplegar reglas de Firestore que no existen. Con la API pública, App Check
+      # en `apagado` contradice CR-03 (decisión D-c2 de Andres): solo se admiten observar y exigir.
+      - name: Verificar variables del despliegue (bloque 25)
+        if: matrix.componente.proveedor == 'firebase' || matrix.componente.proveedor == 'cloudrun'
+        env:
+          PROVEEDOR: ${{ matrix.componente.proveedor }}
+          ACCESO: ${{ matrix.componente.acceso }}
+          FIREBASE_DEPLOY_ONLY: ${{ vars.FIREBASE_DEPLOY_ONLY }}
+          APPCHECK_MODO: ${{ vars.APPCHECK_MODO_STAGING }}
+          APPCHECK_PROYECTO_NUMERO: ${{ vars.APPCHECK_PROYECTO_NUMERO }}
+          FIREBASE_WEB_APP_ID: ${{ vars.FIREBASE_WEB_APP_ID }}
+          IP_SALTOS_PROXY: ${{ vars.IP_SALTOS_PROXY_STAGING }}
+        run: |
+          set -euo pipefail
+          fallos=0
+          falla() { echo "::error::$1"; fallos=$((fallos + 1)); }
+          if [[ "$PROVEEDOR" == "firebase" ]]; then
+            [[ "$FIREBASE_DEPLOY_ONLY" == "hosting" ]] || falla "FIREBASE_DEPLOY_ONLY debe valer «hosting» (firebase.json solo declara Hosting)."
+          else
+            case "$APPCHECK_MODO" in
+              observar|exigir) ;;
+              apagado) if [[ "$ACCESO" == "publico" ]]; then falla "APPCHECK_MODO_STAGING=apagado con la API pública contradice CR-03: use observar o exigir."; fi ;;
+              *) falla "APPCHECK_MODO_STAGING debe ser observar o exigir." ;;
+            esac
+            [[ "$APPCHECK_PROYECTO_NUMERO" =~ ^[0-9]{1,20}$ ]] || falla "APPCHECK_PROYECTO_NUMERO debe ser el número del proyecto (solo dígitos)."
+            [[ "$FIREBASE_WEB_APP_ID" =~ ^[A-Za-z0-9:_-]{1,128}$ ]] || falla "FIREBASE_WEB_APP_ID falta o no tiene el formato de un identificador de app."
+            [[ "$IP_SALTOS_PROXY" =~ ^[0-3]$ ]] || falla "IP_SALTOS_PROXY_STAGING debe ser un entero de 0 a 3."
+          fi
+          if [[ "$fallos" -gt 0 ]]; then exit 1; fi
+          echo "Variables del despliegue ($PROVEEDOR): completas."
+
       - name: Descargar build del componente
         if: matrix.componente.proveedor != 'oci'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -941,6 +1053,13 @@ jobs:
             PGDATABASE=gobernanza
             PGUSER=api
             IDP_PROYECTO=${{ env.PROYECTO }}
+            APPCHECK_MODO=${{ vars.APPCHECK_MODO_STAGING }}
+            APPCHECK_PROYECTO_NUMERO=${{ vars.APPCHECK_PROYECTO_NUMERO }}
+            APPCHECK_APP_IDS=${{ vars.FIREBASE_WEB_APP_ID }}
+            IP_SALTOS_PROXY=${{ vars.IP_SALTOS_PROXY_STAGING }}
+            LIMITES_TASA=activo
+          # DESVÍO LOCAL (bloque 25): App Check, límites de tasa y saltos de proxy (apps/api/src/config.ts);
+          # el paso «Verificar variables del despliegue» ya comprobó sus valores.
           # DESVÍO LOCAL: ingreso explícito y hasta 2 instancias (pool de 4: 8 conexiones por revisión, tope 20 del rol api).
           # --no-allow-unauthenticated: con run.developer gcloud solo avisa «Setting IAM policy failed» (gcloud 583,
           # serverless_operations.py); el paso CR-03 siguiente es el control que falla cerrado.
@@ -1097,6 +1216,17 @@ jobs:
   # el cuerpo del inicio de sesión por la entrada estándar.
   # Variable PRUEBA_IDENTIDAD_CORREO y secretos IDP_API_KEY y PRUEBA_IDENTIDAD_CLAVE_STAGING
   # (infra/gcp/crear-usuario-prueba.sh). Al actualizar el estándar, conservar este job.
+  # Bloque 25 (DESVÍO LOCAL): con `acceso: publico` la capa IAM ya no exige el token de Google,
+  # pero se sigue enviando (dast-staging tiene run.invoker y Cloud Run lo valida igual), así la
+  # prueba sirve con la API pública o privada. La API se elige por proveedor (`api_staging`), no
+  # por posición: `web` va primero en el manifiesto. `signInWithPassword` envía el Referer de la web
+  # (la clave web se restringirá por dominio, paso 11 del plan) y, con APPCHECK_MODO_STAGING=exigir,
+  # todas las llamadas llevan un token de App Check obtenido con el secreto
+  # APPCHECK_DEBUG_TOKEN_STAGING (para que el 401 de los casos negativos venga de la identidad).
+  # Endpoint verificado en el documento de descubrimiento oficial de la API REST de App Check
+  # (firebaseappcheck v1, revisión 20261202, 2026-12-11): POST
+  # https://firebaseappcheck.googleapis.com/v1/projects/{número}/apps/{app_id}:exchangeDebugToken,
+  # cuerpo {"debugToken"} y respuesta AppCheckToken {"token","ttl"}.
   # ---------------------------------------------------------------------------
   prueba-identidad:
     name: prueba-identidad
@@ -1117,7 +1247,8 @@ jobs:
           workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
           service_account: ${{ secrets.GCP_SA_DAST_STAGING }}
           token_format: id_token
-          id_token_audience: ${{ fromJson(needs.preparar.outputs.urls_staging)[0].audiencia || fromJson(needs.preparar.outputs.urls_staging)[0].url }}
+          # DESVÍO LOCAL (bloque 25): la API por proveedor (api_staging), no la posición 0.
+          id_token_audience: ${{ fromJson(needs.preparar.outputs.api_staging).audiencia || fromJson(needs.preparar.outputs.api_staging).url }}
           id_token_include_email: false
           create_credentials_file: false
 
@@ -1128,8 +1259,14 @@ jobs:
 
       - name: Prueba de identidad de punta a punta
         env:
-          URL: ${{ fromJson(needs.preparar.outputs.urls_staging)[0].url }}
-          IDP_PROYECTO: ${{ fromJson(needs.preparar.outputs.desplegables)[0].staging.proyecto }}
+          URL: ${{ fromJson(needs.preparar.outputs.api_staging).url }}
+          IDP_PROYECTO: ${{ fromJson(needs.preparar.outputs.api_staging).proyecto }}
+          # DESVÍO LOCAL (bloque 25): Referer de la web y App Check (ver el encabezado del job).
+          REFERER: ${{ needs.preparar.outputs.web_staging_url }}/
+          APPCHECK_MODO: ${{ vars.APPCHECK_MODO_STAGING }}
+          APPCHECK_PROYECTO_NUMERO: ${{ vars.APPCHECK_PROYECTO_NUMERO }}
+          APPCHECK_APP_ID: ${{ vars.FIREBASE_WEB_APP_ID }}
+          APPCHECK_DEBUG_TOKEN: ${{ vars.APPCHECK_MODO_STAGING == 'exigir' && secrets.APPCHECK_DEBUG_TOKEN_STAGING || '' }}
           # Secreto y no variable (2026-12-10): GitHub imprime los valores de `vars` en la cabecera
           # del paso antes del ::add-mask:: y la clave quedaba visible en los registros.
           IDP_API_KEY: ${{ secrets.IDP_API_KEY }}
@@ -1141,18 +1278,51 @@ jobs:
           umask 077
           TMP="$(mktemp -d "$RUNNER_TEMP/identidad.XXXXXX")"
           trap 'rm -rf "$TMP"' EXIT
-          for v in IDP_API_KEY CORREO CLAVE TOKEN_GOOGLE; do
+          for v in IDP_API_KEY CORREO CLAVE TOKEN_GOOGLE URL IDP_PROYECTO; do
             if [[ -z "${!v}" ]]; then
-              echo "::error::Falta $v. Lo fija infra/gcp/crear-usuario-prueba.sh (PRUEBA_IDENTIDAD_CORREO es variable; IDP_API_KEY y PRUEBA_IDENTIDAD_CLAVE_STAGING, secretos)."
+              echo "::error::Falta $v. Lo fija infra/gcp/crear-usuario-prueba.sh (PRUEBA_IDENTIDAD_CORREO es variable; IDP_API_KEY y PRUEBA_IDENTIDAD_CLAVE_STAGING, secretos); URL e IDP_PROYECTO salen del componente cloudrun del manifiesto."
               exit 1
             fi
           done
           echo "::add-mask::$IDP_API_KEY"
+          # DESVÍO LOCAL (bloque 25): el Referer sale del componente firebase del manifiesto.
+          if [[ ! "$REFERER" =~ ^https://[A-Za-z0-9.-]+/$ ]]; then
+            echo "::error::Referer no válido: falta el componente firebase con url de staging en .devsecops.yml."
+            exit 1
+          fi
 
           # --- Inicio de sesión de la persona de prueba -------------------------------------
           # La clave de API va en la cabecera X-Goog-Api-Key (no en la URL) y el cuerpo, por la
-          # entrada estándar; la contraseña solo pasa por el entorno de jq.
-          printf 'header = "X-Goog-Api-Key: %s"\n' "$IDP_API_KEY" > "$TMP/idp.cfg"
+          # entrada estándar; la contraseña solo pasa por el entorno de jq. El Referer es el de la
+          # web: con la clave restringida por dominio, sin él Google rechaza la llamada.
+          printf 'header = "X-Goog-Api-Key: %s"\nheader = "Referer: %s"\n' "$IDP_API_KEY" "$REFERER" > "$TMP/idp.cfg"
+
+          # --- App Check (solo con APPCHECK_MODO_STAGING=exigir) ------------------------------
+          # El token de depuración (secreto) se cambia por un token de App Check con la clave web;
+          # el token de depuración va por la entrada estándar y el resultado, a un archivo 600.
+          TOKEN_APPCHECK=""
+          if [[ "$APPCHECK_MODO" == "exigir" ]]; then
+            if [[ -z "$APPCHECK_DEBUG_TOKEN" || ! "$APPCHECK_PROYECTO_NUMERO" =~ ^[0-9]{1,20}$ || ! "$APPCHECK_APP_ID" =~ ^[A-Za-z0-9:_-]{1,128}$ ]]; then
+              echo "::error::Con APPCHECK_MODO_STAGING=exigir hacen falta el secreto APPCHECK_DEBUG_TOKEN_STAGING y las variables APPCHECK_PROYECTO_NUMERO y FIREBASE_WEB_APP_ID."
+              exit 1
+            fi
+            echo "::add-mask::$APPCHECK_DEBUG_TOKEN"
+            codigo="$(jq -n '{debugToken: env.APPCHECK_DEBUG_TOKEN}' \
+              | curl -sS --max-time 20 --config "$TMP/idp.cfg" --request POST \
+                  --header 'Content-Type: application/json' --data-binary @- \
+                  --output "$TMP/appcheck.json" --write-out '%{http_code}' \
+                  "https://firebaseappcheck.googleapis.com/v1/projects/${APPCHECK_PROYECTO_NUMERO}/apps/${APPCHECK_APP_ID}:exchangeDebugToken" || true)"
+            codigo="${codigo:0:3}"
+            if [[ "$codigo" != "200" ]]; then
+              echo "::error::El intercambio del token de depuración de App Check devolvió ${codigo:-sin respuesta}: $(jq -r '.error.status // .error.message // "sin detalle"' "$TMP/appcheck.json" 2>/dev/null || echo 'sin detalle')"
+              exit 1
+            fi
+            TOKEN_APPCHECK="$(jq -r '.token // empty' "$TMP/appcheck.json")"
+            rm -f "$TMP/appcheck.json"
+            [[ -n "$TOKEN_APPCHECK" ]] || { echo "::error::La respuesta de App Check no trae token."; exit 1; }
+            echo "::add-mask::$TOKEN_APPCHECK"
+            echo "App Check en exigir: token de App Check obtenido."
+          fi
           # curl con -w imprime «000» si no hubo respuesta (tiempo de espera, red) y sale con error: se
           # toman solo los 3 primeros caracteres, para que un «000» se reintente y no se duplique.
           for intento in 1 2 3 4; do
@@ -1207,6 +1377,8 @@ jobs:
             local archivo="$TMP/$1.cfg"
             printf 'header = "X-Serverless-Authorization: Bearer %s"\n' "$TOKEN_GOOGLE" > "$archivo"
             if [[ -n "${2:-}" ]]; then printf 'header = "Authorization: Bearer %s"\n' "$2" >> "$archivo"; fi
+            # DESVÍO LOCAL (bloque 25): con App Check en exigir, el token va en todas las llamadas.
+            if [[ -n "$TOKEN_APPCHECK" ]]; then printf 'header = "X-Firebase-AppCheck: %s"\n' "$TOKEN_APPCHECK" >> "$archivo"; fi
           }
           cabeceras completo "$TOKEN_PERSONA"
           cabeceras solo-google
@@ -1346,17 +1518,140 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------------------
+  # prueba-e2e (DESVÍO LOCAL DEL ESTÁNDAR, fase 3 bloque 25): el criterio de salida de la fase 3
+  # con Playwright (Chromium) contra la web compilada en modo `e2e` y la API real
+  # (apps/api/src/prueba/servidor-e2e.ts, con un emisor de tokens propio y App Check apagado) sobre
+  # un PostgreSQL 16 efímero con «Empresa E2E» y cuatro personas (db/pruebas/preparar_e2e.sh).
+  # Sin secretos ni red hacia Google: la contraseña del rol api_e2e es aleatoria por corrida. Mismo
+  # patrón de salto que prueba-rls (solo-docs en PR y main_ya_validado en main); compuerta-pr lo
+  # exige. Los navegadores de Playwright se guardan en caché por versión de @playwright/test.
+  # Al actualizar el estándar, conservar este job y su entrada en compuerta-pr.
+  # ---------------------------------------------------------------------------
+  prueba-e2e:
+    name: prueba-e2e
+    needs: preparar
+    if: needs.preparar.outputs.solo_docs != 'true' && (github.event_name == 'pull_request' || needs.preparar.outputs.main_ya_validado != 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres@sha256:3950ad7c3148ca2175ef1b6c36c9efbf78957ae8fbe8b3a5d7c35af50500382f # 16.16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Habilitar corepack (pnpm)
+        run: corepack enable
+
+      - name: Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ vars.NODE_VERSION || '24' }}
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # La clave de la caché lleva la versión instalada de @playwright/test (la del lockfile):
+      # cada versión de Playwright exige su propia compilación de Chromium.
+      - name: Versión de Playwright
+        id: playwright
+        run: |
+          set -euo pipefail
+          version="$(jq -r '.version' apps/web/node_modules/@playwright/test/package.json)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Versión de @playwright/test no válida."; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Caché de los navegadores de Playwright
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+
+      # Con la caché, solo se instalan las dependencias del sistema; Chromium ya está.
+      - name: Instalar Chromium
+        run: pnpm --filter @gobernanza/web exec playwright install --with-deps chromium
+
+      - name: Contraseña efímera del rol api_e2e
+        run: |
+          set -euo pipefail
+          clave="$(openssl rand -hex 16)"
+          echo "::add-mask::$clave"
+          echo "GC_E2E_CLAVE_API=$clave" >> "$GITHUB_ENV"
+
+      - name: Preparar la base del E2E
+        run: bash db/pruebas/preparar_e2e.sh
+
+      - name: Compilar la web en modo e2e
+        run: pnpm --filter @gobernanza/web exec vite build --mode e2e
+
+      # El proceso sigue vivo en los pasos siguientes; el runner lo termina al cerrar el job.
+      - name: Levantar el servidor de prueba de la API
+        run: |
+          set -euo pipefail
+          APP_ENV=test IDP_PROYECTO=proyecto-e2e PGHOST=localhost PGPORT=5432 PGDATABASE=gobernanza_e2e \
+            PGUSER=api_e2e PGPASSWORD="$GC_E2E_CLAVE_API" PGSSLMODE=disable PORT=8080 LOG_LEVEL=warn \
+            nohup node --experimental-transform-types --import ./apps/api/src/prueba/registrar-cargador.mjs \
+              apps/api/src/prueba/servidor-e2e.ts > "$RUNNER_TEMP/servidor-e2e.log" 2>&1 &
+          for intento in $(seq 1 30); do
+            if curl -fs --max-time 2 localhost:8080/salud >/dev/null; then
+              echo "Servidor de prueba listo (intento $intento)."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::El servidor de prueba no respondió en /salud en 30 s."
+          tail -n 50 "$RUNNER_TEMP/servidor-e2e.log" || true
+          exit 1
+
+      - name: Playwright (criterio de salida de la fase 3)
+        run: pnpm --filter @gobernanza/web exec playwright test
+
+      - name: Registro del servidor de prueba
+        if: failure()
+        run: tail -n 200 "$RUNNER_TEMP/servidor-e2e.log" || true
+
+      - name: Informe, video y traza de Playwright
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prueba-e2e-${{ github.run_attempt }}
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
   # compuerta-pr (D1): ÚNICO status check que exigen los rulesets de main. Los
   # jobs con matriz reportan contextos con sufijo («calidad (web)»); este job
   # los agrega en un solo contexto estable.
   # DESVÍO LOCAL: además de calidad y seguridad-estatica, exige `construir` (en un PR compila la
   # imagen y la escanea con Trivy, sin autenticarse ni publicar) y los jobs propios.
-  # B2: seguridad-estatica (Gitleaks) tiene que terminar en success siempre; calidad, construir y
-  # prueba-rls solo se aceptan en skipped por la causa solo-docs y solo en pull_request.
+  # B2: seguridad-estatica (Gitleaks) tiene que terminar en success siempre; calidad, construir,
+  # prueba-rls y prueba-e2e (bloque 25) solo se aceptan en skipped por la causa solo-docs y solo en
+  # pull_request.
   # ---------------------------------------------------------------------------
   compuerta-pr:
     name: compuerta-pr
-    needs: [preparar, calidad, seguridad-estatica, construir, prueba-rls]
+    needs: [preparar, calidad, seguridad-estatica, construir, prueba-rls, prueba-e2e]
     # DESVÍO LOCAL (ahorro de minutos del 2026-12-10): siempre en PR; en el push a main se salta
     # solo si preparar verificó por la API que main recibe el árbol que esta compuerta ya aprobó en
     # la cabeza del PR (main_ya_validado). Si preparar falla, la salida queda vacía y corre.
@@ -1370,11 +1665,12 @@ jobs:
           R_SEGURIDAD: ${{ needs.seguridad-estatica.result }}
           R_CONSTRUIR: ${{ needs.construir.result }}
           R_RLS: ${{ needs.prueba-rls.result }}
+          R_E2E: ${{ needs.prueba-e2e.result }}  # DESVÍO LOCAL (bloque 25)
           SOLO_DOCS: ${{ needs.preparar.outputs.solo_docs }}
           EVENTO: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          echo "calidad=$R_CALIDAD (incluye guiones, workflows y Terraform) | seguridad-estatica=$R_SEGURIDAD | construir=$R_CONSTRUIR | prueba-rls=$R_RLS | solo_docs=${SOLO_DOCS:-} | evento=${EVENTO:-}"
+          echo "calidad=$R_CALIDAD (incluye guiones, workflows y Terraform) | seguridad-estatica=$R_SEGURIDAD | construir=$R_CONSTRUIR | prueba-rls=$R_RLS | prueba-e2e=$R_E2E | solo_docs=${SOLO_DOCS:-} | evento=${EVENTO:-}"
           # seguridad-estatica tiene que terminar en success siempre: Gitleaks corre también en un PR solo de documentación.
           if [[ "$R_SEGURIDAD" != "success" ]]; then
             echo "::error::compuerta-pr bloqueada: seguridad-estatica terminó en $R_SEGURIDAD"
@@ -1383,7 +1679,7 @@ jobs:
           # «skipped» se acepta solo por la causa solo-docs y solo en pull_request; cualquier otro salto bloquea.
           por_docs=false
           if [[ "${SOLO_DOCS:-}" == "true" && "${EVENTO:-}" == "pull_request" ]]; then por_docs=true; fi
-          for par in "calidad=$R_CALIDAD" "construir=$R_CONSTRUIR" "prueba-rls=$R_RLS"; do
+          for par in "calidad=$R_CALIDAD" "construir=$R_CONSTRUIR" "prueba-rls=$R_RLS" "prueba-e2e=$R_E2E"; do
             job="${par%%=*}"; r="${par#*=}"
             if [[ "$r" == "success" ]]; then continue; fi
             if [[ "$r" == "skipped" && "$por_docs" == "true" ]]; then
