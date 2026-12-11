@@ -16,7 +16,7 @@
     "@gobernanza/motor": "workspace:*",
     "@gobernanza/paquete-bo": "workspace:*",
     "fastify": "^5.12.8",
-    "jose": "6.2.18",
+    "jose": "6.2.19",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
