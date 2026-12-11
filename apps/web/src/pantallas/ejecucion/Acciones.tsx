@@ -26,15 +26,17 @@ export function AccionManual({ instancia, paso, alRegistrar }: PropsAccion) {
   const api = useApi();
   const [nota, setNota] = useState('');
   const [archivos, setArchivos] = useState<File[]>([]);
-  const [errorLocal, setErrorLocal] = useState<string | null>(null);
   const tipo = paso?.evidenciaExigida ?? 'Evidencia';
 
   const { mutar, mutacion } = useMutacionApi(
     async (
-      variables: { nota: string; evidencias: Evidencia[] },
+      variables: { nota: string; archivos: File[] },
       clave: string,
       empresa: string | null,
     ) => {
+      const evidencias: Evidencia[] = await Promise.all(
+        variables.archivos.map((a) => evidenciaDeArchivo(a, tipo)),
+      );
       const accion = datosOError(
         await api.POST('/instancias/{instanciaId}/acciones', {
           params: {
@@ -43,7 +45,7 @@ export function AccionManual({ instancia, paso, alRegistrar }: PropsAccion) {
           },
           body: {
             ...(variables.nota !== '' ? { nota: variables.nota } : {}),
-            evidencias: variables.evidencias,
+            evidencias,
           },
         }),
       );
@@ -52,24 +54,14 @@ export function AccionManual({ instancia, paso, alRegistrar }: PropsAccion) {
     },
   );
 
-  async function enviar(e: FormEvent) {
+  function enviar(e: FormEvent) {
     e.preventDefault();
-    setErrorLocal(null);
-    try {
-      const evidencias = await Promise.all(archivos.map((a) => evidenciaDeArchivo(a, tipo)));
-      mutar({ nota: nota.trim(), evidencias });
-    } catch {
-      setErrorLocal('No se pudo calcular la huella de un archivo.');
-    }
+    // La empresa y la clave se fijan aquí, antes de calcular las huellas.
+    mutar({ nota: nota.trim(), archivos });
   }
 
   return (
-    <form
-      className="panel stack"
-      onSubmit={(e) => {
-        void enviar(e);
-      }}
-    >
+    <form className="panel stack" onSubmit={enviar}>
       <h3>Registrar el paso{paso ? `: ${paso.nombre}` : ''}</h3>
       <label>
         Nota
@@ -92,11 +84,6 @@ export function AccionManual({ instancia, paso, alRegistrar }: PropsAccion) {
         />
       </label>
       <p className="small mut">El archivo no se sube; se registra su huella.</p>
-      {errorLocal !== null && (
-        <div className="msg m-bad" role="alert">
-          {errorLocal}
-        </div>
-      )}
       {mutacion.isError && <MensajeError error={mutacion.error} />}
       {mutacion.isSuccess && <div className="msg m-ok">Paso registrado.</div>}
       <div>
@@ -279,9 +266,6 @@ export function AccionCorreccion({ instancia, paso, alRegistrar }: PropsAccion) 
   return (
     <div className="panel stack">
       <h3>Corregir y reintentar</h3>
-      {instancia.pendiente?.bloqueo && (
-        <div className="msg m-warn">{instancia.pendiente.bloqueo.mensaje}</div>
-      )}
       {clave === 'documentoNumero' && (
         <label>
           Número de documento

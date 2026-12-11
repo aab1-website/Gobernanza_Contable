@@ -77,22 +77,24 @@ function AccionPendiente({
   esSolicitante: boolean;
 }) {
   const recargar = useRecargarInstancias(empresaId);
-  const pendiente = instancia.pendiente;
-  if (pendiente === null || pendiente === undefined) return null;
   const comunes = { empresaId, instancia, paso, alRegistrar: recargar };
-  if (instancia.estado === 'bloqueada' || pendiente.bloqueo !== null) {
+  // La API no devuelve `pendiente` en una instancia bloqueada: el estado manda.
+  if (instancia.estado === 'bloqueada') {
     return esSolicitante ? (
       <AccionCorreccion {...comunes} />
     ) : (
-      <div className="msg m-warn">
-        Instancia bloqueada: {pendiente.bloqueo?.mensaje} Solo el solicitante puede corregirla.
-      </div>
+      <div className="msg m-warn">Instancia bloqueada. Solo el solicitante puede corregirla.</div>
     );
   }
+  const pendiente = instancia.pendiente;
+  if (instancia.estado !== 'en_curso' || pendiente === null || pendiente === undefined) {
+    return null;
+  }
+  const clave = `${instancia.id}-${String(instancia.pasoActual)}`;
   return pendiente.tipo === 'manual' ? (
-    <AccionManual {...comunes} />
+    <AccionManual key={clave} {...comunes} />
   ) : (
-    <AccionDecision {...comunes} />
+    <AccionDecision key={clave} {...comunes} />
   );
 }
 
@@ -110,7 +112,7 @@ export function Detalle({ id, esSolicitante, onVolver }: Props) {
   const version = useVersion(empresaId, instancia.data?.flujoId, instancia.data?.version);
   const datos = instancia.data;
   const pasos = version.data?.pasos ?? [];
-  const pasoPendiente = datos?.pendiente ? pasos[datos.pendiente.pasoOrden - 1] : undefined;
+  const pasoPendiente = datos ? pasos[datos.pasoActual - 1] : undefined;
 
   return (
     <div className="stack">

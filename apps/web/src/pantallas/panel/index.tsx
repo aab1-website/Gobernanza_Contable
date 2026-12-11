@@ -143,7 +143,7 @@ export default function Pantalla() {
             <a href="#/ejecucion">Ir a Ejecución</a>
           </p>
         </div>
-        <VerificarIntegridad />
+        <VerificarIntegridad key={empresaId} />
       </div>
       <div className="panel stack">
         <h3>Últimos cambios de gobernanza</h3>

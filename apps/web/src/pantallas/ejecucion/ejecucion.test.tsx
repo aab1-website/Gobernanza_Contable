@@ -55,14 +55,8 @@ describe('corrección según la regla', () => {
   it('el detalle bloqueado muestra el campo de la regla y envía la corrección', async () => {
     const bloqueada = instanciaDe({
       estado: 'bloqueada',
-      pendiente: {
-        tipo: 'manual',
-        pasoOrden: 1,
-        rolExigido: null,
-        origen: 'rol',
-        recomendacionAgente: null,
-        bloqueo: { motivo: 'sin_regla', mensaje: 'Falta el número de documento.' },
-      },
+      pasoActual: 1,
+      pendiente: null,
     });
     const { solicitudes } = dibujar(
       <Detalle id={bloqueada.id} esSolicitante onVolver={() => undefined} />,
@@ -95,17 +89,50 @@ describe('corrección según la regla', () => {
     expect(envio?.headers.get('Idempotency-Key')).toBeTruthy();
   });
 
+  it('el estado de un paso no pasa al siguiente', async () => {
+    let paso = 2;
+    const nueva = () =>
+      instanciaDe({
+        pasoActual: paso,
+        pendiente: { ...instanciaDe().pendiente, pasoOrden: paso },
+      });
+    dibujar(
+      <Detalle
+        id="22222222-2222-4222-8222-222222222222"
+        esSolicitante={false}
+        onVolver={() => undefined}
+      />,
+      (s) => {
+        const url = new URL(s.url);
+        if (s.method === 'POST') {
+          paso = 3;
+          return respuestaJson(accionDe(), 201);
+        }
+        if (url.pathname.endsWith('/acciones')) return respuestaJson([]);
+        if (url.pathname.includes('/versiones/')) {
+          return respuestaJson(
+            version([
+              { nombre: 'A', tipo: 'manual' },
+              { nombre: 'B', tipo: 'decision' },
+              { nombre: 'C', tipo: 'decision' },
+            ]),
+          );
+        }
+        return respuestaJson(nueva());
+      },
+    );
+    const campo = await screen.findByLabelText(/Fundamento/);
+    await userEvent.type(campo, 'Cumple los criterios');
+    await userEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
+    await waitFor(() => {
+      expect((screen.getByLabelText(/Fundamento/) as HTMLTextAreaElement).value).toBe('');
+    });
+  });
+
   it('quien no es el solicitante no ve el formulario de corrección', async () => {
     const bloqueada = instanciaDe({
       estado: 'bloqueada',
-      pendiente: {
-        tipo: 'manual',
-        pasoOrden: 1,
-        rolExigido: null,
-        origen: 'rol',
-        recomendacionAgente: null,
-        bloqueo: { motivo: 'sin_regla', mensaje: 'Falta el documento.' },
-      },
+      pendiente: null,
     });
     dibujar(<Detalle id={bloqueada.id} esSolicitante={false} onVolver={() => undefined} />, (s) => {
       const url = new URL(s.url);
