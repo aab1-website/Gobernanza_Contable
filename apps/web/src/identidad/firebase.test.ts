@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import * as auth from '@firebase/auth';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { crearProveedorFirebase } from './firebase';

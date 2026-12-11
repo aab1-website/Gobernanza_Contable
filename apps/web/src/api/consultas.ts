@@ -1,4 +1,5 @@
 import { QueryClient, useMutation } from '@tanstack/react-query';
+import { useEmpresaIdOpcional } from './contexto';
 import { esErrorDeRed } from './errores';
 
 /** Toda clave de consulta empieza por la empresa: la caché nunca mezcla datos de dos empresas. */
@@ -37,22 +38,30 @@ export function crearQueryClient(): QueryClient {
 interface AccionConClave<V> {
   variables: V;
   claveIdempotencia: string;
+  /** Empresa vigente al iniciar la acción; todos los intentos la usan. */
+  empresaId: string | null;
 }
 
 /**
  * Mutación con `Idempotency-Key`: la clave se genera una vez por acción de la persona
- * (`mutar`) y la reutilizan todos los intentos de esa acción.
+ * (`mutar`), junto con la empresa vigente, y la reutilizan todos los intentos de esa acción.
  */
 export function useMutacionApi<V, R>(
-  ejecutar: (variables: V, claveIdempotencia: string) => Promise<R>,
+  ejecutar: (variables: V, claveIdempotencia: string, empresaId: string | null) => Promise<R>,
 ) {
+  const empresaActual = useEmpresaIdOpcional();
   const mutacion = useMutation<R, Error, AccionConClave<V>>({
-    mutationFn: ({ variables, claveIdempotencia }) => ejecutar(variables, claveIdempotencia),
+    mutationFn: ({ variables, claveIdempotencia, empresaId }) =>
+      ejecutar(variables, claveIdempotencia, empresaId),
   });
   return {
     mutacion,
     mutar: (variables: V) => {
-      mutacion.mutate({ variables, claveIdempotencia: crypto.randomUUID() });
+      mutacion.mutate({
+        variables,
+        claveIdempotencia: crypto.randomUUID(),
+        empresaId: empresaActual(),
+      });
     },
   };
 }

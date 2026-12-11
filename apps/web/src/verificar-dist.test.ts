@@ -1,3 +1,4 @@
+// Esta prueba conserva el entorno Node (sin jsdom): lanza procesos y usa el sistema de archivos reales.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

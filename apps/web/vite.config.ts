@@ -1,9 +1,10 @@
+import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 // La compilación sale a la carpeta `dist` de la raíz del repositorio: el componente de Firebase
 // compila y despliega desde `ruta: ./`.
-const raiz = new URL('../../', import.meta.url).pathname;
+const raiz = fileURLToPath(new URL('../../', import.meta.url));
 
 export default defineConfig(({ mode }) => ({
   plugins: [react()],

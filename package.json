@@ -11,7 +11,7 @@
     "lint": "eslint .",
     "formato": "prettier --check .",
     "formato:aplicar": "prettier --write .",
-    "tipos": "tsc -b && tsc -p tsconfig.config.json && tsc -p apps/web/tsconfig.json",
+    "tipos": "tsc -b && tsc -p tsconfig.config.json && tsc -p apps/web/tsconfig.json && tsc -p apps/web/tsconfig.node.json",
     "pruebas": "vitest run",
     "test": "vitest run",
     "pruebas:integracion": "vitest run --config vitest.integracion.config.ts",

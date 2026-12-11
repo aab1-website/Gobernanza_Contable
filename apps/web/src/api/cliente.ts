@@ -25,9 +25,13 @@ export function crearCliente(dependencias: DependenciasCliente) {
   const cliente = createClient<paths>(opciones);
   cliente.use({
     async onRequest({ request }) {
+      // La empresa se lee ANTES de cualquier `await`; si la acción ya trae la suya (cabecera
+      // explícita), esa gana: un reintento nunca sale hacia otra empresa.
+      if (!request.headers.has('X-Empresa-Id')) {
+        const empresa = dependencias.empresaId();
+        if (empresa !== null) request.headers.set('X-Empresa-Id', empresa);
+      }
       request.headers.set('Authorization', `Bearer ${await dependencias.tokenDeId()}`);
-      const empresa = dependencias.empresaId();
-      if (empresa !== null) request.headers.set('X-Empresa-Id', empresa);
       const appCheck = (await dependencias.tokenAppCheck?.()) ?? null;
       if (appCheck !== null) request.headers.set('X-Firebase-AppCheck', appCheck);
       return request;

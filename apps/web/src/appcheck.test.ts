@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import type { FirebaseApp } from '@firebase/app';
 import { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider } from '@firebase/app-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

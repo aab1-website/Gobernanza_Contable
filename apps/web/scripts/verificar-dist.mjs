@@ -7,6 +7,7 @@ import { URL, fileURLToPath } from 'node:url';
 
 export const PROHIBIDAS = ['__prueba', 'VITE_IDENTIDAD'];
 
+/** @param {string} dir @returns {string[]} */
 function archivos(dir) {
   return readdirSync(dir).flatMap((nombre) => {
     const ruta = join(dir, nombre);
@@ -14,7 +15,10 @@ function archivos(dir) {
   });
 }
 
-/** Devuelve las coincidencias «archivo: texto prohibido»; lanza si la carpeta no existe. */
+/**
+ * Devuelve las coincidencias «archivo: texto prohibido»; lanza si la carpeta no existe.
+ * @param {string} dir @returns {string[]}
+ */
 export function verificarDist(dir) {
   const hallazgos = [];
   for (const archivo of archivos(dir)) {

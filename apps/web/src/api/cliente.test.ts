@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { crearCliente } from './cliente';
 import { respuestaJson } from '../test/utiles';
