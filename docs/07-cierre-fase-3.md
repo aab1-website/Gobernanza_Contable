@@ -130,6 +130,7 @@ Anotaciones de los PR 52 a 55 que no bloquearon y quedan para la fase 4 (o para 
   - `meCorresponde` de la bandeja es indicativo frente a la segregación.
 - **PR 55:** `error-context.md` de Playwright podría quedar en la salida si una prueba falla en «Cuenta»; las credenciales ya no servirían, porque las cuentas quedan inhabilitadas.
 - **PR 34:** el control de pago depende de que el diseño marque `pago`; «Entrega del fondo» sin `pago` (decisión D14) queda para el profesional local.
+- **PR 37:** excepción temporal de CVE-2026-137198 (cross-spawn, solo desarrollo), retirada en el PR 43.
 - **PR 38:** el formato de `datos` de las acciones de los guiones difiere del de la API (matriz y roles); la pantalla de cambios admite los dos.
 
 Huecos de la fase 2 que siguen con su dueño original (profesional local en la fase 5, anclaje externo en producción, zona horaria por empresa en la fase 8 y nombres de campo de ISO 21378 en la fase 4): ver `06-cierre-fase-2.md`, sección 5.

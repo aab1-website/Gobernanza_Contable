@@ -100,6 +100,8 @@ Las personas distintas que necesita una instancia de cada flujo, como mínimo, s
 | Venta a cobro | Ninguno (el cobro no es pago) | 2 | Quien inicia; quien aprueba el crédito |
 | Intereses e inversiones financieras | Ninguno | 2 | Tesorería, que registra; gerente financiero, que aprueba |
 
+En los flujos sin paso de pago, las dos personas salen de la regla de que quien solicita no aprueba.
+
 Una empresa con menos personas de las indicadas queda bloqueada en el paso de pago; la interfaz muestra el mensaje de la API. La decisión alternativa (b), que además impedía decidir dos veces en la misma instancia, se descartó: habría exigido al menos cuatro personas y cambiar la plantilla de Compras. La opción (c), con exclusiones configurables por paso en el diseñador, no se construyó. El control depende de que el diseño marque `pago` en el paso manual; no marcarlo lo desactiva para ese paso (riesgo anotado en el PR del motor, con dueño en las pantallas de diseño).
 
 ## Validaciones del diseño
