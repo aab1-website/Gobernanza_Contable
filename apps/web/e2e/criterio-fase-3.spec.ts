@@ -38,3 +38,24 @@ test('criterio de salida de la fase 3', async ({ page }) => {
   test.setTimeout(240_000);
   await recorrerCriterio(page, acceso);
 });
+
+// Solo del CI: en staging no se prueba la interfaz del menú ni del manual.
+test('menú y manual', async ({ page }) => {
+  await ingresar(page, 'ana');
+  const boton = page.getByRole('button', { name: 'Menú' });
+  await expect(boton).toHaveAttribute('aria-expanded', 'true');
+  await boton.click();
+  await expect(boton).toHaveAttribute('aria-expanded', 'false');
+  await page.reload();
+  // La identidad de prueba vive solo en memoria: tras recargar hay que ingresar de nuevo.
+  await ingresar(page, 'ana');
+  await expect(page.getByRole('button', { name: 'Menú' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await irA(page, 'Personas');
+  await page.getByRole('button', { name: 'Ayuda: Personas' }).click();
+  await page.getByRole('link', { name: 'Ver en el manual' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Manual' })).toBeVisible();
+  await expect(page.locator('#manual-personas')).toBeFocused();
+});

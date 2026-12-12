@@ -10,6 +10,7 @@ import {
   formatearFecha,
   useEmpresaActiva,
 } from '../ejecucion/comun';
+import { Encabezado } from '../../ayuda/Encabezado';
 
 const LIMITE_CAMBIOS = 20;
 
@@ -85,7 +86,7 @@ export default function Pantalla() {
   if (empresaId === null) {
     return (
       <section>
-        <h2>Panel</h2>
+        <Encabezado vista="panel" />
         <SinEmpresa />
       </section>
     );
@@ -96,7 +97,7 @@ export default function Pantalla() {
 
   return (
     <section>
-      <h2>Panel</h2>
+      <Encabezado vista="panel" />
       <div className="kpis">
         <div className="kpi">
           <b>{totales?.enCurso ?? '–'}</b>

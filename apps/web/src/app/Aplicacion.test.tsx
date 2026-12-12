@@ -52,6 +52,7 @@ describe('Aplicacion', () => {
       await waitFor(() => {
         expect(screen.getByRole('heading', { level: 2, name: vista.titulo })).toBeTruthy();
       });
+      expect(screen.getByRole('button', { name: `Ayuda: ${vista.titulo}` })).toBeTruthy();
     }
     for (const id of ['tabla', 'traza']) {
       act(() => {
@@ -59,6 +60,11 @@ describe('Aplicacion', () => {
         window.dispatchEvent(new HashChangeEvent('hashchange'));
       });
       await screen.findByText('Disponible en la fase 4.');
+      expect(
+        await screen.findByRole('button', {
+          name: `Ayuda: ${id === 'tabla' ? 'Tabla unificada' : 'Trazabilidad'}`,
+        }),
+      ).toBeTruthy();
     }
     // Tabla y trazabilidad no son enlaces.
     expect(screen.getAllByTitle('Disponible en la fase 4')).toHaveLength(2);

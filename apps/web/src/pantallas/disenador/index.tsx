@@ -21,6 +21,7 @@ import {
   type TipoPaso,
 } from './modelo';
 import { Propiedades } from './Propiedades';
+import { Encabezado } from '../../ayuda/Encabezado';
 
 interface Flujo {
   id: string;
@@ -283,7 +284,7 @@ export default function Pantalla() {
 
   return (
     <section>
-      <h2>Diseñador</h2>
+      <Encabezado vista="disenador" />
       <p className="lead">
         Arme el flujo combinando pasos manuales, automáticos y decisiones fundamentadas. El diseño
         se valida contra los controles de referencia mientras lo edita.

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Bandeja } from './Bandeja';
 import { Detalle } from './Detalle';
 import { NuevaInstancia } from './NuevaInstancia';
+import { Encabezado } from '../../ayuda/Encabezado';
 
 type Modo =
   { tipo: 'bandeja' } | { tipo: 'nueva' } | { tipo: 'detalle'; id: string; esSolicitante: boolean };
@@ -10,7 +11,7 @@ export default function Pantalla() {
   const [modo, setModo] = useState<Modo>({ tipo: 'bandeja' });
   return (
     <section>
-      <h2>Ejecución</h2>
+      <Encabezado vista="ejecucion" />
       {modo.tipo === 'bandeja' && (
         <Bandeja
           onAbrir={(id, esSolicitante) => {

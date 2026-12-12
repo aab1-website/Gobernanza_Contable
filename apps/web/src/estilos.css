@@ -84,44 +84,176 @@ header.top {
   background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
-.brand {
+.barra-superior {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 6px 14px;
-  padding-block: 14px 8px;
+  padding: 10px max(16px, env(safe-area-inset-right, 0px)) 10px
+    max(16px, env(safe-area-inset-left, 0px));
 }
-.brand h1 {
+.barra-superior h1 {
   font-family: var(--f-display);
   font-size: 20px;
   margin: 0;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
-.brand span {
-  color: var(--muted);
-  font-size: 12.5px;
+.boton-menu {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
 }
-nav {
+.icono {
+  flex: none;
+}
+.cuerpo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+}
+nav.menu-lateral {
   display: flex;
+  flex-direction: column;
   gap: 2px;
-  overflow-x: auto;
-  padding-bottom: 0;
+  width: 220px;
+  padding: 12px 8px;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  min-height: calc(100vh - 57px);
+  position: sticky;
+  top: 0;
+  align-self: stretch;
 }
-nav a {
-  padding: 9px 12px;
+nav.menu-lateral[hidden] {
+  display: none;
+}
+nav.menu-lateral a,
+nav.menu-lateral .deshabilitada {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 6px;
   color: var(--muted);
   text-decoration: none;
   font-weight: 500;
   white-space: nowrap;
-  border-bottom: 2px solid transparent;
 }
-nav a:hover {
+nav.menu-lateral a:hover {
+  color: var(--fg);
+  background: var(--surface2);
+}
+nav.menu-lateral a.on {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+nav.menu-lateral a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.cuerpo[data-menu='iconos'] nav.menu-lateral {
+  width: 56px;
+}
+.cuerpo[data-menu='iconos'] nav.menu-lateral .etiqueta,
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.contenido {
+  max-width: 1280px;
+  width: 100%;
+  min-width: 0;
+  padding-inline: 16px;
+}
+.velo {
+  display: none;
+}
+.encabezado-pantalla {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 4px;
+}
+.encabezado-pantalla h2 {
+  margin: 0;
+}
+.ayuda-rapida {
+  flex-basis: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px 14px;
+  max-width: 75ch;
+}
+.ayuda-rapida h3 {
+  margin: 10px 0 4px;
+}
+.ayuda-rapida h3:first-child {
+  margin-top: 0;
+}
+.ayuda-rapida p,
+.ayuda-rapida ol {
+  margin: 0 0 6px;
+}
+.ayuda-rapida ol {
+  padding-left: 20px;
+}
+@media (max-width: 860px) {
+  .cuerpo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  nav.menu-lateral {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 20;
+    width: min(260px, 80vw);
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .velo {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background: rgba(0, 0, 0, 0.35);
+  }
+}
+.manual-indice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 0 16px;
+}
+.manual-seccion {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 14px;
+  margin-bottom: 12px;
+  max-width: 85ch;
+}
+.manual-seccion h3 {
+  font-size: 15px;
+  text-transform: none;
+  letter-spacing: 0;
   color: var(--fg);
 }
-nav a.on {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
+.manual-seccion details {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
 }
 main {
   padding-block: 18px 48px;
@@ -531,9 +663,6 @@ footer {
   padding-block: 0 28px;
 }
 /* Cabecera de la web: la empresa, la persona y la salida conviven con el título. */
-.brand h1 {
-  font-size: 20px;
-}
 .barra {
   display: flex;
   flex-wrap: wrap;
@@ -544,11 +673,8 @@ footer {
 .selector-empresa {
   min-width: 220px;
 }
-nav .deshabilitada {
-  padding: 9px 12px;
-  color: var(--muted);
+nav.menu-lateral .deshabilitada {
   opacity: 0.55;
-  white-space: nowrap;
   cursor: not-allowed;
 }
 .ingreso {

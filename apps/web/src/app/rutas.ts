@@ -20,9 +20,15 @@ export const VISTAS = [
   { id: 'parametros', titulo: 'Parámetros' },
   { id: 'personas', titulo: 'Personas' },
   { id: 'cuenta', titulo: 'Cuenta' },
+  { id: 'manual', titulo: 'Manual' },
 ] as const satisfies readonly Vista[];
 
 export type IdVista = (typeof VISTAS)[number]['id'];
+
+/** Título visible de una vista. */
+export function tituloDeVista(id: IdVista): string {
+  return VISTAS.find((vista) => vista.id === id)?.titulo ?? id;
+}
 
 export const VISTA_INICIAL: IdVista = 'panel';
 
