@@ -34,7 +34,8 @@ resource "google_firebase_web_app" "gc_web" {
 }
 
 # Clave de reCAPTCHA Enterprise para web, por puntaje (sin desafío visible). Los dominios son los
-# del sitio de Hosting y `localhost` para desarrollo; sus subdominios quedan permitidos.
+# del sitio de Hosting; sus subdominios quedan permitidos. `localhost` se quitó al pasar App Check
+# a `exigir` (paso 10 de la fase 3).
 resource "google_recaptcha_enterprise_key" "gc_web_appcheck" {
   display_name = "gc-web-appcheck"
   project      = var.proyecto
@@ -45,7 +46,6 @@ resource "google_recaptcha_enterprise_key" "gc_web_appcheck" {
     allowed_domains = [
       "${var.proyecto}.web.app",
       "${var.proyecto}.firebaseapp.com",
-      "localhost",
     ]
   }
 

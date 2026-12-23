@@ -73,10 +73,11 @@ resource "google_identity_platform_config" "default" {
   # factor habilitado es TOTP (`mfa.provider_configs`); los dos están declarados aquí, de modo que
   # encender cualquiera de ellos desde la consola aparece como deriva en el plan.
 
-  # `localhost` para la página local de prueba; el dominio de Firebase para el inicio de sesión con
-  # Google (URI de redirección https://<proyecto>.firebaseapp.com/__/auth/handler).
-  # `<proyecto>.web.app` es el sitio de Firebase Hosting (bloque 24).
-  authorized_domains = ["localhost", "${var.proyecto}.firebaseapp.com", "${var.proyecto}.web.app"]
+  # El dominio de Firebase para el inicio de sesión con Google (URI de redirección
+  # https://<proyecto>.firebaseapp.com/__/auth/handler) y `<proyecto>.web.app`, el sitio de Firebase
+  # Hosting (bloque 24). `localhost` se quitó al pasar App Check a `exigir` (paso 10 de la fase 3):
+  # el desarrollo local usa la identidad de prueba (VITE_IDENTIDAD=prueba), sin Identity Platform.
+  authorized_domains = ["${var.proyecto}.firebaseapp.com", "${var.proyecto}.web.app"]
 
   # Cada inicio de sesión queda en Cloud Logging (dentro de los 50 GiB gratuitos).
   monitoring {
