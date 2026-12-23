@@ -100,8 +100,8 @@ Decisiones tomadas durante la ejecución (botones del 10 y 11 de diciembre):
 
 | Pendiente | Dueño y momento |
 | --- | --- |
-| Medir `IP_SALTOS_PROXY_STAGING` detrás de Hosting (entradas de `X-Forwarded-For`, sin registrar IP) y volver a desplegar (paso 9 del plan) | Claude, antes de pasar App Check a `exigir` |
-| Pasar App Check a `exigir` a partir del 2026-12-18 (siete días de observación): crear el token de depuración, guardar `APPCHECK_DEBUG_TOKEN_STAGING` y poner `APPCHECK_MODO_STAGING=exigir` (paso 10). Ese día se quita `localhost` de la clave de reCAPTCHA y de `authorized_domains` | Claude, con botón de Andrés |
+| ~~Medir `IP_SALTOS_PROXY_STAGING` detrás de Hosting (paso 9)~~ Medido el 2026-12-23 con el límite por IP, sin registrar IP: vale 2 (ver `apps/api/VARIABLES.md`). La variable se cambió con el botón de Andrés y entra con el despliegue siguiente | Claude (hecho) |
+| Pasar App Check a `exigir` a partir del 2026-12-18 (siete días de observación): crear el token de depuración, guardar `APPCHECK_DEBUG_TOKEN_STAGING` y poner `APPCHECK_MODO_STAGING=exigir` (paso 10). Antes, la web reintenta el token de App Check (en la observación, las dos primeras solicitudes de algunos ingresos salían sin él) y se quita `localhost` de la clave de reCAPTCHA y de `authorized_domains`, en el mismo `apply` del paso 11 | Claude, con botón de Andrés |
 | `terraform apply` con `clave_web_con_referentes=true` (siempre con `-var api_publica=true`; paso 11) | Claude, con botón de Andrés |
 | Sesión con una persona no técnica que designe Andrés, con el protocolo escrito de la sección 5 del plan, y acta (D-e5 a, paso 13) | Andrés designa; Claude invita por guion y acompaña |
 | Borrar o restringir la clave «Browser key (auto created by Firebase)» del 2026-11-27, con destinos amplios y sin uso | Claude, con botón de Andrés |

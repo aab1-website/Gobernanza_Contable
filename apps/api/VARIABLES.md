@@ -32,7 +32,12 @@ proceso termina nombrando solo la variable, nunca su valor.
 | `IP_SALTOS_PROXY` | `1` | Cantidad de proxies propios que añaden una entrada a `X-Forwarded-For` (0 a 3). La IP del cliente es la entrada `largo - saltos`. |
 
 **Advertencia sobre `IP_SALTOS_PROXY`:** debe igualar los saltos reales entre el cliente y la API. Con
-Cloud Run directo vale 1; detrás de Firebase Hosting probablemente vale 2, pero **hay que verificarlo
-en staging** antes de fiarse. Un valor menor al real agrupa a todos los clientes bajo la IP del
+Cloud Run directo vale 1; detrás de Firebase Hosting vale 2. **Verificado en staging el 2026-12-23**,
+sin registrar IP: con 1, el límite por IP bloqueaba al cliente que llamaba directo a Cloud Run, pero
+no al mismo cliente entrando por Hosting (la API veía la IP del proxy de Hosting, que cambia entre
+solicitudes). Por eso `IP_SALTOS_PROXY_STAGING=2`. Riesgo que queda: la API también responde en su
+dirección `run.app`, donde hay un solo salto; quien la llame directo con un `X-Forwarded-For`
+inventado esquiva ese límite (solo cuenta los 401; los cupos por persona, empresa y decisiones no
+dependen de la IP). Un valor menor al real agrupa a todos los clientes bajo la IP del
 proxy (un atacante bloquearía a todos); uno mayor toma una entrada que el cliente puede escribir
 (evade el límite).
