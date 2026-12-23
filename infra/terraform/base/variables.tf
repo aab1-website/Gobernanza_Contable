@@ -91,7 +91,7 @@ variable "deposito_respaldos" {
 }
 
 variable "clave_web_con_referentes" {
-  description = "Restringe la clave de API del cliente web a los referentes del sitio (web.app, firebaseapp.com y localhost:5173). Se enciende cuando los llamadores del CI ya envían Referer (fase 3, sección 7, paso 11)."
+  description = "Restringe la clave de API del cliente web a los referentes del sitio (web.app, firebaseapp.com y localhost:5173). Encendida el 2026-12-23 (fase 3, paso 11); vale true por defecto para que un apply sin la opción no la vuelva a abrir."
   type        = bool
-  default     = false
+  default     = true
 }

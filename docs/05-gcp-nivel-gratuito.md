@@ -167,7 +167,7 @@ Precios leídos el 2026-11-27 en https://cloud.google.com/identity-platform/pric
 
 | Recurso | Dónde | Detalle |
 | --- | --- | --- |
-| Identity Platform | `infra/terraform/base/identidad_personas.tf` | Correo con contraseña; alta y baja desde el cliente desactivadas; sin teléfono ni anónimo; MFA habilitado solo con TOTP; dominios autorizados `localhost` y el de Firebase del proyecto; registro de cada petición en Cloud Logging (dentro de los 50 GiB) |
+| Identity Platform | `infra/terraform/base/identidad_personas.tf` | Correo con contraseña; alta y baja desde el cliente desactivadas; sin teléfono ni anónimo; MFA habilitado solo con TOTP; dominios autorizados `<proyecto>.firebaseapp.com` y `<proyecto>.web.app` (`localhost` se quitó el 2026-12-23); registro de cada petición en Cloud Logging (dentro de los 50 GiB) |
 | Política de contraseñas y protección contra la enumeración | `infra/gcp/configurar-identidad.sh` | 12 caracteres o más con mayúscula, minúscula y número (ENFORCE). El proveedor de Terraform 8.11 no los admite |
 | Proveedor `google.com` | `infra/gcp/configurar-identidad.sh --google` | Cliente OAuth web creado por Andrés en la consola (pantalla de consentimiento con `openid`, `email` y `profile`); su secreto no pasa por Terraform ni queda en el estado |
 | Clave de API `gc-identidad-web` | `identidad_personas.tf` | Restringida a `identitytoolkit` y `securetoken` (en la fase 3 se agregó `firebaseappcheck`). Es un identificador público; la restricción por referente está preparada y apagada (`clave_web_con_referentes`, ver «Recursos de la fase 3») |
@@ -214,9 +214,9 @@ Plan aprobado por Andrés el 2026-12-03 (decisiones D-c, D-c2 y D-c3, todas en s
 
 **Firebase y la clave de API.** `google_firebase_web_app` solo existe en el proveedor `google-beta` (8.12.0, fijado igual que `google`). Se registra con `api_key_id` para que Firebase no cree una clave sin restricciones. La clave `gc-identidad-web` se rotó el 2026-12-10 (pasó a `gc-identidad-web-2`, con las mismas restricciones) porque su valor había quedado visible en los registros del CI. Existe además una clave «Browser key (auto created by Firebase)» del 2026-11-27, con destinos amplios y sin uso, que se borra o se restringe aparte, con botón.
 
-**Restricción de la clave por referente.** `clave_web_con_referentes=true` limita la clave a `web.app`, `firebaseapp.com` y `localhost:5173`. Está apagada (`false`) porque rompe a los llamadores sin `Referer`; `prueba-identidad` ya lo envía. Se enciende con un `apply` después de la fase 3 (pendiente con dueño).
+**Restricción de la clave por referente.** `clave_web_con_referentes=true` limita la clave a `web.app`, `firebaseapp.com` y `localhost:5173`. Se encendió con un `apply` el 2026-12-23 (paso 11 de la fase 3) y desde entonces vale `true` por defecto. Una llamada sin `Referer` recibe 403; `prueba-identidad` y `probar-flujos-staging.sh` lo envían.
 
-**CSP y orígenes de Google.** Lección de otro proyecto del propietario: los orígenes de Google van en `script-src` **y** en `frame-src`. `firebase.json` los declara para el ingreso con Google y reCAPTCHA. El dominio `gobernanza-contable.web.app` está en `authorized_domains` de Identity Platform; los de los canales de vista previa no (se agrega el dominio exacto mientras dura la prueba, nunca `web.app` completo). En la clave de reCAPTCHA y en `authorized_domains` queda `localhost`, que se quita cuando App Check pase a `exigir`.
+**CSP y orígenes de Google.** Lección de otro proyecto del propietario: los orígenes de Google van en `script-src` **y** en `frame-src`. `firebase.json` los declara para el ingreso con Google y reCAPTCHA. El dominio `gobernanza-contable.web.app` está en `authorized_domains` de Identity Platform; los de los canales de vista previa no (se agrega el dominio exacto mientras dura la prueba, nunca `web.app` completo). `localhost` se quitó de la clave de reCAPTCHA y de `authorized_domains` el 2026-12-23, al pasar App Check a `exigir`.
 
 **Variables y secretos nuevos:** ver la tabla de la fase 1, bloque 5.
 
