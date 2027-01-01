@@ -349,11 +349,12 @@ describe('plantillas', () => {
 });
 
 describe('controles', () => {
-  it('son los 12 códigos, con bancarización y evidencia como error (D7)', () => {
-    expect(CONTROLES_BO).toHaveLength(12);
-    expect(new Set(CONTROLES_BO.map((c) => c.codigo)).size).toBe(12);
+  it('son los 13 códigos, con bancarización y evidencia como error (D7)', () => {
+    expect(CONTROLES_BO).toHaveLength(13);
+    expect(new Set(CONTROLES_BO.map((c) => c.codigo)).size).toBe(13);
     expect(SEVERIDADES_BO.get('bancarizacion_en_pagos')).toBe('error');
     expect(SEVERIDADES_BO.get('evidencia_documental')).toBe('error');
+    expect(SEVERIDADES_BO.get('cuentas_registro')).toBe('aviso');
     expect(CONTROLES_BO.every((c) => FORMATO_NORMA.test(c.norma))).toBe(true);
   });
 });
@@ -365,8 +366,8 @@ describe('semillas', () => {
   });
   it('es idempotente, escapa comillas y no lleva importes en centavos en la definición', () => {
     const sql = generarSemillasSql();
-    expect(sql.match(/INSERT INTO/g)).toHaveLength(7 + 7 + 12 + 7);
-    expect(sql.match(/ON CONFLICT DO NOTHING/g)).toHaveLength(33);
+    expect(sql.match(/INSERT INTO/g)).toHaveLength(7 + 7 + 13 + 7);
+    expect(sql.match(/ON CONFLICT DO NOTHING/g)).toHaveLength(34);
     expect(sql).toContain('"autonomiaLimite":2000');
     expect(sql).toContain("'DS 27874 (por confirmar)'");
     expect(sql).toContain('{"v":12.5}');

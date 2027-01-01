@@ -142,7 +142,7 @@ export const VALORES_PARAMETROS_BO: readonly ValorParametro[] = [
   },
 ];
 
-/** Los 12 controles de diseño. Severidad: la bancarización y la evidencia son error (D7). */
+/** Los 13 controles de diseño. Severidad: la bancarización y la evidencia son error (D7). */
 export const CONTROLES_BO: readonly ControlObligatorio[] = [
   {
     codigo: 'estructura',
@@ -215,6 +215,12 @@ export const CONTROLES_BO: readonly ControlObligatorio[] = [
     descripcion: 'Cada paso cita su norma con el formato «Norma:edición, cláusula»',
     norma: 'ISO 9001:2026, 7.5',
     severidad: 'error',
+  },
+  {
+    codigo: 'cuentas_registro',
+    descripcion: 'El paso de Registro indica las cuentas sugeridas al debe y al haber',
+    norma: 'ISO 21378:2019, 4.5',
+    severidad: 'aviso',
   },
 ];
 

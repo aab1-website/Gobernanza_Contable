@@ -83,6 +83,13 @@ export function validarFlujo(
     if (p.tipo === 'manual' && !p.rol) {
       agregar('rol_en_pasos', `«${p.nombre}»: falta el rol responsable.`, p);
     }
+    if (p.tipo === 'registro' && !(p.configuracion.debe?.trim() && p.configuracion.haber?.trim())) {
+      agregar(
+        'cuentas_registro',
+        `«${p.nombre}»: indique la cuenta sugerida al debe y al haber; sin ellas, el asiento propuesto usará «Cuenta por asignar».`,
+        p,
+      );
+    }
   });
 
   const iPago = ps.findIndex((p) => p.tipo === 'manual' && p.configuracion.pago === true);

@@ -1407,6 +1407,7 @@ describe('validarFlujo', () => {
         'impuestos_con_iva',
         'evidencia_documental',
         'norma_citada',
+        'cuentas_registro',
       ] as CodigoControl[]
     ).map((c) => [c, 'aviso']),
   );
@@ -1524,6 +1525,31 @@ describe('validarFlujo', () => {
     const f = con(venta, (ps) => ps.filter((p) => p.regla !== 'impuestos'));
     expect(codigos(f)).toEqual(['impuestos_con_iva']);
     expect(codigos({ ...f, tratamientoFiscal: 'sin_iva' })).toEqual([]);
+  });
+
+  it('cuentas_registro: el Registro sin alguna de las cuentas avisa; con las dos, no', () => {
+    expect(codigos(intereses)).not.toContain('cuentas_registro');
+    for (const configuracion of [
+      {},
+      { concepto: 'x' },
+      { debe: 'Bancos' },
+      { haber: 'Bancos' },
+      { debe: '   ', haber: 'Bancos' },
+      { debe: 'Bancos', haber: '' },
+    ]) {
+      const f = con(intereses, (ps) =>
+        ps.map((p) => (p.tipo === 'registro' ? { ...p, configuracion } : p)),
+      );
+      expect(validarFlujo(f, todosAviso)).toEqual([
+        {
+          codigo: 'cuentas_registro',
+          severidad: 'aviso',
+          mensaje:
+            '«Registro en tabla unificada»: indique la cuenta sugerida al debe y al haber; sin ellas, el asiento propuesto usará «Cuenta por asignar».',
+          pasoOrden: 5,
+        },
+      ]);
+    }
   });
 
   it('evidencia_documental', () => {

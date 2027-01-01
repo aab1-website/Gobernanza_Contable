@@ -231,6 +231,8 @@ export async function recorrerCriterio(page: Page, acceso: Acceso): Promise<void
       .selectOption({ label: 'Calcular impuestos y retenciones' });
     await agregarPaso(page, 'Registro', 'Registro');
     await page.getByLabel('Concepto').fill('Compra menor');
+    await page.getByLabel('Cuenta sugerida al debe').fill('Gastos operativos');
+    await page.getByLabel('Cuenta sugerida al haber').fill('Bancos');
     // Orden final: solicitud, presupuesto, bancarización, impuestos, aprobación, pago, registro.
     await page.getByRole('button', { name: 'Subir el paso 5' }).click();
     await page.getByRole('button', { name: 'Subir el paso 4' }).click();

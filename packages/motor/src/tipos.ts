@@ -187,7 +187,8 @@ export type CodigoControl =
   | 'bancarizacion_en_pagos'
   | 'impuestos_con_iva'
   | 'evidencia_documental'
-  | 'norma_citada';
+  | 'norma_citada'
+  | 'cuentas_registro';
 
 export interface Hallazgo {
   codigo: CodigoControl;
