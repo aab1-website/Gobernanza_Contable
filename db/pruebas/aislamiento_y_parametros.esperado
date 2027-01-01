@@ -138,3 +138,33 @@ T129b una persona con membresia activa en la empresa 2, admitida (esperado 0): 0
 T129c la membresia activa si cuenta la empresa (esperado 1): 1
 T130a con la ventana vencida se admite aunque la cuenta pasaba el limite (esperado 0): 0
 T130 la cuenta de persona y de empresa reiniciaron (esperado 1 1): 1 1
+T131 registro con asiento cuadrado en la misma transaccion (esperado 3 true): 3 true
+L399: ERROR:  El asiento del registro R-F2 no cuadra: debe 100.00, haber 90.00
+L401: ERROR:  El asiento propuesto es de solo inserción
+L403: ERROR:  El asiento propuesto es de solo inserción
+L405: ERROR:  Las líneas del asiento del registro R-F1 solo se agregan al crearlo
+L407: ERROR:  El registro R-F1 solo admite cambiar su estado
+L409: ERROR:  Los registros de la tabla unificada no se borran
+L411: ERROR:  El registro R-F1 no puede pasar de listo a contabilizado
+L413: ERROR:  El registro R-F1 pasa a exportado solo dentro de un lote generado
+L423: ERROR:  new row for relation "lote_exportacion" violates check constraint "lote_exportacion_sha256_ck"
+T141 lote generado con su registro exportado (esperado generado exportado): generado exportado
+L431: ERROR:  Solo se agregan registros a un lote al crearlo
+L433: ERROR:  El lote L-F1 solo admite cerrar su estado
+L435: ERROR:  new row for relation "lote_exportacion" violates check constraint "lote_exportacion_importado_ck"
+T145 lote importado y registro contabilizado (esperado importado contabilizado): importado contabilizado
+L440: ERROR:  El lote L-F1 no puede pasar de importado a anulado
+L442: ERROR:  Los lotes de exportación no se borran
+L444: ERROR:  La composición de un lote no cambia
+T149 lote anulado y registro de vuelta a listo (esperado anulado listo): anulado listo
+L459: ERROR:  El registro R-F4 vuelve a listo solo si su lote fue anulado
+L465: ERROR:  El lote L-F4 no coincide con sus registros
+T152 alta de una correspondencia de cuentas (esperado 1): 1
+L469: ERROR:  new row for relation "cuenta_correspondencia" violates check constraint "cuenta_correspondencia_destino_ck"
+T154 la empresa 1 no ve lotes, composicion ni correspondencias de la 7 (esperado 0 0 0): 0 0 0
+L473: ERROR:  new row violates row-level security policy for table "lote_exportacion"
+T156 el primer correlativo de lote de la empresa 1 (esperado 1): 1
+T157 las 3 tablas nuevas tienen RLS forzada (esperado 3): 3
+L478: ERROR:  insert or update on table "lote_exportacion" violates foreign key constraint "lote_exportacion_creado_por_fk"
+T159 con privilegios app sigue viendo 0 filas de cupo_tasa (esperado 0): 0
+L485: ERROR:  new row violates row-level security policy for table "cupo_tasa"

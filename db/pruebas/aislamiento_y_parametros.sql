@@ -376,3 +376,112 @@ SELECT 'T129c la membresia activa si cuenta la empresa (esperado 1): '||cuenta F
 UPDATE cupo_tasa SET ventana_inicio = clock_timestamp() - interval '120 seconds' WHERE clave IN ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111');
 SELECT 'T130a con la ventana vencida se admite aunque la cuenta pasaba el limite (esperado 0): '||consumir_cupos('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111',false,2,2,2);
 SELECT 'T130 la cuenta de persona y de empresa reiniciaron (esperado 1 1): '||(SELECT cuenta FROM cupo_tasa WHERE ambito='usuario' AND clave='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')||' '||(SELECT cuenta FROM cupo_tasa WHERE ambito='empresa' AND clave='11111111-1111-1111-1111-111111111111');
+-- ---------- Bloque 27 (migración 0006): tabla unificada ----------
+RESET ROLE;
+INSERT INTO instancia(id,empresa_id,codigo,flujo_version_id,solicitante_id,datos) SELECT 'cccccccc-0000-0000-0000-0000000000f1',empresa_id,'I-F1',id,'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','{}' FROM flujo_version WHERE empresa_id='77777777-0000-0000-0000-000000000007';
+INSERT INTO instancia(id,empresa_id,codigo,flujo_version_id,solicitante_id,datos) SELECT 'cccccccc-0000-0000-0000-0000000000f2',empresa_id,'I-F2',id,'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','{}' FROM flujo_version WHERE empresa_id='77777777-0000-0000-0000-000000000007';
+INSERT INTO instancia(id,empresa_id,codigo,flujo_version_id,solicitante_id,datos) SELECT 'cccccccc-0000-0000-0000-0000000000f3',empresa_id,'I-F3',id,'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','{}' FROM flujo_version WHERE empresa_id='77777777-0000-0000-0000-000000000007';
+INSERT INTO instancia(id,empresa_id,codigo,flujo_version_id,solicitante_id,datos) SELECT 'cccccccc-0000-0000-0000-0000000000f4',empresa_id,'I-F4',id,'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','{}' FROM flujo_version WHERE empresa_id='77777777-0000-0000-0000-000000000007';
+INSERT INTO instancia(id,empresa_id,codigo,flujo_version_id,solicitante_id,datos) SELECT 'cccccccc-0000-0000-0000-0000000000f5',empresa_id,'I-F5',id,'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','{}' FROM flujo_version WHERE empresa_id='77777777-0000-0000-0000-000000000007';
+INSERT INTO instancia(id,empresa_id,codigo,flujo_version_id,solicitante_id,datos) SELECT 'cccccccc-0000-0000-0000-0000000000f6',empresa_id,'I-F6',id,'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','{}' FROM flujo_version WHERE empresa_id='77777777-0000-0000-0000-000000000007';
+INSERT INTO membresia(empresa_id,usuario_id) VALUES ('77777777-0000-0000-0000-000000000007','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') ON CONFLICT DO NOTHING;
+SET ROLE app;
+SET app.empresa_id='77777777-0000-0000-0000-000000000007'; SET app.usuario_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+BEGIN;
+INSERT INTO registro_unificado(id,empresa_id,codigo,fecha,familia,instancia_id,flujo_version_id,concepto,contraparte,documento_tipo,moneda,importe_neto,iva,importe_total,importe_liquido,accion_cierre_id,huella_cierre) VALUES ('dddddddd-0000-0000-0000-0000000000f1','77777777-0000-0000-0000-000000000007','R-F1',current_date,'costo','cccccccc-0000-0000-0000-0000000000f1',(SELECT id FROM flujo_version WHERE empresa_id='77777777-0000-0000-0000-000000000007'),'c','c','Factura','BOB',100,13,113,113,(SELECT id FROM accion WHERE empresa_id='77777777-0000-0000-0000-000000000007' ORDER BY secuencia LIMIT 1),repeat('0',64));
+INSERT INTO registro_linea(registro_id,empresa_id,linea,cuenta,debe,haber) VALUES ('dddddddd-0000-0000-0000-0000000000f1','77777777-0000-0000-0000-000000000007',1,'Gastos',100,0),('dddddddd-0000-0000-0000-0000000000f1','77777777-0000-0000-0000-000000000007',2,'Crédito fiscal IVA',13,0),('dddddddd-0000-0000-0000-0000000000f1','77777777-0000-0000-0000-000000000007',3,'Bancos',0,113);
+COMMIT;
+SELECT 'T131 registro con asiento cuadrado en la misma transaccion (esperado 3 true): '||(SELECT count(*) FROM registro_linea WHERE registro_id=r.id)||' '||(r.creado_en IS NOT NULL) FROM registro_unificado r WHERE r.codigo='R-F1';
+\echo T132 asiento descuadrado al confirmar (esperado: error no cuadra)
+BEGIN;
+INSERT INTO registro_unificado(id,empresa_id,codigo,fecha,familia,instancia_id,flujo_version_id,concepto,contraparte,documento_tipo,moneda,importe_neto,iva,importe_total,importe_liquido,accion_cierre_id,huella_cierre) VALUES ('dddddddd-0000-0000-0000-0000000000f2','77777777-0000-0000-0000-000000000007','R-F2',current_date,'costo','cccccccc-0000-0000-0000-0000000000f2',(SELECT id FROM flujo_version WHERE empresa_id='77777777-0000-0000-0000-000000000007'),'c','c','Factura','BOB',100,13,113,113,(SELECT id FROM accion WHERE empresa_id='77777777-0000-0000-0000-000000000007' ORDER BY secuencia LIMIT 1),repeat('0',64));
+INSERT INTO registro_linea(registro_id,empresa_id,linea,cuenta,debe,haber) VALUES ('dddddddd-0000-0000-0000-0000000000f2','77777777-0000-0000-0000-000000000007',1,'Gastos',100,0),('dddddddd-0000-0000-0000-0000000000f2','77777777-0000-0000-0000-000000000007',2,'Bancos',0,90);
+COMMIT;
+\echo T133 modificar una linea del asiento (esperado: error solo insercion)
+UPDATE registro_linea SET cuenta='x' WHERE registro_id='dddddddd-0000-0000-0000-0000000000f1' AND linea=1;
+\echo T134 borrar una linea del asiento (esperado: error solo insercion)
+DELETE FROM registro_linea WHERE registro_id='dddddddd-0000-0000-0000-0000000000f1' AND linea=1;
+\echo T135 agregar una linea en otra transaccion (esperado: error solo al crearlo)
+INSERT INTO registro_linea(registro_id,empresa_id,linea,cuenta,debe,haber) VALUES ('dddddddd-0000-0000-0000-0000000000f1','77777777-0000-0000-0000-000000000007',4,'Gastos',1,0);
+\echo T136 cambiar el importe de un registro (esperado: error solo estado)
+UPDATE registro_unificado SET importe_total=1 WHERE id='dddddddd-0000-0000-0000-0000000000f1';
+\echo T137 borrar un registro (esperado: error)
+DELETE FROM registro_unificado WHERE id='dddddddd-0000-0000-0000-0000000000f1';
+\echo T138 pasar de listo a contabilizado (esperado: error)
+UPDATE registro_unificado SET estado='contabilizado' WHERE id='dddddddd-0000-0000-0000-0000000000f1';
+\echo T139 pasar a exportado sin lote (esperado: error)
+UPDATE registro_unificado SET estado='exportado' WHERE id='dddddddd-0000-0000-0000-0000000000f1';
+BEGIN;
+INSERT INTO registro_unificado(id,empresa_id,codigo,fecha,familia,instancia_id,flujo_version_id,concepto,contraparte,documento_tipo,moneda,importe_neto,iva,importe_total,importe_liquido,accion_cierre_id,huella_cierre) VALUES ('dddddddd-0000-0000-0000-0000000000f3','77777777-0000-0000-0000-000000000007','R-F3',current_date,'costo','cccccccc-0000-0000-0000-0000000000f3',(SELECT id FROM flujo_version WHERE empresa_id='77777777-0000-0000-0000-000000000007'),'c','c','Factura','BOB',100,13,113,113,(SELECT id FROM accion WHERE empresa_id='77777777-0000-0000-0000-000000000007' ORDER BY secuencia LIMIT 1),repeat('0',64));
+INSERT INTO registro_linea(registro_id,empresa_id,linea,cuenta,debe,haber) VALUES ('dddddddd-0000-0000-0000-0000000000f3','77777777-0000-0000-0000-000000000007',1,'Gastos',100,0),('dddddddd-0000-0000-0000-0000000000f3','77777777-0000-0000-0000-000000000007',2,'Crédito fiscal IVA',13,0),('dddddddd-0000-0000-0000-0000000000f3','77777777-0000-0000-0000-000000000007',3,'Bancos',0,113);
+COMMIT;
+BEGIN;
+INSERT INTO registro_unificado(id,empresa_id,codigo,fecha,familia,instancia_id,flujo_version_id,concepto,contraparte,documento_tipo,moneda,importe_neto,iva,importe_total,importe_liquido,accion_cierre_id,huella_cierre) VALUES ('dddddddd-0000-0000-0000-0000000000f4','77777777-0000-0000-0000-000000000007','R-F4',current_date,'costo','cccccccc-0000-0000-0000-0000000000f4',(SELECT id FROM flujo_version WHERE empresa_id='77777777-0000-0000-0000-000000000007'),'c','c','Factura','BOB',100,13,113,113,(SELECT id FROM accion WHERE empresa_id='77777777-0000-0000-0000-000000000007' ORDER BY secuencia LIMIT 1),repeat('0',64));
+INSERT INTO registro_linea(registro_id,empresa_id,linea,cuenta,debe,haber) VALUES ('dddddddd-0000-0000-0000-0000000000f4','77777777-0000-0000-0000-000000000007',1,'Gastos',100,0),('dddddddd-0000-0000-0000-0000000000f4','77777777-0000-0000-0000-000000000007',2,'Crédito fiscal IVA',13,0),('dddddddd-0000-0000-0000-0000000000f4','77777777-0000-0000-0000-000000000007',3,'Bancos',0,113);
+COMMIT;
+\echo T140 lote con la huella equivocada (esperado: error de CHECK)
+INSERT INTO lote_exportacion(id,empresa_id,codigo,formato,desde,hasta,registros,lineas,total_debe,total_haber,contenido,sha256,nombre_archivo,creado_por) VALUES ('eeeeeeee-0000-0000-0000-0000000000f1','77777777-0000-0000-0000-000000000007','L-F1','csv_neutro_v1',current_date,current_date,1,3,113,113,'x'::bytea,repeat('0',64),'L-F1.csv','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+BEGIN;
+INSERT INTO lote_exportacion(id,empresa_id,codigo,formato,desde,hasta,registros,lineas,total_debe,total_haber,contenido,sha256,nombre_archivo,creado_por) VALUES ('eeeeeeee-0000-0000-0000-0000000000f1','77777777-0000-0000-0000-000000000007','L-F1','csv_neutro_v1',current_date,current_date,1,3,113,113,'x'::bytea,encode(sha256('x'::bytea),'hex'),'L-F1.csv','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+INSERT INTO lote_registro(lote_id,registro_id,empresa_id) VALUES ('eeeeeeee-0000-0000-0000-0000000000f1','dddddddd-0000-0000-0000-0000000000f1','77777777-0000-0000-0000-000000000007');
+UPDATE registro_unificado SET estado='exportado' WHERE id='dddddddd-0000-0000-0000-0000000000f1';
+COMMIT;
+SELECT 'T141 lote generado con su registro exportado (esperado generado exportado): '||(SELECT estado FROM lote_exportacion WHERE id='eeeeeeee-0000-0000-0000-0000000000f1')||' '||(SELECT estado FROM registro_unificado WHERE id='dddddddd-0000-0000-0000-0000000000f1');
+\echo T142 agregar un registro a un lote en otra transaccion (esperado: error solo al crearlo)
+INSERT INTO lote_registro(lote_id,registro_id,empresa_id) VALUES ('eeeeeeee-0000-0000-0000-0000000000f1','dddddddd-0000-0000-0000-0000000000f3','77777777-0000-0000-0000-000000000007');
+\echo T143 cambiar el contenido de un lote (esperado: error solo cerrar)
+UPDATE lote_exportacion SET contenido='y'::bytea WHERE id='eeeeeeee-0000-0000-0000-0000000000f1';
+\echo T144 marcar importado sin referencia de destino (esperado: error de CHECK)
+UPDATE lote_exportacion SET estado='importado',cerrado_por='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',cerrado_en=now(),fundamento_cierre='Cierre de prueba del lote' WHERE id='eeeeeeee-0000-0000-0000-0000000000f1';
+UPDATE lote_exportacion SET estado='importado',cerrado_por='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',cerrado_en=now(),fundamento_cierre='Cierre de prueba del lote',referencia_destino='ASIENTO-1' WHERE id='eeeeeeee-0000-0000-0000-0000000000f1';
+UPDATE registro_unificado SET estado='contabilizado' WHERE id='dddddddd-0000-0000-0000-0000000000f1';
+SELECT 'T145 lote importado y registro contabilizado (esperado importado contabilizado): '||(SELECT estado FROM lote_exportacion WHERE id='eeeeeeee-0000-0000-0000-0000000000f1')||' '||(SELECT estado FROM registro_unificado WHERE id='dddddddd-0000-0000-0000-0000000000f1');
+\echo T146 anular un lote importado (esperado: error)
+UPDATE lote_exportacion SET estado='anulado' WHERE id='eeeeeeee-0000-0000-0000-0000000000f1';
+\echo T147 borrar un lote (esperado: error)
+DELETE FROM lote_exportacion WHERE id='eeeeeeee-0000-0000-0000-0000000000f1';
+\echo T148 quitar un registro de un lote (esperado: error)
+DELETE FROM lote_registro WHERE lote_id='eeeeeeee-0000-0000-0000-0000000000f1';
+BEGIN;
+INSERT INTO lote_exportacion(id,empresa_id,codigo,formato,desde,hasta,registros,lineas,total_debe,total_haber,contenido,sha256,nombre_archivo,creado_por) VALUES ('eeeeeeee-0000-0000-0000-0000000000f2','77777777-0000-0000-0000-000000000007','L-F2','csv_neutro_v1',current_date,current_date,1,3,113,113,'x'::bytea,encode(sha256('x'::bytea),'hex'),'L-F2.csv','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+INSERT INTO lote_registro(lote_id,registro_id,empresa_id) VALUES ('eeeeeeee-0000-0000-0000-0000000000f2','dddddddd-0000-0000-0000-0000000000f3','77777777-0000-0000-0000-000000000007');
+UPDATE registro_unificado SET estado='exportado' WHERE id='dddddddd-0000-0000-0000-0000000000f3';
+COMMIT;
+UPDATE lote_exportacion SET estado='anulado',cerrado_por='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',cerrado_en=now(),fundamento_cierre='Cierre de prueba del lote' WHERE id='eeeeeeee-0000-0000-0000-0000000000f2';
+UPDATE registro_unificado SET estado='listo' WHERE id='dddddddd-0000-0000-0000-0000000000f3';
+SELECT 'T149 lote anulado y registro de vuelta a listo (esperado anulado listo): '||(SELECT estado FROM lote_exportacion WHERE id='eeeeeeee-0000-0000-0000-0000000000f2')||' '||(SELECT estado FROM registro_unificado WHERE id='dddddddd-0000-0000-0000-0000000000f3');
+BEGIN;
+INSERT INTO lote_exportacion(id,empresa_id,codigo,formato,desde,hasta,registros,lineas,total_debe,total_haber,contenido,sha256,nombre_archivo,creado_por) VALUES ('eeeeeeee-0000-0000-0000-0000000000f3','77777777-0000-0000-0000-000000000007','L-F3','csv_neutro_v1',current_date,current_date,1,3,113,113,'x'::bytea,encode(sha256('x'::bytea),'hex'),'L-F3.csv','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+INSERT INTO lote_registro(lote_id,registro_id,empresa_id) VALUES ('eeeeeeee-0000-0000-0000-0000000000f3','dddddddd-0000-0000-0000-0000000000f4','77777777-0000-0000-0000-000000000007');
+UPDATE registro_unificado SET estado='exportado' WHERE id='dddddddd-0000-0000-0000-0000000000f4';
+COMMIT;
+\echo T150 volver a listo con el lote sin anular (esperado: error)
+UPDATE registro_unificado SET estado='listo' WHERE id='dddddddd-0000-0000-0000-0000000000f4';
+\echo T151 lote que declara mas registros de los que lleva (esperado: error no coincide)
+BEGIN;
+INSERT INTO lote_exportacion(id,empresa_id,codigo,formato,desde,hasta,registros,lineas,total_debe,total_haber,contenido,sha256,nombre_archivo,creado_por) VALUES ('eeeeeeee-0000-0000-0000-0000000000f4','77777777-0000-0000-0000-000000000007','L-F4','csv_neutro_v1',current_date,current_date,2,3,113,113,'x'::bytea,encode(sha256('x'::bytea),'hex'),'L-F4.csv','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+INSERT INTO lote_registro(lote_id,registro_id,empresa_id) VALUES ('eeeeeeee-0000-0000-0000-0000000000f4','dddddddd-0000-0000-0000-0000000000f3','77777777-0000-0000-0000-000000000007');
+UPDATE registro_unificado SET estado='exportado' WHERE id='dddddddd-0000-0000-0000-0000000000f3';
+COMMIT;
+INSERT INTO cuenta_correspondencia(empresa_id,cuenta_sugerida,cuenta_destino,actualizado_por) VALUES ('77777777-0000-0000-0000-000000000007','Bancos','1.1.1.01','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+SELECT 'T152 alta de una correspondencia de cuentas (esperado 1): '||count(*) FROM cuenta_correspondencia;
+\echo T153 cuenta de destino con formula (esperado: error de CHECK)
+INSERT INTO cuenta_correspondencia(empresa_id,cuenta_sugerida,cuenta_destino,actualizado_por) VALUES ('77777777-0000-0000-0000-000000000007','Gastos','=1+1','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+SET app.empresa_id='11111111-1111-1111-1111-111111111111';
+SELECT 'T154 la empresa 1 no ve lotes, composicion ni correspondencias de la 7 (esperado 0 0 0): '||(SELECT count(*) FROM lote_exportacion)||' '||(SELECT count(*) FROM lote_registro)||' '||(SELECT count(*) FROM cuenta_correspondencia);
+\echo T155 insertar desde la empresa 1 un lote de la 7 (esperado: error de RLS)
+INSERT INTO lote_exportacion(id,empresa_id,codigo,formato,desde,hasta,registros,lineas,total_debe,total_haber,contenido,sha256,nombre_archivo,creado_por) VALUES ('eeeeeeee-0000-0000-0000-0000000000f5','77777777-0000-0000-0000-000000000007','L-F5','csv_neutro_v1',current_date,current_date,1,3,113,113,'x'::bytea,encode(sha256('x'::bytea),'hex'),'L-F5.csv','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+SELECT 'T156 el primer correlativo de lote de la empresa 1 (esperado 1): '||siguiente_correlativo('lote');
+SELECT 'T157 las 3 tablas nuevas tienen RLS forzada (esperado 3): '||count(*) FROM pg_class WHERE relname IN ('lote_exportacion','lote_registro','cuenta_correspondencia') AND relrowsecurity AND relforcerowsecurity;
+SET app.empresa_id='77777777-0000-0000-0000-000000000007';
+\echo T158 lote creado por quien no es miembro de la empresa (esperado: error de clave foranea)
+INSERT INTO lote_exportacion(id,empresa_id,codigo,formato,desde,hasta,registros,lineas,total_debe,total_haber,contenido,sha256,nombre_archivo,creado_por) VALUES ('eeeeeeee-0000-0000-0000-0000000000f6','77777777-0000-0000-0000-000000000007','L-F6','csv_neutro_v1',current_date,current_date,1,3,113,113,'x'::bytea,encode(sha256('x'::bytea),'hex'),'L-F6.csv','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+RESET ROLE;
+-- El RLS de cupo_tasa se ejerce aunque «app» tenga privilegios: se conceden solo para esta prueba.
+GRANT SELECT, INSERT ON cupo_tasa TO app;
+SET ROLE app;
+SELECT 'T159 con privilegios app sigue viendo 0 filas de cupo_tasa (esperado 0): '||count(*) FROM cupo_tasa;
+\echo T159 INSERT directo de app en cupo_tasa con privilegios (esperado: error de RLS)
+INSERT INTO cupo_tasa(ambito,clave,ventana_inicio,cuenta) VALUES ('usuario','eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee',now(),1);
+RESET ROLE;
+REVOKE ALL ON cupo_tasa FROM app;
