@@ -799,7 +799,7 @@ jobs:
       - name: Autenticar en GCP (WIF)
         if: matrix.componente.proveedor == 'cloudrun' && env.PUBLICAR == 'true'
         id: auth
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
         with:
           workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
           service_account: ${{ secrets.GCP_SA_DEPLOY_STAGING }}
@@ -815,14 +815,14 @@ jobs:
       # ---- ecs: imagen → ECR --------------------------------------------------
       - name: Credenciales AWS (OIDC)
         if: matrix.componente.proveedor == 'ecs' && env.PUBLICAR == 'true'
-        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN_STAGING }}
           aws-region: ${{ vars.AWS_REGION }}
       - name: Login en ECR
         if: matrix.componente.proveedor == 'ecs' && env.PUBLICAR == 'true'
         id: ecr
-        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
 
       - name: cosign (firma keyless)
         if: steps.nombre.outputs.imagen != '' && env.PUBLICAR == 'true'
@@ -945,7 +945,7 @@ jobs:
       - name: Autenticar en GCP (WIF)
         if: matrix.componente.proveedor == 'firebase' || matrix.componente.proveedor == 'cloudrun'
         id: auth
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
         with:
           workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
           service_account: ${{ secrets.GCP_SA_DEPLOY_STAGING }}
@@ -1099,13 +1099,13 @@ jobs:
       # ---- AWS (ecs) -----------------------------------------------------------
       - name: Credenciales AWS (OIDC)
         if: matrix.componente.proveedor == 'ecs'
-        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN_STAGING }}
           aws-region: ${{ matrix.componente.staging.region || vars.AWS_REGION }}
       - name: Login en ECR (lectura para verificar la firma)
         if: matrix.componente.proveedor == 'ecs'
-        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
       # Identidad exacta: la firma (`construir`) y la verificación ocurren en la misma
       # ejecución y en el workflow raíz (no en uno reutilizable), por lo que el SAN del
       # certificado de Fulcio es `<servidor>/<workflow_ref>`. Con `--certificate-github-workflow-sha`
@@ -1129,7 +1129,7 @@ jobs:
       - name: Renderizar task definition
         if: matrix.componente.proveedor == 'ecs'
         id: render
-        uses: aws-actions/amazon-ecs-render-task-definition@8d79160660ad39c402a16e5fc7cd2a32e8f7d6b7 # v1.9.1
+        uses: aws-actions/amazon-ecs-render-task-definition@312c0ac6c469114106a46ec75c89d84f232c0ddc # v1.9.2
         with:
           task-definition: ${{ matrix.componente.ruta }}/.aws/task-definition.json
           container-name: ${{ env.SERVICIO }}
@@ -1138,7 +1138,7 @@ jobs:
             APP_ENV=staging
       - name: ECS
         if: matrix.componente.proveedor == 'ecs'
-        uses: aws-actions/amazon-ecs-deploy-task-definition@a00d4d57ac0de1a99b39fe469f3d898d38717c2b # v2.6.4
+        uses: aws-actions/amazon-ecs-deploy-task-definition@9063232df05ea8445e5f7a43715a5e9b8a5cfa9f # v2.6.5
         with:
           task-definition: ${{ steps.render.outputs.task-definition }}
           service: ${{ env.SERVICIO }}
@@ -1242,7 +1242,7 @@ jobs:
     steps:
       - name: Obtener ID token de Google (dast-staging)
         id: gcp
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
         with:
           workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
           service_account: ${{ secrets.GCP_SA_DAST_STAGING }}
