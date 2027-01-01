@@ -27,9 +27,13 @@ export function crearCliente(dependencias: DependenciasCliente) {
     async onRequest({ request }) {
       // La empresa se lee ANTES de cualquier `await`; si la acción ya trae la suya (cabecera
       // explícita), esa gana: un reintento nunca sale hacia otra empresa.
-      if (!request.headers.has('X-Empresa-Id')) {
+      // Una cabecera explícita vacía se quita y no se reemplaza por la empresa actual.
+      const explicita = request.headers.get('X-Empresa-Id');
+      if (explicita === null) {
         const empresa = dependencias.empresaId();
         if (empresa !== null) request.headers.set('X-Empresa-Id', empresa);
+      } else if (explicita === '') {
+        request.headers.delete('X-Empresa-Id');
       }
       request.headers.set('Authorization', `Bearer ${await dependencias.tokenDeId()}`);
       const appCheck = (await dependencias.tokenAppCheck?.()) ?? null;

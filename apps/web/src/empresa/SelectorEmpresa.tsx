@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useApi, useEmpresa } from '../api/contexto';
 import { claveConsulta } from '../api/consultas';
 import { datosOError } from '../api/errores';
+import { confirmarSalida } from '../ui/salida';
 
 /** Selector de la cabecera: lista `GET /empresas`; al cambiar, la caché se vacía. */
 export function SelectorEmpresa() {
@@ -20,6 +21,7 @@ export function SelectorEmpresa() {
         value={empresaId ?? ''}
         disabled={empresas.isPending}
         onChange={(e) => {
+          if (!confirmarSalida()) return;
           seleccionar(e.target.value === '' ? null : e.target.value);
         }}
       >

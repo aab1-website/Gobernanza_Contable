@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { useApi, useEmpresa } from '../../api/contexto';
+import { useApi } from '../../api/contexto';
 import { claveConsulta, useMutacionApi } from '../../api/consultas';
 import { datosOError } from '../../api/errores';
 import { cabecera, useFlujos, useYo } from '../../ui/datos';
@@ -19,7 +19,6 @@ interface NuevoFlujo {
 
 function FormularioNuevoFlujo({ alCerrar }: { alCerrar: () => void }) {
   const api = useApi();
-  const { empresaId } = useEmpresa();
   const queryClient = useQueryClient();
   const [nombre, setNombre] = useState('');
   const [familia, setFamilia] = useState<Familia>('costo');
@@ -32,7 +31,7 @@ function FormularioNuevoFlujo({ alCerrar }: { alCerrar: () => void }) {
           body: cuerpo,
         }),
       );
-      await queryClient.invalidateQueries({ queryKey: claveConsulta(empresaId, 'flujos') });
+      await queryClient.invalidateQueries({ queryKey: claveConsulta(empresa, 'flujos') });
       alCerrar();
       return flujo;
     },

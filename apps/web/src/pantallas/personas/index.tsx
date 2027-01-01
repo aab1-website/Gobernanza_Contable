@@ -108,12 +108,13 @@ export default function Pantalla() {
           setNombreRol('');
           break;
       }
-      await queryClient.invalidateQueries({ queryKey: claveConsulta(empresaId, 'personas') });
-      await queryClient.invalidateQueries({ queryKey: claveConsulta(empresaId, 'roles') });
+      await queryClient.invalidateQueries({ queryKey: claveConsulta(empresa, 'personas') });
+      await queryClient.invalidateQueries({ queryKey: claveConsulta(empresa, 'roles') });
     },
   );
 
   const esAdministrador = yo.data?.esAdministrador === true;
+  const yoId = yo.data?.usuarioId?.toLowerCase();
   const error = personas.error ?? roles.error ?? yo.error;
   const listaRoles = roles.data ?? [];
 
@@ -146,65 +147,82 @@ export default function Pantalla() {
               </tr>
             </thead>
             <tbody>
-              {personas.data.map((p) => (
-                <tr key={p.usuarioId}>
-                  <td>
-                    <b>{p.nombre}</b>
-                    <div className="mut small">Desde {p.desde}</div>
-                  </td>
-                  <td>
-                    <span className={`pill ${p.activa ? 'p-ok' : 'p-mut'}`}>
-                      {p.activa ? 'Activa' : 'Inactiva'}
-                    </span>
-                  </td>
-                  <td>
-                    <div className="row" style={{ flexWrap: 'wrap' }}>
-                      {p.roles.length === 0 && <span className="mut small">Sin roles</span>}
-                      {p.roles.map((r) => (
-                        <span key={`${r.rolId}-${r.desde}`} className="pill p-info">
-                          {r.rol}
-                          {esAdministrador && (
-                            <button
-                              type="button"
-                              className="sm bad"
-                              aria-label={`Retirar el rol ${r.rol} a ${p.nombre}`}
-                              disabled={mutacion.isPending}
-                              onClick={() => {
-                                mutar({ tipo: 'retirar', usuarioId: p.usuarioId, rolId: r.rolId });
-                              }}
-                            >
-                              ×
-                            </button>
-                          )}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  {esAdministrador && (
+              {personas.data.map((p) => {
+                const esPropia = p.usuarioId.toLowerCase() === yoId;
+                return (
+                  <tr key={p.usuarioId}>
                     <td>
-                      <div className="stack" style={{ gap: 6 }}>
-                        <SelectorDeRol
-                          roles={listaRoles}
-                          deshabilitado={mutacion.isPending}
-                          alAsignar={(rolId) => {
-                            mutar({ tipo: 'asignar', usuarioId: p.usuarioId, rolId });
-                          }}
-                        />
-                        <button
-                          type="button"
-                          className="sm"
-                          disabled={mutacion.isPending}
-                          onClick={() => {
-                            mutar({ tipo: 'membresia', usuarioId: p.usuarioId, activa: !p.activa });
-                          }}
-                        >
-                          {p.activa ? 'Desactivar membresía' : 'Activar membresía'}
-                        </button>
+                      <b>{p.nombre}</b>
+                      <div className="mut small">Desde {p.desde}</div>
+                    </td>
+                    <td>
+                      <span className={`pill ${p.activa ? 'p-ok' : 'p-mut'}`}>
+                        {p.activa ? 'Activa' : 'Inactiva'}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="row" style={{ flexWrap: 'wrap' }}>
+                        {p.roles.length === 0 && <span className="mut small">Sin roles</span>}
+                        {p.roles.map((r) => (
+                          <span key={`${r.rolId}-${r.desde}`} className="pill p-info">
+                            {r.rol}
+                            {esAdministrador && !esPropia && (
+                              <button
+                                type="button"
+                                className="sm bad"
+                                aria-label={`Retirar el rol ${r.rol} a ${p.nombre}`}
+                                disabled={mutacion.isPending}
+                                onClick={() => {
+                                  mutar({
+                                    tipo: 'retirar',
+                                    usuarioId: p.usuarioId,
+                                    rolId: r.rolId,
+                                  });
+                                }}
+                              >
+                                ×
+                              </button>
+                            )}
+                          </span>
+                        ))}
                       </div>
                     </td>
-                  )}
-                </tr>
-              ))}
+                    {esAdministrador && (
+                      <td>
+                        {esPropia ? (
+                          <span className="small mut">
+                            Sus propios roles y su membresía los cambia otro administrador.
+                          </span>
+                        ) : (
+                          <div className="stack" style={{ gap: 6 }}>
+                            <SelectorDeRol
+                              roles={listaRoles}
+                              deshabilitado={mutacion.isPending}
+                              alAsignar={(rolId) => {
+                                mutar({ tipo: 'asignar', usuarioId: p.usuarioId, rolId });
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="sm"
+                              disabled={mutacion.isPending}
+                              onClick={() => {
+                                mutar({
+                                  tipo: 'membresia',
+                                  usuarioId: p.usuarioId,
+                                  activa: !p.activa,
+                                });
+                              }}
+                            >
+                              {p.activa ? 'Desactivar membresía' : 'Activar membresía'}
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

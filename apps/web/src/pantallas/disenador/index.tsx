@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CodigoControl } from '@gobernanza/motor';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useApi, useEmpresa } from '../../api/contexto';
 import { claveConsulta, useMutacionApi } from '../../api/consultas';
 import { datosOError } from '../../api/errores';
 import { cabecera, useControles, useFlujos, useRoles, useYo } from '../../ui/datos';
 import { irA, useParametroHash } from '../../ui/hash';
 import { ListaAvisos, MensajeError } from '../../ui/MensajeError';
+import { useAvisoDeSalida } from '../../ui/salida';
 import { Lienzo } from './Lienzo';
 import {
   LETRA_TIPO,
@@ -45,7 +46,6 @@ function Editor({
   roles: readonly string[];
 }) {
   const api = useApi();
-  const { empresaId } = useEmpresa();
   const queryClient = useQueryClient();
   const esAdministrador = useYo().data?.esAdministrador === true;
   const [pasos, setPasos] = useState<PasoEditable[]>(() => desdeContrato(inicial));
@@ -60,17 +60,7 @@ function Editor({
   const contrato = useMemo(() => pasos.map(aPasoContrato), [pasos]);
   const hayCambios = JSON.stringify(contrato) !== publicado;
 
-  useEffect(() => {
-    if (!hayCambios) return undefined;
-    const alSalir = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', alSalir);
-    return () => {
-      window.removeEventListener('beforeunload', alSalir);
-    };
-  }, [hayCambios]);
+  useAvisoDeSalida(hayCambios);
 
   const observaciones = useMemo(
     () =>
@@ -103,7 +93,7 @@ function Editor({
       setPublicado(JSON.stringify(cuerpo));
       setAvisos(r.avisos);
       setMensajeExito(`Versión ${String(r.version)} publicada.`);
-      await queryClient.invalidateQueries({ queryKey: claveConsulta(empresaId, 'flujos') });
+      await queryClient.invalidateQueries({ queryKey: claveConsulta(empresa, 'flujos') });
       return r;
     },
   );
@@ -185,7 +175,7 @@ function Editor({
         {pasos.length < 2 && (
           <div className="small mut">Un flujo necesita al menos dos pasos para publicarse.</div>
         )}
-        {mutacion.isError && <MensajeError error={mutacion.error} confirmarSalida={hayCambios} />}
+        {mutacion.isError && <MensajeError error={mutacion.error} />}
         {mensajeExito !== null && <div className="msg m-ok">{mensajeExito}</div>}
         <ListaAvisos titulo="Avisos de la validación" avisos={avisos} />
       </div>

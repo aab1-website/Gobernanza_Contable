@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { crearEntorno, type SolicitudVista } from '../../ui/entorno-prueba';
+import { crearEntorno, type SolicitudVista } from '../../test/entorno';
 import { respuestaJson, respuestaProblema } from '../../test/utiles';
 import Pantalla from './index';
 
@@ -207,6 +207,41 @@ describe('pantalla Diseñador', () => {
     const cancelado = fireEvent.click(enlace);
     expect(confirmar).toHaveBeenCalledTimes(1);
     expect(cancelado).toBe(false);
+    confirmar.mockRestore();
+  });
+
+  it('con un borrador, elegir otro flujo sin confirmar no cambia de pantalla', async () => {
+    const otro = { ...flujo(null), id: 'f0000000-0000-4000-8000-000000000002', nombre: 'Venta' };
+    montar(rutasBase(1, { 'GET /flujos': [flujo(1), otro] }));
+    await screen.findByText('1. Solicitar compra');
+    await userEvent.click(screen.getByRole('button', { name: 'Automático' }));
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await userEvent.selectOptions(screen.getByLabelText('Flujo'), otro.id);
+    expect(confirmar).toHaveBeenCalledTimes(1);
+    expect(window.location.hash).toBe(`#/disenador?flujo=${FLUJO}`);
+    confirmar.mockRestore();
+  });
+
+  it('tras publicar, salir no pide confirmación', async () => {
+    montar(
+      rutasBase(1, {
+        [`POST /flujos/${FLUJO}/versiones`]: () => respuestaJson({ version: 2, avisos: [] }, 201),
+      }),
+    );
+    await screen.findByText('1. Solicitar compra');
+    await userEvent.click(screen.getByRole('button', { name: 'Automático' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Publicar versión 2' }));
+    await screen.findByText('Versión 2 publicada.');
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const enlace = document.body.appendChild(document.createElement('a'));
+    enlace.setAttribute('href', '#/panel');
+    expect(fireEvent.click(enlace)).toBe(true);
+    expect(confirmar).not.toHaveBeenCalled();
+    // jsdom navega de forma asíncrona: se espera para no alterar la prueba siguiente.
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/panel');
+    });
+    enlace.remove();
     confirmar.mockRestore();
   });
 

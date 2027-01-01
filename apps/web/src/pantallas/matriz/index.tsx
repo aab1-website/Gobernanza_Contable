@@ -29,7 +29,6 @@ function TablaFamilia({
   esAdministrador: boolean;
 }) {
   const api = useApi();
-  const { empresaId } = useEmpresa();
   const queryClient = useQueryClient();
   const aFilas = (origen: readonly Tramo[]): FilaTramo[] =>
     origen.map((t) => ({
@@ -54,7 +53,7 @@ function TablaFamilia({
       setFilas(aFilas(r.tramos));
       setAvisos(r.avisos);
       setGuardada(true);
-      await queryClient.invalidateQueries({ queryKey: claveConsulta(empresaId, 'matriz') });
+      await queryClient.invalidateQueries({ queryKey: claveConsulta(empresa, 'matriz') });
       return r;
     },
   );

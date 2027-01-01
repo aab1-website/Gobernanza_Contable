@@ -4,7 +4,7 @@ import { crearCliente } from '../api/cliente';
 import { crearQueryClient } from '../api/consultas';
 import { ApiProvider } from '../api/contexto';
 import { crearAlmacenEmpresa } from '../empresa/almacen';
-import { respuestaJson } from '../test/utiles';
+import { respuestaJson } from './utiles';
 
 export const EMPRESA_PRUEBA = 'e0000000-0000-4000-8000-000000000001';
 
