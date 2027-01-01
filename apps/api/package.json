@@ -15,8 +15,8 @@
   "dependencies": {
     "@gobernanza/motor": "workspace:*",
     "@gobernanza/paquete-bo": "workspace:*",
-    "fastify": "^5.12.8",
-    "jose": "6.2.19",
+    "fastify": "^5.12.10",
+    "jose": "6.3.1",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
