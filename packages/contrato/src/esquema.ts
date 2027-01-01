@@ -470,7 +470,7 @@ export interface paths {
         };
         /**
          * Bandeja de la empresa
-         * @description Todos los miembros activos de la empresa ven todas sus instancias. `vista=pendientes` (por defecto) trae las que están en curso o bloqueadas y a las que la persona podría actuar ahora (`meCorresponde`), de la más antigua a la más reciente; `vista=todas` trae todas, de la más reciente a la más antigua, y admite el filtro `estado`. `meCorresponde` es indicativo: el servidor decide al ejecutar el paso. El cursor es opaco; uno que no se obtuvo de esta lista da 422. `totales` cuenta todas las instancias de la empresa por estado, sin importar la vista ni el filtro.
+         * @description Todos los miembros activos de la empresa ven todas sus instancias. `vista=pendientes` (por defecto) trae las que están en curso o bloqueadas y a las que la persona podría actuar ahora (`meCorresponde`), incluida la segregación de funciones en el pago, de la más antigua a la más reciente; `vista=todas` trae todas, de la más reciente a la más antigua, y admite el filtro `estado`. `meCorresponde` es indicativo: el servidor decide al ejecutar el paso. El cursor es opaco; uno que no se obtuvo de esta lista da 422. `totales` cuenta todas las instancias de la empresa por estado, sin importar la vista ni el filtro.
          */
         get: operations["listarInstancias"];
         put?: never;
@@ -791,6 +791,8 @@ export interface components {
             /** Format: uuid */
             flujoId: string;
             version: number;
+            /** @description La persona autenticada es quien la inició */
+            esSolicitante: boolean;
             /** @description Lo que se aprueba, a la vista del aprobador. */
             datos: {
                 descripcion: string;
@@ -851,7 +853,7 @@ export interface components {
              */
             creadoEn: string;
             pendiente: components["schemas"]["Pendiente"] | null;
-            /** @description Indicativo. Verdadero si es un paso manual de un rol de la persona sin bloqueo; una decisión de un rol de la persona que no es el solicitante, sin bloqueo; o una instancia bloqueada que la persona solicitó. */
+            /** @description Indicativo. Verdadero si es un paso manual de un rol de la persona sin bloqueo y, si el paso es de pago, la persona no solicitó la instancia ni aprobó una de sus decisiones (segregación de funciones); una decisión de un rol de la persona que no es el solicitante, sin bloqueo; o una instancia bloqueada que la persona solicitó. */
             meCorresponde: boolean;
         };
         PaginaInstancias: {

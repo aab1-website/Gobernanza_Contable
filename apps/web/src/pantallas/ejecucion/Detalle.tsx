@@ -65,25 +65,39 @@ function Bitacora({ acciones }: { acciones: Accion[] }) {
   );
 }
 
+/** Fundamento del último bloqueo registrado por el sistema. */
+export function motivoDeBloqueo(acciones: readonly Accion[]): string | undefined {
+  const bloqueo = acciones.findLast(
+    (a) => a.actorTipo === 'sistema' && a.resultado === 'Bloqueado',
+  );
+  return bloqueo?.fundamento ?? undefined;
+}
+
 function AccionPendiente({
   empresaId,
   instancia,
   paso,
-  esSolicitante,
+  motivo,
 }: {
   empresaId: string;
   instancia: Instancia;
   paso: Paso | undefined;
-  esSolicitante: boolean;
+  motivo: string | undefined;
 }) {
-  const recargar = useRecargarInstancias(empresaId);
+  const recargar = useRecargarInstancias();
   const comunes = { empresaId, instancia, paso, alRegistrar: recargar };
   // La API no devuelve `pendiente` en una instancia bloqueada: el estado manda.
   if (instancia.estado === 'bloqueada') {
-    return esSolicitante ? (
-      <AccionCorreccion {...comunes} />
+    const detalle = motivo === undefined ? '' : ` Motivo: ${motivo}`;
+    return instancia.esSolicitante ? (
+      <>
+        <div className="msg m-warn">Instancia bloqueada.{detalle}</div>
+        <AccionCorreccion {...comunes} />
+      </>
     ) : (
-      <div className="msg m-warn">Instancia bloqueada. Solo el solicitante puede corregirla.</div>
+      <div className="msg m-warn">
+        Instancia bloqueada. Solo el solicitante puede corregirla.{detalle}
+      </div>
     );
   }
   const pendiente = instancia.pendiente;
@@ -100,12 +114,10 @@ function AccionPendiente({
 
 interface Props {
   id: string;
-  /** Viene de la bandeja (`esSolicitante`); una instancia recién creada es del solicitante. */
-  esSolicitante: boolean;
   onVolver: () => void;
 }
 
-export function Detalle({ id, esSolicitante, onVolver }: Props) {
+export function Detalle({ id, onVolver }: Props) {
   const empresaId = useEmpresaActiva();
   const instancia = useInstancia(empresaId, id);
   const acciones = useAcciones(empresaId, id);
@@ -148,7 +160,7 @@ export function Detalle({ id, esSolicitante, onVolver }: Props) {
             empresaId={empresaId}
             instancia={datos}
             paso={pasoPendiente}
-            esSolicitante={esSolicitante}
+            motivo={motivoDeBloqueo(acciones.data ?? [])}
           />
           <div className="panel stack">
             <h3>Bitácora</h3>

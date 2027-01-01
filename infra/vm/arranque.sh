@@ -153,6 +153,16 @@ BEGIN
   END IF;
 END
 $$;
+-- «cupo_tasa» solo se toca por consumir_cupos() (SECURITY DEFINER de gc_definidor, migración
+-- 0005): «app» no necesita ningún privilegio sobre la tabla. Se revoca en cada arranque porque la
+-- concesión de ALL TABLES de arriba y el privilegio por defecto la vuelven a otorgar.
+DO $$
+BEGIN
+  IF to_regclass('public.cupo_tasa') IS NOT NULL THEN
+    REVOKE ALL ON public.cupo_tasa FROM app;
+  END IF;
+END
+$$;
 SQL
 
 # --- Configuración y guiones de respaldo (vienen de los metadatos de la instancia) --------------

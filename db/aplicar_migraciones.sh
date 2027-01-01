@@ -118,6 +118,11 @@ if [[ "${#aplicar[@]}" -eq 0 ]]; then
 fi
 
 # --- Segunda pasada: cada pendiente, con su registro, en una sola transacción ---------------------
+# «cupo_tasa» solo se toca por consumir_cupos() (SECURITY DEFINER de gc_definidor, migración 0005):
+# «app» no tiene privilegios sobre ella, aunque ALTER DEFAULT PRIVILEGES se los conceda al crearla.
+# Se revoca en la misma transacción de cada migración, sin ventana; infra/vm/arranque.sh lo repite
+# en cada arranque porque su GRANT de ALL TABLES los vuelve a otorgar.
+REVOCAR_CUPO_TASA="DO \$\$ BEGIN IF to_regclass('public.cupo_tasa') IS NOT NULL AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app') THEN REVOKE ALL ON public.cupo_tasa FROM app; END IF; END \$\$"
 # Versión, nombre y huella ya cumplen formatos estrictos (solo dígitos, minúsculas, guion bajo y
 # hexadecimal), por lo que se pueden interpolar en el SQL.
 for archivo in "${aplicar[@]}"; do
@@ -129,6 +134,7 @@ for archivo in "${aplicar[@]}"; do
     -c "SELECT pg_advisory_xact_lock($CANDADO)" \
     -c "DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM public.esquema_migraciones WHERE version = '$version') THEN RAISE EXCEPTION 'la migración $version ya fue aplicada por otro proceso; reintente'; END IF; END \$\$" \
     -f "$archivo" \
+    -c "$REVOCAR_CUPO_TASA" \
     -c "INSERT INTO public.esquema_migraciones (version, archivo, huella) VALUES ('$version', '$nombre', '$huella')" \
     >/dev/null
 done

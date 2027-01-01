@@ -7,6 +7,7 @@ import { crearCliente } from '../api/cliente';
 import { ApiProvider } from '../api/contexto';
 import { crearQueryClient } from '../api/consultas';
 import { respuestaJson, respuestaProblema } from '../test/utiles';
+import { useAvisoDeSalida } from '../ui/salida';
 import { crearAlmacenEmpresa } from './almacen';
 import { SelectorEmpresa } from './SelectorEmpresa';
 
@@ -17,7 +18,12 @@ const EMPRESAS = [
   { id: 'e0000000-0000-4000-8000-000000000002', razonSocial: 'Empresa Dos', nit: '2', pais: 'BO' },
 ];
 
-function montar(respuesta: () => Response) {
+function Borrador() {
+  useAvisoDeSalida(true);
+  return null;
+}
+
+function montar(respuesta: () => Response, conBorrador = false) {
   const queryClient = crearQueryClient();
   const almacen = crearAlmacenEmpresa(queryClient);
   const fetchSimulado = vi.fn<(solicitud: Request) => Promise<Response>>(() =>
@@ -33,6 +39,7 @@ function montar(respuesta: () => Response) {
     <QueryClientProvider client={queryClient}>
       <ApiProvider cliente={cliente} almacen={almacen}>
         <SelectorEmpresa />
+        {conBorrador && <Borrador />}
       </ApiProvider>
     </QueryClientProvider>,
   );
@@ -65,6 +72,22 @@ describe('SelectorEmpresa', () => {
     expect(clear).not.toHaveBeenCalled();
     await userEvent.selectOptions(screen.getByRole('combobox'), '');
     expect(almacen.obtener()).toBeNull();
+  });
+
+  it('con un borrador y sin confirmar, no cambia de empresa ni vacía la caché', async () => {
+    const { queryClient, almacen } = montar(() => respuestaJson(EMPRESAS), true);
+    await screen.findByText('Empresa Uno');
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const clear = vi.spyOn(queryClient, 'clear');
+    const selector = screen.getByRole('combobox');
+
+    await userEvent.selectOptions(selector, EMPRESAS[0]?.id ?? '');
+
+    expect(confirmar).toHaveBeenCalledTimes(1);
+    expect(clear).not.toHaveBeenCalled();
+    expect(almacen.obtener()).toBeNull();
+    expect(selector).toHaveProperty('value', '');
+    confirmar.mockRestore();
   });
 
   it('avisa si no se pudieron cargar las empresas', async () => {

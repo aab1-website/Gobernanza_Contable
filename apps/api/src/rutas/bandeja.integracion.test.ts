@@ -17,6 +17,7 @@ const SOL = 'sub-b20-sol'; // solicitante; también «Gerente financiero», pero
 const GINA = 'sub-b20-gina'; // Gerente financiero
 const GAEL = 'sub-b20-gael'; // Gerente general
 const OTTO = 'sub-b20-otto'; // «Tesorería»: paga (quien solicita o aprueba no puede)
+const PIA = 'sub-b20-pia'; // «Gerente financiero» y «Tesorería»: si aprueba, no paga
 const BETO = 'sub-b'; // miembro solo de la Empresa Dos
 const EVA = 'sub-e'; // persona activa sin membresías
 const ANA_ID = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
@@ -62,7 +63,8 @@ async function sembrarEmpresa(): Promise<void> {
          ('a6a1a6a1-a6a1-a6a1-a6a1-a6a1a6a1a6a1','sub-b20-sol','Sol',true),
          ('a6a2a6a2-a6a2-a6a2-a6a2-a6a2a6a2a6a2','sub-b20-gina','Gina',true),
          ('a6a3a6a3-a6a3-a6a3-a6a3-a6a3a6a3a6a3','sub-b20-gael','Gael',true),
-         ('a6a4a6a4-a6a4-a6a4-a6a4-a6a4a6a4a6a4','sub-b20-otto','Otto',true)`,
+         ('a6a4a6a4-a6a4-a6a4-a6a4-a6a4a6a4a6a4','sub-b20-otto','Otto',true),
+         ('a6a5a6a5-a6a5-a6a5-a6a5-a6a5a6a5a6a5','sub-b20-pia','Pia',true)`,
     );
     await c.query(
       `INSERT INTO membresia(empresa_id,usuario_id,activa)
@@ -76,7 +78,8 @@ async function sembrarEmpresa(): Promise<void> {
                         ('sub-b20-sol','Contabilidad'),('sub-b20-sol','Tesorería'),
                         ('sub-b20-sol','Gerente financiero'),('sub-b20-gina','Gerente financiero'),
                         ('sub-b20-gael','Gerente general'),('sub-b20-otto','Compras'),
-                        ('sub-b20-otto','Tesorería')) AS x(sub, rol)
+                        ('sub-b20-otto','Tesorería'),('sub-b20-pia','Gerente financiero'),
+                        ('sub-b20-pia','Tesorería')) AS x(sub, rol)
            JOIN usuario u ON u.sub_idp = x.sub
            JOIN rol r ON r.nombre = x.rol AND r.empresa_id = $1`,
       [EMPRESA_6],
@@ -325,6 +328,33 @@ describe('GET /v1/instancias: pendientes', () => {
     const orden = todas.map((e) => e.id);
     expect(orden.indexOf(A)).toBeGreaterThanOrEqual(0);
     expect(orden.indexOf(A)).toBeLessThan(orden.indexOf(C)); // A se creó antes que C
+  });
+});
+
+describe('GET /v1/instancias: segregación de funciones en el pago', () => {
+  it('quien aprobó una decisión o solicitó no tiene el pago pendiente; otra persona de Tesorería sí', async () => {
+    const id = (await iniciar()).id;
+    let v = await ver(id);
+    // Avanza hasta el pago: Pia decide y Sol ejecuta los pasos manuales previos.
+    for (let vuelta = 0; vuelta < 30; vuelta++) {
+      if (v.pendiente?.tipo === 'manual' && v.pendiente.rolExigido === 'Tesorería') break;
+      if (v.pendiente === null) throw new Error('la instancia no llegó al pago');
+      if (v.pendiente.tipo === 'manual') await ejecutarManual(id);
+      else await decidir(id, PIA);
+      v = await ver(id);
+    }
+    expect(v.pendiente).toMatchObject({ tipo: 'manual', rolExigido: 'Tesorería' });
+    for (const quien of [PIA, SOL]) {
+      const ids = (await recorrer(quien, '?vista=pendientes&limite=50')).map((e) => e.id);
+      expect(ids, quien).not.toContain(id);
+      const todas = await recorrer(quien, '?vista=todas&limite=50');
+      expect(
+        todas.find((e) => e.id === id),
+        quien,
+      ).toMatchObject({ meCorresponde: false });
+    }
+    const deOtto = await recorrer(OTTO, '?vista=pendientes&limite=50');
+    expect(deOtto.find((e) => e.id === id)).toMatchObject({ meCorresponde: true });
   });
 });
 

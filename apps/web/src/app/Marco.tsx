@@ -5,6 +5,7 @@ import { PANTALLAS } from '../pantallas/registro';
 import { Icono, IconoMenu } from './Iconos';
 import { guardarPreferencia, leerPreferencia, useEsAngosto, type PreferenciaMenu } from './menu';
 import { VISTAS, hashDeVista, useVista } from './rutas';
+import { confirmarSalida } from '../ui/salida';
 
 /** Cabecera (empresa, persona, salir), menú lateral colapsable y la pantalla actual. */
 export function Marco({ correo }: { correo: string }) {
@@ -73,7 +74,7 @@ export function Marco({ correo }: { correo: string }) {
               type="button"
               className="sm"
               onClick={() => {
-                void proveedor.salir();
+                if (confirmarSalida()) void proveedor.salir();
               }}
             >
               Salir

@@ -13,7 +13,7 @@
 #  3. Sin traza, video ni capturas automáticas de Playwright: guardarían contraseñas, códigos, la clave
 #     TOTP y tokens. La evidencia son capturas por paso con máscara sobre la clave, el QR, las
 #     contraseñas y el código (decisión de Andres). La salida de Playwright queda en GC_SALIDA (carpeta temporal nueva por defecto; el guion
-#     imprime su ruta).
+#     imprime su ruta). Si una prueba falla, la limpieza borra los error-context.md de esa salida.
 #  4. Al terminar (también si falla) retira el TOTP de las cuatro personas (retirar-totp.sh), inhabilita
 #     sus cuentas de Identity Platform (`disableUser`, que además revoca los tokens de refresco) y las
 #     desactiva en la base. Se omiten las personas cuya cuenta no llegó a crearse.
@@ -92,6 +92,10 @@ limpieza() {
   fi
   [ -z "$TMP" ] || rm -rf "$TMP"
   unset CLAVE TOKEN_ACCESO FASE3_CLAVE_ANA FASE3_CLAVE_BRUNO FASE3_CLAVE_CARLA FASE3_CLAVE_DIEGO
+  if [ -n "${SALIDA:-}" ] && [ -d "$SALIDA" ]; then
+    # error-context.md guarda la página al fallar una prueba (puede llevar la clave TOTP de «Cuenta»).
+    find "$SALIDA" -type f -name 'error-context.md' -print -delete
+  fi
   echo; echo "Salida de Playwright: $SALIDA"
   exit "$rc"
 }

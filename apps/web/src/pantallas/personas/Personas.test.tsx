@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
-import { crearEntorno, type SolicitudVista } from '../../ui/entorno-prueba';
+import { crearEntorno, type SolicitudVista } from '../../test/entorno';
 import { respuestaJson, respuestaProblema } from '../../test/utiles';
 import Pantalla from './index';
 
@@ -102,6 +102,31 @@ describe('pantalla Personas', () => {
     expect(envios[1]?.metodo).toBe('DELETE');
     expect(envios[2]?.cuerpo).toEqual({ activa: false });
     expect(envios[3]?.cuerpo).toEqual({ nombre: 'Tesorería' });
+  });
+
+  it('en la fila propia no ofrece controles y explica quién los cambia', async () => {
+    montar({
+      'GET /personas': [
+        ...PERSONAS,
+        {
+          usuarioId: YO.usuarioId,
+          nombre: 'Ana Rojas',
+          activa: true,
+          desde: '2026-01-05',
+          roles: [{ rolId: ID_ROL_ADMIN, rol: 'Administrador', desde: '2026-01-05', hasta: null }],
+        },
+      ],
+    });
+    const propia = within((await screen.findByText('Ana Rojas')).closest('tr') as HTMLElement);
+    expect(
+      await propia.findByText('Sus propios roles y su membresía los cambia otro administrador.'),
+    ).toBeTruthy();
+    expect(propia.queryByLabelText('Rol por asignar')).toBeNull();
+    expect(propia.queryByRole('button')).toBeNull();
+    const ajena = within(screen.getByText('Luis Pérez').closest('tr') as HTMLElement);
+    expect(ajena.getByLabelText('Rol por asignar')).toBeTruthy();
+    expect(ajena.getByLabelText('Retirar el rol Compras a Luis Pérez')).toBeTruthy();
+    expect(ajena.getByRole('button', { name: 'Desactivar membresía' })).toBeTruthy();
   });
 
   it('muestra el error de la API, con el enlace a Cuenta si falta el segundo factor', async () => {

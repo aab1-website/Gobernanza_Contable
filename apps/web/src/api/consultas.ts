@@ -1,6 +1,6 @@
 import { QueryClient, useMutation } from '@tanstack/react-query';
 import { useEmpresaIdOpcional } from './contexto';
-import { esErrorDeRed } from './errores';
+import { ErrorApi, esErrorDeRed } from './errores';
 
 /** Toda clave de consulta empieza por la empresa: la caché nunca mezcla datos de dos empresas. */
 export function claveConsulta(
@@ -47,12 +47,21 @@ interface AccionConClave<V> {
  * (`mutar`), junto con la empresa vigente, y la reutilizan todos los intentos de esa acción.
  */
 export function useMutacionApi<V, R>(
-  ejecutar: (variables: V, claveIdempotencia: string, empresaId: string | null) => Promise<R>,
+  ejecutar: (variables: V, claveIdempotencia: string, empresaId: string) => Promise<R>,
 ) {
   const empresaActual = useEmpresaIdOpcional();
   const mutacion = useMutation<R, Error, AccionConClave<V>>({
-    mutationFn: ({ variables, claveIdempotencia, empresaId }) =>
-      ejecutar(variables, claveIdempotencia, empresaId),
+    mutationFn: ({ variables, claveIdempotencia, empresaId }) => {
+      // Sin empresa no sale ninguna solicitud.
+      if (empresaId === null) {
+        throw new ErrorApi(0, {
+          titulo: 'Sin empresa',
+          detalle: 'Elija una empresa en la cabecera antes de continuar.',
+          errores: [],
+        });
+      }
+      return ejecutar(variables, claveIdempotencia, empresaId);
+    },
   });
   return {
     mutacion,

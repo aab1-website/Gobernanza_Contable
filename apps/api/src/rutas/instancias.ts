@@ -58,7 +58,8 @@ const esquemaInstancia = z.object({
 });
 
 const esquemaEvidencia = z.object({
-  tipo: texto(60),
+  // Igual que `evidenciaExigida` del diseño del paso.
+  tipo: texto(300),
   nombre: texto(200),
   sha256: z.string().regex(/^[0-9a-f]{64}$/, 'debe ser un SHA-256 en hexadecimal minúscula'),
 });
@@ -144,12 +145,14 @@ export function registrarRutasInstancias(
     cliente: Transaccion,
     instanciaId: string,
     hoy: string,
+    usuarioId: string,
   ): Promise<Record<string, unknown>> {
     const ctx = await cargarContexto(cliente, instanciaId, opciones(false, hoy));
     return vistaInstancia(
       ctx,
       ctx.instancia,
       pendienteDe(ctx.flujo, ctx.instancia, ctx.previas, ctx.entorno),
+      usuarioId,
     );
   }
 
@@ -167,7 +170,8 @@ export function registrarRutasInstancias(
       const idem: Idempotencia | null = leerIdempotencia(solicitud, 'iniciarInstancia', entrada);
       if (idem !== null) {
         const previa = await buscarClave(cliente, idem);
-        if (previa?.recursoId != null) return vistaGuardada(cliente, previa.recursoId, hoy);
+        if (previa?.recursoId != null)
+          return vistaGuardada(cliente, previa.recursoId, hoy, usuarioId);
       }
 
       // Versión vigente: la última publicada. La instancia la conserva aunque se publique otra.
@@ -227,7 +231,7 @@ export function registrarRutasInstancias(
       if (idem !== null) {
         await guardarClave(cliente, empresaId, usuarioId, idem, 201, 'instancia', instanciaId);
       }
-      return vistaInstancia(ctx, r.instancia, r.pendiente);
+      return vistaInstancia(ctx, r.instancia, r.pendiente, usuarioId);
     });
     return respuesta.code(201).send(cuerpo);
   });
@@ -236,7 +240,7 @@ export function registrarRutasInstancias(
     const { usuarioId, empresaId } = contextoEmpresa(solicitud);
     const hoy = fechaHoy();
     return baseDatos.enTransaccionDeEmpresa(empresaId, usuarioId, async (cliente) =>
-      vistaGuardada(cliente, idDeInstancia(solicitud), hoy),
+      vistaGuardada(cliente, idDeInstancia(solicitud), hoy, usuarioId),
     );
   });
 

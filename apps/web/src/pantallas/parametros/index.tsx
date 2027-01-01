@@ -37,7 +37,6 @@ type Accion = { tipo: 'fijar'; valor: number; vigenteDesde: string } | { tipo: '
 
 function FilaParametro({ p, esAdministrador }: { p: Parametro; esAdministrador: boolean }) {
   const api = useApi();
-  const { empresaId } = useEmpresa();
   const queryClient = useQueryClient();
   const hoy = hoyEnLaPaz();
   const [valor, setValor] = useState('');
@@ -58,11 +57,11 @@ function FilaParametro({ p, esAdministrador }: { p: Parametro; esAdministrador: 
           await api.DELETE('/parametros/{clave}', { params: { path: { clave: p.clave }, header } }),
         );
       }
-      await queryClient.invalidateQueries({ queryKey: claveConsulta(empresaId, 'parametros') });
+      await queryClient.invalidateQueries({ queryKey: claveConsulta(empresa, 'parametros') });
     },
   );
-  // Solo dígitos con decimales opcionales: «1e3» y similares no son valores válidos.
-  const valorValido = /^\d+(\.\d+)?$/.test(valor.trim());
+  // Solo dígitos con hasta 2 decimales: «1e3» y similares no son valores válidos.
+  const valorValido = /^\d+(\.\d{1,2})?$/.test(valor.trim());
   const numero = valorValido ? Number(valor.trim()) : 0;
   const fechaValida = desde >= hoy;
   const tienePropio = p.valorEmpresa !== undefined && p.valorEmpresa !== null;
@@ -130,6 +129,11 @@ function FilaParametro({ p, esAdministrador }: { p: Parametro; esAdministrador: 
                   Retirar
                 </button>
               )}
+            </div>
+          )}
+          {!valorValido && valor.trim() !== '' && (
+            <div className="small" style={{ color: 'var(--bad)' }}>
+              Escriba un número no negativo con hasta 2 decimales, con punto decimal.
             </div>
           )}
           {!fechaValida && (

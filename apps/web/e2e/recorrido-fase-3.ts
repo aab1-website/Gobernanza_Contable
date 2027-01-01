@@ -163,8 +163,11 @@ export async function recorrerCriterio(page: Page, acceso: Acceso): Promise<void
     await expect(
       page.getByRole('row').filter({ hasText: 'Diego' }).locator('.pill', { hasText: 'Tesorería' }),
     ).toBeVisible();
-    await asignarRol(page, 'Ana', 'Solicitante');
-    await expect(page.getByRole('alert')).toContainText('No puede cambiar sus propios roles');
+    const propia = page.getByRole('row').filter({ has: page.getByText(/^Ana(\s|$)/) });
+    await expect(propia).toContainText(
+      'Sus propios roles y su membresía los cambia otro administrador.',
+    );
+    await expect(propia.getByLabel('Rol por asignar')).toHaveCount(0);
   });
 
   await test.step('3. Ana carga la matriz; un tramo superpuesto se rechaza y se corrige', async () => {

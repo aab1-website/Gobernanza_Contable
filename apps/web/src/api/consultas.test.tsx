@@ -2,7 +2,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   OPCIONES_DATOS_DE_CONTROL,
   claveConsulta,
@@ -10,6 +10,9 @@ import {
   reintentarSoloRed,
   useMutacionApi,
 } from './consultas';
+import { ApiProvider } from './contexto';
+import { crearCliente } from './cliente';
+import { crearAlmacenEmpresa } from '../empresa/almacen';
 
 afterEach(cleanup);
 
@@ -53,6 +56,44 @@ describe('useMutacionApi', () => {
     );
   }
 
+  function montarConEmpresa(ejecutar: (v: string, clave: string) => Promise<string>) {
+    const queryClient = crearQueryClient();
+    const almacen = crearAlmacenEmpresa(queryClient);
+    almacen.seleccionar('e0000000-0000-4000-8000-000000000001');
+    const cliente = crearCliente({
+      tokenDeId: () => Promise.resolve('t'),
+      empresaId: almacen.obtener,
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ApiProvider cliente={cliente} almacen={almacen}>
+          <Boton ejecutar={ejecutar} />
+        </ApiProvider>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('sin empresa no ejecuta la acción, queda fallida y no reintenta', async () => {
+    const ejecutar = vi.fn(() => Promise.resolve('ok'));
+    const queryClient = crearQueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Boton ejecutar={ejecutar} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(screen.getByText('Crear'));
+    await waitFor(() => {
+      expect(screen.getByText('falló')).toBeTruthy();
+    });
+    expect(ejecutar).not.toHaveBeenCalled();
+    const mutacion = queryClient.getMutationCache().getAll()[0];
+    expect(mutacion?.state.failureCount).toBe(1);
+    expect(mutacion?.state.error).toMatchObject({
+      estado: 0,
+      traducido: { titulo: 'Sin empresa' },
+    });
+  });
+
   it('reutiliza la misma Idempotency-Key en el reintento por error de red', async () => {
     const claves: string[] = [];
     let intentos = 0;
@@ -61,11 +102,7 @@ describe('useMutacionApi', () => {
       intentos += 1;
       return intentos === 1 ? Promise.reject(new TypeError('red')) : Promise.resolve('ok');
     };
-    render(
-      <QueryClientProvider client={crearQueryClient()}>
-        <Boton ejecutar={ejecutar} />
-      </QueryClientProvider>,
-    );
+    montarConEmpresa(ejecutar);
     await userEvent.click(screen.getByText('Crear'));
     await waitFor(() => {
       expect(screen.getByText('listo')).toBeTruthy();
@@ -81,11 +118,7 @@ describe('useMutacionApi', () => {
       claves.push(clave);
       return Promise.reject(new Error('422'));
     };
-    render(
-      <QueryClientProvider client={crearQueryClient()}>
-        <Boton ejecutar={ejecutar} />
-      </QueryClientProvider>,
-    );
+    montarConEmpresa(ejecutar);
     await userEvent.click(screen.getByText('Crear'));
     await waitFor(() => {
       expect(screen.getByText('falló')).toBeTruthy();

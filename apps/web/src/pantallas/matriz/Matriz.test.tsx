@@ -2,7 +2,7 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
-import { crearEntorno, type SolicitudVista } from '../../ui/entorno-prueba';
+import { crearEntorno, type SolicitudVista } from '../../test/entorno';
 import { respuestaJson, respuestaProblema } from '../../test/utiles';
 import { analizarTramos } from './modelo';
 import Pantalla from './index';

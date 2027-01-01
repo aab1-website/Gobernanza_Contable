@@ -114,19 +114,32 @@ interface Resumen {
   meCorresponde: boolean;
 }
 
+/** El paso actual de la fila, si es un pago que espera a alguien con un rol de la persona. */
+function esperaPago(
+  fila: FilaInstancia,
+  pasos: readonly PasoDef[],
+  roles: readonly string[],
+): boolean {
+  if (fila.estado !== 'en_curso') return false;
+  const paso = pasos.find((p) => p.orden === fila.pasoActual);
+  if (paso?.tipo !== 'manual' || paso.configuracion.pago !== true) return false;
+  return paso.rol !== null && roles.includes(paso.rol);
+}
+
 /** Indicativo: si la persona podría actuar ahora sobre la instancia. */
 function meCorresponde(
   fila: FilaInstancia,
   pendiente: Pendiente | null,
   usuarioId: string,
   roles: readonly string[],
+  pagoVedado: boolean,
 ): boolean {
   const soyElSolicitante = fila.solicitanteId === usuarioId;
   // Una instancia bloqueada la retoma quien la solicitó (corrección).
   if (fila.estado === 'bloqueada') return soyElSolicitante;
   if (fila.estado !== 'en_curso' || pendiente === null || pendiente.bloqueo !== null) return false;
   if (pendiente.rolExigido === null || !roles.includes(pendiente.rolExigido)) return false;
-  if (pendiente.tipo === 'manual') return true;
+  if (pendiente.tipo === 'manual') return !pagoVedado;
   return !soyElSolicitante;
 }
 
@@ -240,6 +253,25 @@ async function armarBandeja(
       }
     }
 
+    // Segregación de funciones en el pago (la impone el motor): quien aprobó una decisión de la
+    // instancia no la paga. Una sola consulta por lote, solo para las que esperan un pago.
+    const porPagar = filas.filter(
+      (f) =>
+        f.solicitanteId !== usuarioId &&
+        esperaPago(f, pasosPorVersion.get(f.flujoVersionId) ?? [], roles),
+    );
+    const aprobadas = new Set<string>();
+    if (porPagar.length > 0) {
+      const a = await cliente.query<{ instanciaId: string }>(
+        `SELECT DISTINCT a.instancia_id AS "instanciaId"
+           FROM accion a JOIN paso p ON p.id = a.paso_id AND p.empresa_id = a.empresa_id
+          WHERE a.empresa_id = empresa_actual() AND a.instancia_id = ANY($1::uuid[])
+            AND a.usuario_id = $2 AND a.resultado = 'Aprobado' AND p.tipo = 'decision'`,
+        [porPagar.map((f) => f.id), usuarioId],
+      );
+      for (const f of a.rows) aprobadas.add(f.instanciaId);
+    }
+
     for (const fila of filas) {
       desde = { c: fila.creadoEn, i: fila.id };
       const pasos = pasosPorVersion.get(fila.flujoVersionId) ?? [];
@@ -257,7 +289,10 @@ async function armarBandeja(
         datos: fila.datos,
       };
       const pendiente = pendienteDe(flujo, instancia, [], entorno);
-      const corresponde = meCorresponde(fila, pendiente, usuarioId, roles);
+      const pagoVedado =
+        esperaPago(fila, pasos, roles) &&
+        (fila.solicitanteId === usuarioId || aprobadas.has(fila.id));
+      const corresponde = meCorresponde(fila, pendiente, usuarioId, roles, pagoVedado);
       if (pendientes && !corresponde) continue;
       reunidos.push({
         id: fila.id,

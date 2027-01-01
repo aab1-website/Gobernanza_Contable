@@ -43,6 +43,22 @@ describe('crearCliente', () => {
     expect(solicitud?.headers.get('Authorization')).toBe('Bearer id-123');
   });
 
+  it('quita una cabecera X-Empresa-Id explícita vacía y no pone la empresa actual', async () => {
+    const fetchSimulado = vi.fn<(solicitud: Request) => Promise<Response>>(() =>
+      Promise.resolve(respuestaJson([])),
+    );
+    const cliente = crearCliente({
+      baseUrl: BASE,
+      fetch: fetchSimulado,
+      tokenDeId: () => Promise.resolve('t'),
+      empresaId: () => 'e0000000-0000-4000-8000-000000000001',
+    });
+    await cliente.GET('/parametros', {
+      params: { header: { 'X-Empresa-Id': '' }, query: {} },
+    });
+    expect(fetchSimulado.mock.calls[0]?.[0].headers.has('X-Empresa-Id')).toBe(false);
+  });
+
   it('funciona sin función de App Check (modo e2e) y con la base por defecto', async () => {
     const fetchSimulado = vi.fn<(solicitud: Request) => Promise<Response>>(() =>
       Promise.resolve(respuestaJson([])),

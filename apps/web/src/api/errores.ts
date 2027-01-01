@@ -14,6 +14,7 @@ export const DETALLES_SEGUNDO_FACTOR: readonly string[] = [
 ];
 
 export class ErrorApi extends Error {
+  /** `estado` 0: el cliente no envió la solicitud (sin empresa, archivo ilegible). */
   readonly estado: number;
   readonly traducido: ErrorTraducido;
   readonly detalleOriginal: string | undefined;

@@ -2,7 +2,7 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
-import { crearEntorno, type SolicitudVista } from '../../ui/entorno-prueba';
+import { crearEntorno, type SolicitudVista } from '../../test/entorno';
 import { respuestaJson, respuestaProblema } from '../../test/utiles';
 import Pantalla, { hoyEnLaPaz } from './index';
 
@@ -100,6 +100,20 @@ describe('pantalla Parámetros', () => {
     await userEvent.clear(valor);
     await userEvent.type(valor, '1000.5');
     expect(screen.getByRole('button', { name: 'Fijar' })).toHaveProperty('disabled', false);
+  });
+
+  it('acepta hasta 2 decimales y explica el formato si hay más', async () => {
+    montar({});
+    const mensaje = 'Escriba un número no negativo con hasta 2 decimales, con punto decimal.';
+    const valor = await screen.findByLabelText('Valor propio de tope_efectivo');
+    await userEvent.type(valor, '50000.123');
+    expect(screen.getByRole('button', { name: 'Fijar' })).toHaveProperty('disabled', true);
+    expect(screen.getByText(mensaje)).toBeTruthy();
+    await userEvent.clear(valor);
+    expect(screen.queryByText(mensaje)).toBeNull();
+    await userEvent.type(valor, '50000.12');
+    expect(screen.getByRole('button', { name: 'Fijar' })).toHaveProperty('disabled', false);
+    expect(screen.queryByText(mensaje)).toBeNull();
   });
 
   it('no deja fijar una vigencia pasada y muestra el mensaje de la base ante un 422', async () => {

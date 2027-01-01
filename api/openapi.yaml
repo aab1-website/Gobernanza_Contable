@@ -536,7 +536,7 @@ paths:
       description: >
         Todos los miembros activos de la empresa ven todas sus instancias. `vista=pendientes` (por defecto)
         trae las que están en curso o bloqueadas y a las que la persona podría actuar ahora
-        (`meCorresponde`), de la más antigua a la más reciente; `vista=todas` trae todas, de la más reciente
+        (`meCorresponde`), incluida la segregación de funciones en el pago, de la más antigua a la más reciente; `vista=todas` trae todas, de la más reciente
         a la más antigua, y admite el filtro `estado`. `meCorresponde` es indicativo: el servidor decide al
         ejecutar el paso. El cursor es opaco; uno que no se obtuvo de esta lista da 422. `totales` cuenta
         todas las instancias de la empresa por estado, sin importar la vista ni el filtro.
@@ -1043,7 +1043,7 @@ components:
           description: Declarado por el solicitante; falla cerrada.
     Instancia:
       type: object
-      required: [id, codigo, estado, pasoActual, flujoId, version, datos]
+      required: [id, codigo, estado, pasoActual, flujoId, version, datos, esSolicitante]
       properties:
         id: { type: string, format: uuid }
         codigo: { type: string }
@@ -1051,6 +1051,7 @@ components:
         pasoActual: { type: integer }
         flujoId: { type: string, format: uuid }
         version: { type: integer }
+        esSolicitante: { type: boolean, description: La persona autenticada es quien la inició }
         datos:
           description: Lo que se aprueba, a la vista del aprobador.
           type: object
@@ -1108,7 +1109,7 @@ components:
             - { type: 'null' }
         meCorresponde:
           type: boolean
-          description: Indicativo. Verdadero si es un paso manual de un rol de la persona sin bloqueo; una decisión de un rol de la persona que no es el solicitante, sin bloqueo; o una instancia bloqueada que la persona solicitó.
+          description: Indicativo. Verdadero si es un paso manual de un rol de la persona sin bloqueo y, si el paso es de pago, la persona no solicitó la instancia ni aprobó una de sus decisiones (segregación de funciones); una decisión de un rol de la persona que no es el solicitante, sin bloqueo; o una instancia bloqueada que la persona solicitó.
     PaginaInstancias:
       type: object
       required: [elementos, siguienteCursor, totales]
@@ -1129,7 +1130,7 @@ components:
       type: object
       required: [tipo, nombre, sha256]
       properties:
-        tipo: { type: string, minLength: 1, maxLength: 60 }
+        tipo: { type: string, minLength: 1, maxLength: 300 }
         nombre: { type: string, minLength: 1, maxLength: 200 }
         sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
     Accion:

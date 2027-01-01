@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { hashDeVista, type IdVista } from '../app/rutas';
+import { confirmarSalida } from './salida';
 
 function suscribir(oyente: () => void): () => void {
   window.addEventListener('hashchange', oyente);
@@ -26,5 +27,6 @@ export function destinoDeVista(vista: IdVista, parametros: Record<string, string
 }
 
 export function irA(vista: IdVista, parametros: Record<string, string> = {}): void {
+  if (!confirmarSalida()) return;
   window.location.hash = destinoDeVista(vista, parametros);
 }

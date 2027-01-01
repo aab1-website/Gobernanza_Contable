@@ -51,6 +51,7 @@ done
 # Mismos permisos que db/pruebas/aislamiento_y_parametros.sql (líneas 7 y 8).
 psql -X -q -v ON_ERROR_STOP=1 -d "$BASE" <<'SQL'
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app;
+REVOKE ALL ON cupo_tasa FROM app; -- como infra/vm/arranque.sh: solo consumir_cupos() la toca
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO app;
 SQL
 
