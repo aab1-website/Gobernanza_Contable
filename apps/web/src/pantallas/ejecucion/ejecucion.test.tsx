@@ -1,16 +1,22 @@
 // @vitest-environment jsdom
+import { QueryClient } from '@tanstack/react-query';
 import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { respuestaJson, respuestaProblema } from '../../test/utiles';
 import { claveCorregible } from './Acciones';
 import { Bandeja } from './Bandeja';
 import { Detalle } from './Detalle';
 import { NuevaInstancia, leerImporte } from './NuevaInstancia';
 import { evidenciaDeArchivo, sha256DeArchivo } from './evidencia';
-import { EMPRESA, TOTALES, accionDe, dibujar, instanciaDe, resumenDe } from './utiles-prueba';
+import Pantalla from '.';
+import { EMPRESA, TOTALES, accionDe, dibujar, instanciaDe, resumenDe } from '../../test/ejecucion';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.location.hash = '';
+  vi.restoreAllMocks();
+});
 
 const FLUJO_ID = '33333333-3333-4333-8333-333333333333';
 
@@ -57,9 +63,10 @@ describe('corrección según la regla', () => {
       estado: 'bloqueada',
       pasoActual: 1,
       pendiente: null,
+      esSolicitante: true,
     });
     const { solicitudes } = dibujar(
-      <Detalle id={bloqueada.id} esSolicitante onVolver={() => undefined} />,
+      <Detalle id={bloqueada.id} onVolver={() => undefined} />,
       (s) => {
         const url = new URL(s.url);
         if (s.method === 'POST' && url.pathname.endsWith('/correcciones')) {
@@ -97,11 +104,7 @@ describe('corrección según la regla', () => {
         pendiente: { ...instanciaDe().pendiente, pasoOrden: paso },
       });
     dibujar(
-      <Detalle
-        id="22222222-2222-4222-8222-222222222222"
-        esSolicitante={false}
-        onVolver={() => undefined}
-      />,
+      <Detalle id="22222222-2222-4222-8222-222222222222" onVolver={() => undefined} />,
       (s) => {
         const url = new URL(s.url);
         if (s.method === 'POST') {
@@ -134,7 +137,7 @@ describe('corrección según la regla', () => {
       estado: 'bloqueada',
       pendiente: null,
     });
-    dibujar(<Detalle id={bloqueada.id} esSolicitante={false} onVolver={() => undefined} />, (s) => {
+    dibujar(<Detalle id={bloqueada.id} onVolver={() => undefined} />, (s) => {
       const url = new URL(s.url);
       if (url.pathname.endsWith('/acciones')) return respuestaJson([]);
       if (url.pathname.includes('/versiones/')) return respuestaJson(version([]));
@@ -142,6 +145,37 @@ describe('corrección según la regla', () => {
     });
     expect(await screen.findByText(/Solo el solicitante puede corregirla/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Corregir y reintentar' })).toBeNull();
+  });
+
+  const bitacora = [
+    accionDe({ secuencia: 1, actorTipo: 'sistema', resultado: 'Bloqueado', fundamento: 'Viejo.' }),
+    accionDe({
+      secuencia: 2,
+      actorTipo: 'sistema',
+      resultado: 'Bloqueado',
+      fundamento: 'Falta el número de documento.',
+    }),
+    accionDe({ secuencia: 3, resultado: 'Corregida', fundamento: 'Reintento de la persona.' }),
+  ];
+
+  it.each([
+    [true, 'Instancia bloqueada. Motivo: Falta el número de documento.'],
+    [
+      false,
+      'Instancia bloqueada. Solo el solicitante puede corregirla. Motivo: Falta el número de documento.',
+    ],
+  ])('muestra el motivo del último bloqueo (solicitante: %s)', async (esSolicitante, texto) => {
+    const bloqueada = instanciaDe({ estado: 'bloqueada', pendiente: null, esSolicitante });
+    dibujar(<Detalle id={bloqueada.id} onVolver={() => undefined} />, (s) => {
+      const url = new URL(s.url);
+      if (url.pathname.endsWith('/acciones')) return respuestaJson(bitacora);
+      if (url.pathname.includes('/versiones/')) return respuestaJson(version([]));
+      return respuestaJson(bloqueada);
+    });
+    expect(await screen.findByText(texto)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Corregir y reintentar' }) !== null).toBe(
+      esSolicitante,
+    );
   });
 });
 
@@ -164,11 +198,7 @@ describe('decisión', () => {
 
   it('un 403 por falta de TOTP lleva a «Cuenta»', async () => {
     dibujar(
-      <Detalle
-        id="22222222-2222-4222-8222-222222222222"
-        esSolicitante={false}
-        onVolver={() => undefined}
-      />,
+      <Detalle id="22222222-2222-4222-8222-222222222222" onVolver={() => undefined} />,
       manejador(() =>
         respuestaProblema(403, {
           title: 'Prohibido',
@@ -186,11 +216,7 @@ describe('decisión', () => {
 
   it('un TOTP vencido pide ingresar de nuevo', async () => {
     const { proveedor } = dibujar(
-      <Detalle
-        id="22222222-2222-4222-8222-222222222222"
-        esSolicitante={false}
-        onVolver={() => undefined}
-      />,
+      <Detalle id="22222222-2222-4222-8222-222222222222" onVolver={() => undefined} />,
       manejador(() =>
         respuestaProblema(403, { title: 'Prohibido', detail: 'Vuelva a verificar en dos pasos' }),
       ),
@@ -203,11 +229,7 @@ describe('decisión', () => {
 
   it('exige un fundamento de 10 caracteres o más', async () => {
     dibujar(
-      <Detalle
-        id="22222222-2222-4222-8222-222222222222"
-        esSolicitante={false}
-        onVolver={() => undefined}
-      />,
+      <Detalle id="22222222-2222-4222-8222-222222222222" onVolver={() => undefined} />,
       manejador(() => respuestaJson(accionDe(), 201)),
     );
     const aprobar = await screen.findByRole('button', { name: 'Aprobar' });
@@ -230,7 +252,7 @@ describe('paso manual', () => {
       },
     });
     const { solicitudes, container } = dibujar(
-      <Detalle id={manual.id} esSolicitante onVolver={() => undefined} />,
+      <Detalle id={manual.id} onVolver={() => undefined} />,
       (s) => {
         const url = new URL(s.url);
         if (s.method === 'POST') return respuestaJson(accionDe(), 201);
@@ -260,6 +282,81 @@ describe('paso manual', () => {
           sha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
         },
       ],
+    });
+  });
+});
+
+describe('paso manual sin evidencia exigida', () => {
+  const manual = instanciaDe({
+    pasoActual: 1,
+    pendiente: { ...instanciaDe().pendiente, tipo: 'manual', pasoOrden: 1, rolExigido: 'Compras' },
+  });
+
+  async function montar() {
+    const resultado = dibujar(<Detalle id={manual.id} onVolver={() => undefined} />, (s) => {
+      const url = new URL(s.url);
+      if (s.method === 'POST') return respuestaJson(accionDe(), 201);
+      if (url.pathname.endsWith('/acciones')) return respuestaJson([]);
+      if (url.pathname.includes('/versiones/')) {
+        return respuestaJson(version([{ nombre: 'Solicitud', tipo: 'manual' }]));
+      }
+      return respuestaJson(manual);
+    });
+    await screen.findByText('Registrar el paso: Solicitud');
+    const entrada = resultado.container.querySelector('input[type="file"]');
+    if (entrada === null) throw new Error('falta el campo de archivos');
+    await userEvent.upload(entrada as HTMLInputElement, new File(['abc'], 'acta.pdf'));
+    return resultado;
+  }
+
+  it('exige el tipo si hay archivos y envía el que escribe la persona', async () => {
+    const { solicitudes } = await montar();
+    await userEvent.click(screen.getByRole('button', { name: 'Registrar paso' }));
+    expect(
+      await screen.findByText('Indique el tipo de evidencia de los archivos adjuntos.'),
+    ).toBeTruthy();
+    expect(solicitudes.some((s) => s.method === 'POST')).toBe(false);
+    expect(screen.getByLabelText<HTMLInputElement>('Tipo de evidencia').maxLength).toBe(300);
+    await userEvent.type(screen.getByLabelText('Tipo de evidencia'), ' Acta ');
+    await userEvent.click(screen.getByRole('button', { name: 'Registrar paso' }));
+    await waitFor(() => {
+      expect(solicitudes.some((s) => s.method === 'POST')).toBe(true);
+    });
+    const envio = solicitudes.find((s) => s.method === 'POST');
+    expect(await envio?.json()).toMatchObject({
+      evidencias: [{ tipo: 'Acta', nombre: 'acta.pdf' }],
+    });
+  });
+
+  it('un archivo ilegible se informa con su nombre, sin enviar ni reintentar', async () => {
+    const { solicitudes } = await montar();
+    const huella = vi.spyOn(crypto.subtle, 'digest').mockRejectedValue(new TypeError('ilegible'));
+    await userEvent.type(screen.getByLabelText('Tipo de evidencia'), 'Acta');
+    await userEvent.click(screen.getByRole('button', { name: 'Registrar paso' }));
+    expect(await screen.findByText(/No se pudo leer el archivo «acta\.pdf»/)).toBeTruthy();
+    expect(huella).toHaveBeenCalledTimes(1);
+    expect(solicitudes.some((s) => s.method === 'POST')).toBe(false);
+  });
+});
+
+describe('recarga tras una acción', () => {
+  it('invalida la empresa con la que se inició la acción', async () => {
+    const invalidar = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    dibujar(
+      <Detalle id="22222222-2222-4222-8222-222222222222" onVolver={() => undefined} />,
+      (s) => {
+        const url = new URL(s.url);
+        if (s.method === 'POST') return respuestaJson(accionDe(), 201);
+        if (url.pathname.endsWith('/acciones')) return respuestaJson([]);
+        if (url.pathname.includes('/versiones/')) return respuestaJson(version([]));
+        return respuestaJson(instanciaDe());
+      },
+    );
+    await userEvent.type(await screen.findByLabelText(/Fundamento/), 'Cumple los criterios');
+    await userEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
+    await waitFor(() => {
+      expect(invalidar).toHaveBeenCalledWith({ queryKey: [EMPRESA, 'instancias'] });
+      expect(invalidar).toHaveBeenCalledWith({ queryKey: [EMPRESA, 'instancia'] });
     });
   });
 });
@@ -404,6 +501,46 @@ describe('nueva instancia', () => {
     await userEvent.type(screen.getByLabelText('Importe (Bs)'), '1.234');
     await userEvent.click(screen.getByRole('button', { name: 'Iniciar instancia' }));
     expect(await screen.findByText(/hasta 2 decimales/)).toBeTruthy();
+    expect(solicitudes.some((s) => s.method === 'POST')).toBe(false);
+  });
+});
+
+describe('ejecución con ?flujo=', () => {
+  const publicado = {
+    id: FLUJO_ID,
+    nombre: 'Compra de bienes',
+    familia: 'costo',
+    tratamientoFiscal: 'iva',
+    versionVigente: 1,
+  };
+  const manejador = (s: Request) => {
+    const url = new URL(s.url);
+    if (url.pathname.endsWith('/flujos')) return respuestaJson([publicado]);
+    return respuestaJson({ elementos: [], siguienteCursor: null, totales: TOTALES });
+  };
+
+  it('abre «Nueva instancia» con el flujo y al cancelar quita el parámetro', async () => {
+    window.location.hash = `#/ejecucion?flujo=${FLUJO_ID}`;
+    dibujar(<Pantalla />, manejador);
+    await screen.findByRole('option', { name: 'Compra de bienes' });
+    expect(screen.getByLabelText<HTMLSelectElement>('Flujo').value).toBe(FLUJO_ID);
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(window.location.hash).toBe('#/ejecucion');
+    await userEvent.click(screen.getByRole('button', { name: 'Nueva instancia' }));
+    expect(screen.getByLabelText<HTMLSelectElement>('Flujo').value).toBe('');
+  });
+
+  it('avisa si el flujo no tiene versión publicada y no envía', async () => {
+    window.location.hash = '#/ejecucion?flujo=99999999-9999-4999-8999-999999999999';
+    const { solicitudes } = dibujar(<Pantalla />, manejador);
+    expect(
+      await screen.findByText(/El flujo indicado no tiene una versión publicada/),
+    ).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('Descripción'), 'x');
+    await userEvent.type(screen.getByLabelText('Contraparte'), 'y');
+    await userEvent.type(screen.getByLabelText('Importe (Bs)'), '10');
+    await userEvent.click(screen.getByRole('button', { name: 'Iniciar instancia' }));
+    expect(await screen.findByText('Elija un flujo.')).toBeTruthy();
     expect(solicitudes.some((s) => s.method === 'POST')).toBe(false);
   });
 });

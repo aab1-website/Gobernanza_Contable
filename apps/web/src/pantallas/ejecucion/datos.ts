@@ -115,9 +115,10 @@ export function useVersion(
 }
 
 /** Tras cualquier acción sobre una instancia se recargan la bandeja y el detalle. */
-export function useRecargarInstancias(empresaId: string | null) {
+export function useRecargarInstancias() {
   const cliente = useQueryClient();
-  return () =>
+  // La empresa es la capturada al iniciar la acción, no la elegida al terminar.
+  return (empresaId: string | null) =>
     cliente
       .invalidateQueries({ queryKey: [empresaId, 'instancias'] })
       .then(() => cliente.invalidateQueries({ queryKey: [empresaId, 'instancia'] }));

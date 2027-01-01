@@ -1,12 +1,12 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { ApiProvider } from '../../api/contexto';
-import { crearCliente } from '../../api/cliente';
-import { crearQueryClient } from '../../api/consultas';
-import { crearAlmacenEmpresa } from '../../empresa/almacen';
-import { IdentidadProvider } from '../../identidad/contexto';
-import { proveedorFalso } from '../../test/utiles';
+import { ApiProvider } from '../api/contexto';
+import { crearCliente } from '../api/cliente';
+import { crearQueryClient } from '../api/consultas';
+import { crearAlmacenEmpresa } from '../empresa/almacen';
+import { IdentidadProvider } from '../identidad/contexto';
+import { proveedorFalso } from './utiles';
 
 export const EMPRESA = '11111111-1111-4111-8111-111111111111';
 
@@ -55,6 +55,7 @@ export function instanciaDe(extra: Record<string, unknown> = {}) {
     pasoActual: 2,
     flujoId: '33333333-3333-4333-8333-333333333333',
     version: 1,
+    esSolicitante: false,
     datos: {
       descripcion: 'Compra de insumos',
       contraparte: 'Proveedor SRL',

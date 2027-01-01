@@ -3,7 +3,7 @@ import { cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { respuestaJson } from '../../test/utiles';
-import { TOTALES, dibujar, resumenDe } from '../ejecucion/utiles-prueba';
+import { TOTALES, dibujar, resumenDe } from '../../test/ejecucion';
 import Panel, { mensajeIntegridad } from './index';
 
 afterEach(cleanup);

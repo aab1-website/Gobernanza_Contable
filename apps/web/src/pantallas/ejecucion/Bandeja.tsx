@@ -3,7 +3,7 @@ import { EtiquetaEstado, MensajeError, SinEmpresa, useEmpresaActiva } from './co
 import { useBandeja, type FiltroEstado, type VistaBandeja } from './datos';
 
 interface Props {
-  onAbrir: (id: string, esSolicitante: boolean) => void;
+  onAbrir: (id: string) => void;
   onNueva: () => void;
 }
 
@@ -82,7 +82,7 @@ export function Bandeja({ onAbrir, onNueva }: Props) {
           type="button"
           className="item"
           onClick={() => {
-            onAbrir(i.id, i.esSolicitante);
+            onAbrir(i.id);
           }}
         >
           <b>

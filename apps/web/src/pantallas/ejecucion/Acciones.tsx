@@ -13,8 +13,8 @@ interface PropsAccion {
   empresaId: string;
   instancia: Instancia;
   paso: Paso | undefined;
-  /** Recarga la bandeja y el detalle tras una acción registrada. */
-  alRegistrar: () => Promise<unknown>;
+  /** Recarga la bandeja y el detalle de la empresa de la acción registrada. */
+  alRegistrar: (empresaId: string | null) => Promise<unknown>;
 }
 
 function cabeceras(empresa: string | null, clave: string) {
@@ -26,16 +26,18 @@ export function AccionManual({ instancia, paso, alRegistrar }: PropsAccion) {
   const api = useApi();
   const [nota, setNota] = useState('');
   const [archivos, setArchivos] = useState<File[]>([]);
-  const tipo = paso?.evidenciaExigida ?? 'Evidencia';
+  const [tipoEscrito, setTipoEscrito] = useState('');
+  const [errorLocal, setErrorLocal] = useState<string | null>(null);
+  const tipoExigido = paso?.evidenciaExigida;
 
   const { mutar, mutacion } = useMutacionApi(
     async (
-      variables: { nota: string; archivos: File[] },
+      variables: { nota: string; tipo: string; archivos: File[] },
       clave: string,
       empresa: string | null,
     ) => {
       const evidencias: Evidencia[] = await Promise.all(
-        variables.archivos.map((a) => evidenciaDeArchivo(a, tipo)),
+        variables.archivos.map((a) => evidenciaDeArchivo(a, variables.tipo)),
       );
       const accion = datosOError(
         await api.POST('/instancias/{instanciaId}/acciones', {
@@ -49,15 +51,20 @@ export function AccionManual({ instancia, paso, alRegistrar }: PropsAccion) {
           },
         }),
       );
-      await alRegistrar();
+      await alRegistrar(empresa);
       return accion;
     },
   );
 
   function enviar(e: FormEvent) {
     e.preventDefault();
+    const tipo = tipoExigido ?? tipoEscrito.trim();
+    if (archivos.length > 0 && tipo === '') {
+      return setErrorLocal('Indique el tipo de evidencia de los archivos adjuntos.');
+    }
+    setErrorLocal(null);
     // La empresa y la clave se fijan aquí, antes de calcular las huellas.
-    mutar({ nota: nota.trim(), archivos });
+    mutar({ nota: nota.trim(), tipo, archivos });
   }
 
   return (
@@ -73,6 +80,19 @@ export function AccionManual({ instancia, paso, alRegistrar }: PropsAccion) {
           }}
         />
       </label>
+      {!tipoExigido && (
+        <label>
+          Tipo de evidencia
+          <input
+            value={tipoEscrito}
+            maxLength={300}
+            placeholder="Ej.: Factura, contrato o acta"
+            onChange={(e) => {
+              setTipoEscrito(e.target.value);
+            }}
+          />
+        </label>
+      )}
       <label>
         Evidencias{paso?.evidenciaExigida ? ` (${paso.evidenciaExigida})` : ''}
         <input
@@ -84,6 +104,11 @@ export function AccionManual({ instancia, paso, alRegistrar }: PropsAccion) {
         />
       </label>
       <p className="small mut">El archivo no se sube; se registra su huella.</p>
+      {errorLocal !== null && (
+        <div className="msg m-bad" role="alert">
+          {errorLocal}
+        </div>
+      )}
       {mutacion.isError && <MensajeError error={mutacion.error} />}
       {mutacion.isSuccess && <div className="msg m-ok">Paso registrado.</div>}
       <div>
@@ -141,7 +166,7 @@ export function AccionDecision({ instancia, paso, alRegistrar }: PropsAccion) {
           body: variables,
         }),
       );
-      await alRegistrar();
+      await alRegistrar(empresa);
       return accion;
     },
   );
@@ -239,7 +264,7 @@ export function AccionCorreccion({ instancia, paso, alRegistrar }: PropsAccion) 
           body: variables,
         }),
       );
-      await alRegistrar();
+      await alRegistrar(empresa);
       return accion;
     },
   );

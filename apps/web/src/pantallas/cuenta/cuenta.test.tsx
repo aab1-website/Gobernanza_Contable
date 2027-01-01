@@ -3,7 +3,7 @@ import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { respuestaJson } from '../../test/utiles';
-import { dibujar } from '../ejecucion/utiles-prueba';
+import { dibujar } from '../../test/ejecucion';
 import Cuenta from './index';
 
 const { toCanvas } = vi.hoisted(() => ({ toCanvas: vi.fn(() => Promise.resolve()) }));

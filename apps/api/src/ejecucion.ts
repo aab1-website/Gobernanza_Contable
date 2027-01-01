@@ -482,6 +482,7 @@ export function vistaInstancia(
   ctx: ContextoEjecucion,
   instancia: Instancia,
   pendiente: Pendiente | null,
+  usuarioId: string,
 ): Record<string, unknown> {
   const d = instancia.datos;
   return {
@@ -491,6 +492,7 @@ export function vistaInstancia(
     pasoActual: instancia.pasoActual,
     flujoId: ctx.flujoId,
     version: ctx.version,
+    esSolicitante: instancia.solicitanteId === usuarioId,
     // Lo que se aprueba, a la vista del aprobador. El importe va en Bs como texto.
     datos: {
       descripcion: d.descripcion,

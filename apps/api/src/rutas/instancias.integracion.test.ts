@@ -118,6 +118,7 @@ interface VistaInstancia {
   id: string;
   datos: Record<string, unknown>;
   codigo: string;
+  esSolicitante: boolean;
   estado: string;
   pasoActual: number;
   flujoId: string;
@@ -244,6 +245,19 @@ describe('iniciar y consultar', () => {
         ).rows[0],
     );
     expect(solicitante?.solicitante_id).toBe(SOL_ID);
+  });
+
+  it('esSolicitante es verdadero solo para quien inició, también al repetir la clave', async () => {
+    const opciones = { cuerpo: cuerpoCompra(), clave: clave() };
+    const creada = await llamar(SOL, 'POST', '/v1/instancias', opciones);
+    expect(creada.statusCode, creada.body).toBe(201);
+    const v = creada.json<VistaInstancia>();
+    expect(v.esSolicitante).toBe(true);
+    const ajena = await llamar(GINA, 'GET', `/v1/instancias/${v.id}`);
+    expect(ajena.statusCode, ajena.body).toBe(200);
+    expect(ajena.json<VistaInstancia>().esSolicitante).toBe(false);
+    const repetida = await llamar(SOL, 'POST', '/v1/instancias', opciones);
+    expect(repetida.json<VistaInstancia>()).toMatchObject({ id: v.id, esSolicitante: true });
   });
 
   it('un cuerpo inválido da 422; un flujo ajeno, 404; sin versión publicada, 422', async () => {
@@ -527,6 +541,18 @@ describe('decisiones: segregación, segundo factor y rol', () => {
       cuerpo: { evidencias },
     });
     expect(rolAjeno.statusCode).toBe(403);
+  });
+
+  it('el tipo de evidencia admite hasta 300 caracteres, como la evidencia exigida del paso', async () => {
+    const v = await iniciar();
+    const enviar = (largo: number) =>
+      llamar(SOL, 'POST', `/v1/instancias/${v.id}/acciones`, {
+        cuerpo: { evidencias: [{ tipo: 't'.repeat(largo), nombre: 'a.pdf', sha256: SHA }] },
+        clave: clave(),
+      });
+    expect((await enviar(301)).statusCode).toBe(422);
+    const r = await enviar(300);
+    expect(r.statusCode, r.body).toBe(201);
   });
 
   it('rechazo: la instancia queda rechazada y no hay registro', async () => {

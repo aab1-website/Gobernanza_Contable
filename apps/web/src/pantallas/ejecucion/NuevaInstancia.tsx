@@ -18,17 +18,19 @@ export function leerImporte(texto: string): number | null {
 }
 
 interface Props {
+  /** Flujo preseleccionado (`?flujo=`). */
+  flujoInicial?: string;
   onCreada: (instancia: Instancia) => void;
   onCancelar: () => void;
 }
 
-export function NuevaInstancia({ onCreada, onCancelar }: Props) {
+export function NuevaInstancia({ flujoInicial = '', onCreada, onCancelar }: Props) {
   const api = useApi();
   const empresaId = useEmpresaActiva();
   const flujos = useFlujos(empresaId);
-  const recargar = useRecargarInstancias(empresaId);
+  const recargar = useRecargarInstancias();
   const hoy = hoyEnLaPaz();
-  const [flujoId, setFlujoId] = useState('');
+  const [flujoId, setFlujoId] = useState(flujoInicial);
   const [descripcion, setDescripcion] = useState('');
   const [contraparte, setContraparte] = useState('');
   const [importe, setImporte] = useState('');
@@ -43,6 +45,8 @@ export function NuevaInstancia({ onCreada, onCancelar }: Props) {
 
   const publicados = (flujos.data ?? []).filter((f) => f.versionVigente !== null);
   const flujo = publicados.find((f) => f.id === flujoId);
+  const inicialSinVersion =
+    flujoInicial !== '' && flujoId === flujoInicial && flujos.isSuccess && flujo === undefined;
   const esCostoConIva = flujo?.familia === 'costo' && flujo.tratamientoFiscal === 'iva';
 
   const { mutar, mutacion } = useMutacionApi(
@@ -53,7 +57,7 @@ export function NuevaInstancia({ onCreada, onCancelar }: Props) {
           body: cuerpo,
         }),
       );
-      await recargar();
+      await recargar(empresa);
       return creada;
     },
   );
@@ -69,7 +73,7 @@ export function NuevaInstancia({ onCreada, onCancelar }: Props) {
   function enviar(e: FormEvent) {
     e.preventDefault();
     const monto = leerImporte(importe);
-    if (flujoId === '') return setErrorLocal('Elija un flujo.');
+    if (flujo === undefined) return setErrorLocal('Elija un flujo.');
     if (descripcion.trim() === '' || contraparte.trim() === '') {
       return setErrorLocal('La descripción y la contraparte son obligatorias.');
     }
@@ -81,7 +85,7 @@ export function NuevaInstancia({ onCreada, onCancelar }: Props) {
     }
     setErrorLocal(null);
     mutar({
-      flujoId,
+      flujoId: flujo.id,
       descripcion: descripcion.trim(),
       contraparte: contraparte.trim(),
       importe: monto,
@@ -98,6 +102,12 @@ export function NuevaInstancia({ onCreada, onCancelar }: Props) {
   return (
     <form className="panel stack" onSubmit={enviar}>
       <h3>Nueva instancia</h3>
+      {inicialSinVersion && (
+        <div className="msg m-warn">
+          El flujo indicado no tiene una versión publicada en esta empresa. Elija otro flujo o
+          publíquelo en el Diseñador.
+        </div>
+      )}
       <div className="form">
         <label className="full">
           Flujo
