@@ -5,7 +5,7 @@
 \pset format unaligned
 \pset tuples_only on
 ALTER ROLE app LOGIN NOSUPERUSER NOBYPASSRLS; -- el rol lo crea verificar_aislamiento.sh antes de migrar
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app; REVOKE ALL ON cupo_tasa FROM app; -- como infra/vm/arranque.sh
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO app;
 INSERT INTO empresa(id,razon_social,nit) VALUES ('11111111-1111-1111-1111-111111111111','Empresa Uno','1'),('22222222-2222-2222-2222-222222222222','Empresa Dos','2');
 INSERT INTO usuario(id,sub_idp,nombre) VALUES ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','sub-a','Ana'),('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','sub-b','Beto');
@@ -347,8 +347,8 @@ RESET ROLE;
 -- ---------- Bloque 17: cupos de tasa ----------
 SET ROLE app;
 SELECT 'T120a primera llamada admitida (esperado 0): '||consumir_cupos('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111',false,2,2,2);
-SELECT 'T120 app ve 0 filas de cupo_tasa tras usar la funcion (esperado 0): '||count(*) FROM cupo_tasa;
-\echo T121 INSERT directo de app en cupo_tasa (esperado: error de RLS)
+SELECT 'T120 app sin privilegios sobre cupo_tasa (esperado false false false false): '||has_table_privilege('cupo_tasa','SELECT')||' '||has_table_privilege('cupo_tasa','INSERT')||' '||has_table_privilege('cupo_tasa','UPDATE')||' '||has_table_privilege('cupo_tasa','DELETE');
+\echo T121 INSERT directo de app en cupo_tasa (esperado: permiso denegado)
 INSERT INTO cupo_tasa(ambito,clave,ventana_inicio,cuenta) VALUES ('usuario','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',now(),1);
 SELECT 'T122a segunda llamada con limite 2 admitida (esperado 0): '||consumir_cupos('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111',false,2,2,2);
 SELECT 'T122 tercera llamada con limite 2 espera de 1 a 60 (esperado true): '||(r BETWEEN 1 AND 60) FROM (SELECT consumir_cupos('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111',false,2,2,2) AS r) x;

@@ -119,8 +119,8 @@ L339: ERROR:  new row for relation "accion" violates check constraint "accion_in
 L341: ERROR:  new row for relation "accion" violates check constraint "accion_instancia_o_cambio_ck"
 T119 cadena mixta integra (esperado true 3 NULL): true 3 NULL
 T120a primera llamada admitida (esperado 0): 0
-T120 app ve 0 filas de cupo_tasa tras usar la funcion (esperado 0): 0
-L352: ERROR:  new row violates row-level security policy for table "cupo_tasa"
+T120 app sin privilegios sobre cupo_tasa (esperado false false false false): false false false false
+L352: ERROR:  permission denied for table cupo_tasa
 T122a segunda llamada con limite 2 admitida (esperado 0): 0
 T122 tercera llamada con limite 2 espera de 1 a 60 (esperado true): true
 T127 control positivo: la empresa 1 se conto en las 3 llamadas de una persona con membresia (esperado 3): 3
