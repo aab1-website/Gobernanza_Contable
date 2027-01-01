@@ -104,31 +104,31 @@ Decisiones tomadas durante la ejecución (botones del 10 y 11 de diciembre):
 | ~~Pasar App Check a `exigir` (paso 10)~~ Hecho el 2026-12-23, con botón de Andrés: la web reintenta el token (PR 59), token de depuración `ci-prueba-identidad-staging` en App Check y secreto `APPCHECK_DEBUG_TOKEN_STAGING`, `APPCHECK_MODO_STAGING=exigir` y nuevo despliegue con `prueba-identidad` en verde; `localhost` quitado de reCAPTCHA y de `authorized_domains`. Se deshace volviendo a `observar` y desplegando | Claude (hecho) |
 | ~~`terraform apply` con `clave_web_con_referentes=true` (paso 11)~~ Hecho el 2026-12-23, con botón de Andrés (3 recursos cambiados, sin altas ni bajas). Verificado: sin `Referer` la clave da 403; con el del sitio, 200. La variable vale `true` por defecto desde entonces | Claude (hecho) |
 | Sesión con una persona no técnica que designe Andrés, con el protocolo escrito de la sección 5 del plan, y acta (D-e5 a, paso 13) | Andrés designa; Claude invita por guion y acompaña |
-| Borrar o restringir la clave «Browser key (auto created by Firebase)» del 2026-11-27, con destinos amplios y sin uso | Claude, con botón de Andrés |
+| ~~Borrar o restringir la clave «Browser key (auto created by Firebase)» del 2026-11-27, con destinos amplios y sin uso~~ Borrada el 2027-01-01 con botón de Andres: 42 días sin ninguna solicitud según Cloud Monitoring y ninguna app enlazada a ella; se puede recuperar dentro de 30 días | Claude, con botón de Andrés |
 | Agregar dominios exactos de los canales de vista previa solo mientras dure la prueba; el canal `prueba-f3` vence el 2026-12-18 | Claude |
-| `REVOKE` explícito de `cupo_tasa` a `app` en `infra/vm/arranque.sh` (hoy `app` tiene todas las tablas y la tabla depende solo del RLS) | Claude, en un bloque de infraestructura posterior |
-| Rol personalizado para `deploy-staging` que quite crear y borrar sitios de Hosting | Claude, opcional, con botón |
-| Confirmar en la primera factura el gratuito de reCAPTCHA (es «por organización» y el proyecto no tiene organización) y el peor caso de costo de la API pública (cifra aproximada) | Claude |
-| Confirmar cuál de las dos cifras de transferencia de Hosting rige (360 MB por día o 10 GB al mes) | Claude |
+| ~~`REVOKE` explícito de `cupo_tasa` a `app` en `infra/vm/arranque.sh` (hoy `app` tiene todas las tablas y la tabla depende solo del RLS)~~ Hecho en el bloque de corrección (2027-01-01): `arranque.sh` y los tres guiones de prueba revocan todo privilegio de `app` sobre `cupo_tasa` (solo `consumir_cupos()` la toca; T120 lo comprueba). En la VM se aplica con `terraform apply` y reejecución del arranque, con botón | Claude, en un bloque de infraestructura posterior |
+| ~~Rol personalizado para `deploy-staging` que quite crear y borrar sitios de Hosting~~ Cerrado sin hacerlo (2027-01-01): la documentación de Firebase dice que Hosting no admite roles personalizados, el sitio por defecto no se puede borrar y la cuenta solo se asume desde el Environment `staging` por WIF | Claude, opcional, con botón |
+| ~~Confirmar en la primera factura el gratuito de reCAPTCHA (es «por organización» y el proyecto no tiene organización) y el peor caso de costo de la API pública (cifra aproximada)~~ Cifras reconfirmadas el 2027-01-01 en `05-gcp-nivel-gratuito.md`; el peor caso ahora suma solicitudes y salida. Queda la primera factura para reCAPTCHA | Claude |
+| ~~Confirmar cuál de las dos cifras de transferencia de Hosting rige (360 MB por día o 10 GB al mes)~~ Reconfirmado el 2027-01-01: la contradicción sigue; se planifica con el límite menor | Claude |
 
 Anotaciones de los PR 52 a 55 que no bloquearon y quedan para la fase 4 (o para un bloque de corrección):
 
 - **PR 52:** el ingreso con Google quedó verificado (arriba); `verificar-dist` ya corre en el CI desde el PR 55.
-- **PR 53:**
-  - la navegación lateral y el cambio de empresa descartan el borrador sin avisar, porque `beforeunload` no cubre los cambios de hash;
-  - la invalidación de la caché usa la empresa del render, no la capturada (inocuo), y `X-Empresa-Id` puede ir vacío sin empresa;
-  - `ui/entorno-prueba.tsx` cuenta en la cobertura y conviene moverlo a `src/test/`;
-  - Parámetros acepta más de 2 decimales (los valida el servidor);
-  - las filas propias de personas muestran botones que la D-e2 rechaza en el servidor.
-- **PR 54:**
-  - `esSolicitante` no viene en `GET /instancias/{id}`: el detalle lo recibe de la bandeja (la API rechaza igual a quien no es el solicitante);
-  - sin `evidenciaExigida`, el tipo de la evidencia queda como «Evidencia»;
-  - un fallo al calcular una huella se muestra como «Revise la conexión», lo que confunde;
-  - el aviso de bloqueo ya no dice el motivo (queda en la bitácora);
-  - «Ejecutar» lleva `?flujo=` pero ejecución todavía no lo lee para preseleccionar el flujo;
-  - `ejecucion/utiles-prueba.tsx` conviene moverlo a `src/test/`;
-  - `meCorresponde` de la bandeja es indicativo frente a la segregación.
-- **PR 55:** `error-context.md` de Playwright podría quedar en la salida si una prueba falla en «Cuenta»; las credenciales ya no servirían, porque las cuentas quedan inhabilitadas.
+- **PR 53** (resueltas en el bloque de corrección del 2027-01-01):
+  - ~~la navegación lateral y el cambio de empresa descartan el borrador sin avisar, porque `beforeunload` no cubre los cambios de hash~~;
+  - ~~la invalidación de la caché usa la empresa del render, no la capturada (inocuo), y `X-Empresa-Id` puede ir vacío sin empresa~~;
+  - ~~`ui/entorno-prueba.tsx` cuenta en la cobertura y conviene moverlo a `src/test/`~~;
+  - ~~Parámetros acepta más de 2 decimales (los valida el servidor)~~;
+  - ~~las filas propias de personas muestran botones que la D-e2 rechaza en el servidor~~.
+- **PR 54** (resueltas en el bloque de corrección del 2027-01-01; `meCorresponde` ahora respeta la segregación en el pago y el tipo de evidencia admite hasta 300 caracteres):
+  - ~~`esSolicitante` no viene en `GET /instancias/{id}`: el detalle lo recibe de la bandeja (la API rechaza igual a quien no es el solicitante)~~;
+  - ~~sin `evidenciaExigida`, el tipo de la evidencia queda como «Evidencia»~~;
+  - ~~un fallo al calcular una huella se muestra como «Revise la conexión», lo que confunde~~;
+  - ~~el aviso de bloqueo ya no dice el motivo (queda en la bitácora)~~;
+  - ~~«Ejecutar» lleva `?flujo=` pero ejecución todavía no lo lee para preseleccionar el flujo~~;
+  - ~~`ejecucion/utiles-prueba.tsx` conviene moverlo a `src/test/`~~;
+  - ~~`meCorresponde` de la bandeja es indicativo frente a la segregación~~.
+- **PR 55:** ~~`error-context.md` de Playwright podría quedar en la salida si una prueba falla en «Cuenta»; las credenciales ya no servirían, porque las cuentas quedan inhabilitadas.~~ Resuelta en el bloque de corrección: la limpieza borra los `error-context.md`.
 - **PR 34:** el control de pago depende de que el diseño marque `pago`; «Entrega del fondo» sin `pago` (decisión D14) queda para el profesional local.
 - **PR 37:** excepción temporal de CVE-2026-137198 (cross-spawn, solo desarrollo), retirada en el PR 43.
 - **PR 38:** el formato de `datos` de las acciones de los guiones difiere del de la API (matriz y roles); la pantalla de cambios admite los dos.

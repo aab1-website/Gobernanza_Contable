@@ -13,3 +13,4 @@ Ninguno afecta lo que está en vivo; Andres decidió dejarlos anotados.
 - El reintento del token de App Check en el cliente web suma unos 2 s por petición si App Check falla siempre.
 - `localhost:5173` sigue entre los referentes permitidos de la clave `gc-identidad-web-2`; quitarlo exige un `terraform apply` con el botón de Andres.
 - El guion que registra el token de depuración de App Check no está versionado en el repositorio.
+- Sin empresa elegida, las pantallas de diseño quedan en «Cargando…» (anotado el 2027-01-01 en el bloque de corrección; dueño: sesión de Gobernanza Contable, fase 4).
